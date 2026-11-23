@@ -112,10 +112,9 @@ const baseConfig = defineConfig({
                     name: 'e2e',
                     include: ['test/e2e/**/*.test.ts'],
                     globalSetup: ['./test/e2e/global-setup.ts'],
-                    // Platform builds plus runs; a file shares one Actor across its tests.
-                    testTimeout: 15 * 60_000,
                     // Runs take 4-16 GB each; keep the sum under the account's memory limit.
                     maxWorkers: 8,
+                    // apify-test-tools prunes old builds in an `afterAll` without a timeout of its own.
                     hookTimeout: 30 * 60_000,
                 },
             },
