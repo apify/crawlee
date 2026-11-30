@@ -830,7 +830,7 @@ If you explicitly pass a `requestQueue` (or `requestManager`) to the crawler, th
 
 In v3, `crawler.useState()` and the `useState()` context helper of every crawler read and wrote the same `CRAWLEE_STATE` record, so two crawlers in one process shared a single state object.
 
-In v4, each crawler has its own state, stored under `CRAWLEE_STATE_{id}`. The `{id}` is the crawler's `id` option. Without one, the crawler uses its creation index, such as `'0'`. Nothing fails when two crawlers that used to share the state stop doing so - each one silently works with its own object.
+In v4, each crawler has its own state, stored under `CRAWLEE_STATE_{id}`. The `{id}` is the crawler's `id` option. Without one, the crawler uses its creation index, such as `'0'`. Nothing fails when two crawlers that used to share the state stop doing so - each one works with its own object.
 
 To share state between crawlers, use the standalone `useState()` function. It is not tied to a crawler, and every call with the same name returns the same auto-saved object:
 
@@ -870,7 +870,7 @@ await productCrawler.run(productUrls);
 
 Don't give two crawlers the same `id` to share state. They would get the same `useState()` object, but the `id` also names their statistics and session pool records, so the two crawlers would overwrite each other's.
 
-A crawler without an `id` finds its state after a restart or an Actor migration only when the script creates its crawlers in the same order every time. If it runs more than one crawler, give each a stable `id`.
+A crawler without an `id` finds its state after a restart or an Actor migration only when the script creates its crawlers in the same order every time. If it runs more than one crawler, give each a stable `id`. Crawlee logs a warning when more than one crawler without an `id` calls `useState()`.
 
 ### Repeated `run()` calls no longer empty the request queue
 

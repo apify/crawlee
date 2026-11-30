@@ -47,3 +47,21 @@ describe('components built by a crawler without an id', () => {
         expect((crawler.statistics as Basic.Statistics).id).not.toBe(userStatistics.id);
     });
 });
+
+describe('useState() of crawlers without an id', () => {
+    test('warns only once a second crawler uses it', async () => {
+        const { BasicCrawler, serviceLocator } = await importFresh();
+        const loggerSpy = vitest.spyOn(serviceLocator.getLogger(), 'warningOnce');
+        const [first, second] = [
+            new BasicCrawler({ requestHandler: async () => {} }),
+            new BasicCrawler({ requestHandler: async () => {} }),
+        ];
+
+        await first.useState();
+        await first.useState();
+        expect(loggerSpy).not.toBeCalled();
+
+        await second.useState();
+        expect(loggerSpy).toBeCalledWith(expect.stringContaining('Multiple crawler instances are calling useState()'));
+    });
+});
