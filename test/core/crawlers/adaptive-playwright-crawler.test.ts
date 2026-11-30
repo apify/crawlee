@@ -14,6 +14,7 @@ import {
     MemoryStorageBackend,
     serviceLocator,
 } from '@crawlee/core';
+import { BaseHttpClient, FetchHttpClient } from '@crawlee/http-client';
 import type {
     AdaptivePlaywrightCrawlerContext,
     AdaptivePlaywrightCrawlerOptions,
@@ -144,6 +145,10 @@ describe('AdaptivePlaywrightCrawler', () => {
 
         app.get('/plain', (_req, res) => {
             res.status(200).type('text/plain').send('hello');
+        });
+
+        app.get('/iframe', (_req, res) => {
+            res.status(200).send(`<html><body><iframe srcdoc="<p id='inner'>inside</p>"></iframe></body></html>`);
         });
 
         app.get('/repeated-headers', (_req, res) => {
@@ -1677,6 +1682,62 @@ describe('AdaptivePlaywrightCrawler', () => {
         expect(() => new AdaptivePlaywrightCrawler({ browserPool: playwrightBrowserPool(), headless: false })).toThrow(
             'PlaywrightCrawler: `headless` cannot be combined with `browserPool`',
         );
+    });
+
+    test('forwards HTTP options to the inner CheerioCrawler', async () => {
+        const captured: (boolean | undefined)[] = [];
+        const fetchClient = new FetchHttpClient();
+        // Carries the BaseHttpClient prototype so the crawler's `z.instanceof` validation accepts it.
+        const capturingClient = Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+            sendRequest: async (request: globalThis.Request, options?: { ignoreTlsErrors?: boolean }) => {
+                captured.push(options?.ignoreTlsErrors);
+                return fetchClient.sendRequest(request, options);
+            },
+        });
+        const requestHandler = vi.fn();
+
+        const crawler = await makeOneshotCrawler(
+            {
+                httpClient: capturingClient,
+                ignoreTlsErrors: true,
+                additionalMimeTypes: ['text/plain'],
+                renderingTypePredictor: makeRiggedRenderingTypePredictor({
+                    renderingType: 'static',
+                    detectionProbabilityRecommendation: 0,
+                }),
+                // Surface the HTTP-only attempt's error instead of falling back to a browser.
+                shouldPropagateError: () => true,
+                requestHandler,
+            },
+            [`http://${HOSTNAME}:${port}/plain`],
+        );
+        await crawler.run();
+
+        expect(requestHandler).toHaveBeenCalledTimes(1);
+        expect(captured).toEqual([true]);
+    });
+
+    test.each([
+        [false, 1],
+        [true, 0],
+    ])('forwards ignoreIframes: %s to the inner PlaywrightCrawler', async (ignoreIframes, expectedMatches) => {
+        const matches: number[] = [];
+        const crawler = await makeOneshotCrawler(
+            {
+                ignoreIframes,
+                renderingTypePredictor: makeRiggedRenderingTypePredictor({
+                    renderingType: 'clientOnly',
+                    detectionProbabilityRecommendation: 0,
+                }),
+                requestHandler: async ({ parseWithCheerio }) => {
+                    matches.push((await parseWithCheerio())('#inner').length);
+                },
+            },
+            [`http://${HOSTNAME}:${port}/iframe`],
+        );
+        await crawler.run();
+
+        expect(matches).toEqual([expectedMatches]);
     });
 
     test('launchContext reaches the browser launched for the browser-rendering path', async () => {

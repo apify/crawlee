@@ -25,7 +25,7 @@ import {
     Statistics,
 } from '@crawlee/basic';
 import { CrawlingRequest, extractUrlsFromPage } from '@crawlee/browser';
-import type { CheerioCrawlingContext } from '@crawlee/cheerio';
+import type { CheerioCrawlerOptions, CheerioCrawlingContext } from '@crawlee/cheerio';
 import { CheerioCrawler } from '@crawlee/cheerio';
 import { ResponseWithUrl } from '@crawlee/http-client';
 import type {
@@ -305,7 +305,11 @@ export interface AdaptivePlaywrightCrawlerOptions<
             >,
             'preNavigationHooks' | 'postNavigationHooks' | 'contextPipelineBuilder'
         >,
-        Pick<PlaywrightCrawlerOptions, 'launchContext' | 'headless' | 'browserPool' | 'remoteBrowser'> {
+        Pick<CheerioCrawlerOptions, 'ignoreTlsErrors' | 'additionalMimeTypes'>,
+        Pick<
+            PlaywrightCrawlerOptions,
+            'launchContext' | 'headless' | 'browserPool' | 'remoteBrowser' | 'ignoreIframes'
+        > {
     /**
      * Timeout for the navigation phase of each attempt, in seconds, shared by the `preNavigationHooks`, the
      * navigation and the `postNavigationHooks`. Applies to both the HTTP-only and the browser attempt. When not
@@ -503,6 +507,9 @@ export class AdaptivePlaywrightCrawler<
             headless,
             browserPool,
             remoteBrowser,
+            ignoreTlsErrors,
+            additionalMimeTypes,
+            ignoreIframes,
             ...rest
         } = options;
 
@@ -609,6 +616,8 @@ export class AdaptivePlaywrightCrawler<
             postNavigationHooks,
             extendContext,
             navigationTimeoutSecs,
+            ignoreTlsErrors,
+            additionalMimeTypes,
         });
 
         const browserCrawler = new PlaywrightCrawler({
@@ -622,6 +631,7 @@ export class AdaptivePlaywrightCrawler<
             headless,
             browserPool,
             remoteBrowser,
+            ignoreIframes,
         });
 
         this.#staticCrawler = staticCrawler;
