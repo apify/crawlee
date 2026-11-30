@@ -11,9 +11,9 @@ View the source of the JavaScript edition of Quotes to Scrape and you'll find an
 
 ## Start a local Moli browser
 
-We tested on Apple Silicon with Node.js `22.23.4`, Moli `1.1.25`, Crawlee `4.0.0-rc.2`, and Playwright `1.65.1`. The `remoteBrowser` option used here comes from Crawlee v4. Use the pinned release candidate to follow along. [Crawlee remote browser guide](https://crawlee.dev/js/docs/next/guides/remote-browser)
+We tested on Apple Silicon with Node.js `22.23.4`, Moli `1.1.28`, Crawlee `4.0.0-rc.3`, and Playwright `1.65.1`. The `remoteBrowser` option used here comes from Crawlee v4. Use the pinned release candidate to follow along. [Crawlee remote browser guide](https://crawlee.dev/js/docs/next/guides/remote-browser)
 
-Download the macOS ARM64 archive (`moli-aarch64-apple-darwin.tar.gz`), extract it, and put the `moli` executable on your `PATH`. In one terminal, start Moli and leave it running. [Moli 1.1.25 release](https://github.com/lexmount/moli/releases/tag/v1.1.25)
+Download the macOS ARM64 archive (`moli-aarch64-apple-darwin.tar.gz`), extract it, and put the `moli` executable on your `PATH`. In one terminal, start Moli and leave it running. [Moli 1.1.28 release](https://github.com/lexmount/moli/releases/tag/v1.1.28)
 
 ```sh
 moli --version
@@ -22,14 +22,14 @@ moli serve --host 127.0.0.1 --port 19222 --layout --resource
 
 If your network requires an outbound HTTP proxy, set `PROXY_URL` to its address and append `--http-proxy "$PROXY_URL"` to the `moli serve` command. Keep the CDP connection to `127.0.0.1` local.
 
-In a second terminal, check that `/json/version` reports `Moli-Version` as `1.1.25`. Then create the project. Playwright will connect to the browser you just started over the Chrome DevTools Protocol (CDP).
+In a second terminal, check that `/json/version` reports `Moli-Version` as `1.1.28`. Then create the project. Playwright will connect to the browser you just started over the Chrome DevTools Protocol (CDP).
 
 ```sh
 curl -fsS http://127.0.0.1:19222/json/version
 node --version
 mkdir moli-crawlee && cd moli-crawlee
 npm init -y
-PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --save-exact crawlee@4.0.0-rc.2 playwright@1.65.1
+PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --save-exact crawlee@4.0.0-rc.3 playwright@1.65.1
 ```
 
 ## Read the quotes and queue a fourth page
@@ -64,7 +64,7 @@ const crawler = new PlaywrightCrawler({
     },
 });
 
-await crawler.run([`${home}js/`, 'https://example.com/', home]);
+await crawler.run([`${home}js/`, 'https://example.org/', home]);
 if (rows.length !== 4) throw new Error(`Expected four pages, got ${rows.length}`);
 await writeFile(process.argv[2] ?? 'results.json', JSON.stringify(rows, null, 2) + '\n');
 ```
@@ -84,11 +84,11 @@ node -e "for (const r of require('./run-2.json')) console.log(r.url, r.quotes.le
 | URL | Quotes | Retries |
 | --- | ---: | ---: |
 | `https://quotes.toscrape.com/js/` | 10 | 0 |
-| `https://example.com/` | 0 | 0 |
 | `https://quotes.toscrape.com/` | 10 | 0 |
 | `https://quotes.toscrape.com/tag/love/` | 10 | 0 |
+| `https://example.org/` | 0 | 2 |
 
-Both runs returned four records. On our first run, Crawlee retried the JavaScript page once. The table shows the second run. In the JSON, the JavaScript page has the title `Quotes to Scrape` and its first quote has `Albert Einstein` in the `author` field. Seeing the tag URL in the same file confirms that the request added during the crawl was processed. Stop Moli with Ctrl+C in the first terminal when you're done.
+Both runs returned four records. On the first run, Crawlee retried the home page and the tag page once each. On the second run, shown above, only the static page needed retries. Retry counts and completion order can vary. In the JSON, the JavaScript page has the title `Quotes to Scrape` and its first quote has `Albert Einstein` in the `author` field. Seeing the tag URL in the same file confirms that the request added during the crawl was processed. Stop Moli with Ctrl+C in the first terminal when you're done.
 
 ## How much memory did the browser use?
 
