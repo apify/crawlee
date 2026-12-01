@@ -58,7 +58,7 @@ describe.skipIf(process.platform === 'win32')('crawlee upgrade', () => {
         expect(result.stderr).not.toContain('Unknown argument');
         expect(result.stdout).toContain('fake upgrade CLI');
         expect(result.status).toBe(0);
-        expect(JSON.parse(await readFile(recordedArgs, 'utf8'))).toEqual(['@crawlee/upgrade', ...args]);
+        expect(JSON.parse(await readFile(recordedArgs, 'utf8'))).toEqual(['@crawlee/upgrade@latest', ...args]);
     });
 
     it('propagates the exit code of `@crawlee/upgrade`', () => {
@@ -75,7 +75,7 @@ describe.skipIf(process.platform === 'win32')('crawlee upgrade', () => {
         const result = runCli(['upgrade'], { PATH: emptyBin });
 
         expect(result.status).toBe(1);
-        expect(result.stderr).toContain('npx @crawlee/upgrade');
+        expect(result.stderr).toContain('npx @crawlee/upgrade@latest');
         expect(result.stderr).not.toContain('Usage: crawlee');
         expect(result.stdout).not.toContain('Usage: crawlee');
     });

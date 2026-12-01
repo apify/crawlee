@@ -3,7 +3,8 @@ import { spawnSync } from 'node:child_process';
 import ansiColors from 'ansi-colors';
 import type { Argv, CommandModule } from 'yargs';
 
-const upgradePackage = '@crawlee/upgrade';
+// without the tag `npx` can reuse an outdated copy from its cache
+const upgradePackage = '@crawlee/upgrade@latest';
 
 export class UpgradeCommand<T> implements CommandModule<T> {
     command = 'upgrade';
