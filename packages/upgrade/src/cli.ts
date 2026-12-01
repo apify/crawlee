@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util';
 
 import { createUpgradePrompt } from './upgrade.js';
 
-const usage = `Usage: npx @crawlee/upgrade [options]
+const usage = `Usage: npx @crawlee/upgrade@latest [options]
 
 Prints an AI migration prompt, upgrading one Crawlee major at a time
 

@@ -150,7 +150,7 @@ describe('upgrade', () => {
         const cwd = await project({ dependencies: { crawlee: '^3.15.0' } });
         const help = runSource('packages/upgrade/src/cli.ts', ['--help'], cwd);
         expect(help.status, help.stderr).toBe(0);
-        expect(help.stdout).toContain('Usage: npx @crawlee/upgrade');
+        expect(help.stdout).toContain('Usage: npx @crawlee/upgrade@latest');
 
         const invalid = runSource('packages/upgrade/src/cli.ts', ['--from', 'three'], cwd);
         expect(invalid.status).not.toBe(0);
