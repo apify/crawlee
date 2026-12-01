@@ -114,18 +114,29 @@ export async function drainRequestBatches<TItem extends Source>(
         return buildResult(addedRequests, Promise.resolve([]));
     }
 
+    // Under `deferred` a writer that finishes after commit would have nowhere to put its journal entries.
+    const awaitsRemainder = waitForAllRequestsToBeAdded || deferred;
+
+    const backgroundFailures: unknown[] = [];
+
     const processRemainingChunks = async () => {
         const added: ProcessedRequest[] = [];
         for await (const chunk of chunks) {
-            added.push(...(await addChunk(chunk, false)));
+            try {
+                added.push(...(await addChunk(chunk, false)));
+            } catch (error) {
+                if (awaitsRemainder) throw error;
+                // Nobody is waiting for this chunk, and losing it must not cost the ones after it.
+                log.exception(error as Error, 'A batch of requests could not be added to the queue in the background');
+                backgroundFailures.push(error);
+            }
             // Under `deferred` no chunk performs backend I/O, so pacing them would only stall the handler.
             await sleep(deferred ? 0 : waitBetweenBatchesMillis);
         }
+        // Whoever does await the remainder still learns that it was not added in full.
+        if (backgroundFailures.length > 0) throw backgroundFailures[0];
         return added;
     };
-
-    // Under `deferred` a writer that finishes after commit would have nowhere to put its journal entries.
-    const awaitsRemainder = waitForAllRequestsToBeAdded || deferred;
 
     // An un-awaited writer outlives the transaction scope it inherits, so it must not record into a
     // transaction that may already be closed. It writes directly - its write-through additions were never
@@ -134,12 +145,12 @@ export async function drainRequestBatches<TItem extends Source>(
     const remainder = awaitsRemainder ? processRemainingChunks() : withDirectStorageAccess(processRemainingChunks);
 
     // The caller is not obliged to await `remainder`, so give it a handler of its own - an unhandled
-    // rejection here would otherwise take the process down. Awaited failures reach the caller, so only
-    // background ones get logged.
+    // rejection here would otherwise take the process down. Awaited failures reach the caller, and failed
+    // chunks are logged as they happen, so what is left to log here is a failure of the input iterable.
     trackBackgroundBatches?.(
         remainder.catch((error) => {
-            if (!awaitsRemainder) {
-                log.exception(error as Error, 'A batch of requests could not be added to the queue in the background');
+            if (!awaitsRemainder && !backgroundFailures.includes(error)) {
+                log.exception(error as Error, 'Adding requests to the queue in the background failed');
             }
         }),
     );
