@@ -424,6 +424,51 @@ describe.each(
         expect(succeeded[0].retryCount).toBe(1);
     });
 
+    test.each([
+        [
+            'skipped for its content type',
+            'application/octet-stream',
+            [],
+            'served Content-Type application/octet-stream',
+        ],
+        [
+            'failed in a post-navigation hook',
+            'text/html',
+            [
+                () => {
+                    throw new Error('post-navigation hook failed');
+                },
+            ],
+            'post-navigation hook failed',
+        ],
+    ])('releases the connection of a response %s', async (_, contentType, postNavigationHooks, expectedError) => {
+        let connectionClosed!: Promise<void>;
+        router.set('/endless', (req, res) => {
+            connectionClosed = new Promise((resolve) => res.on('close', resolve));
+            res.setHeader('content-type', contentType);
+            // Never ends, so only the client giving up on the body closes the connection.
+            res.write(Buffer.alloc(1024));
+        });
+
+        const failed: string[] = [];
+        const crawler = new HttpCrawler({
+            httpClient,
+            maxRequestRetries: 0,
+            postNavigationHooks,
+            requestHandler: async () => {},
+            failedRequestHandler: async ({ request }) => {
+                failed.push(...request.errorMessages);
+            },
+        });
+
+        await crawler.run([`${url}/endless`]);
+
+        expect(failed).toHaveLength(1);
+        expect(failed[0]).toContain(expectedError);
+        const stillOpen = new Promise((resolve) => setTimeout(() => resolve('still open'), 2000));
+        await expect(Promise.race([connectionClosed.then(() => 'closed'), stillOpen])).resolves.toBe('closed');
+    });
+
     test.skipIf(httpClient instanceof ImpitHttpClient)('should work with cacheable-request', async () => {
         const isFromCache: Record<string, boolean> = {};
         const cache = new Map();

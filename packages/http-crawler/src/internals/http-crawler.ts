@@ -647,7 +647,14 @@ export class HttpCrawler<
         tryCancel();
 
         request.state = RequestState.AFTER_NAV;
-        await this._executeHooks(this.postNavigationHooks, crawlingContext, gotOptions);
+        try {
+            await this._executeHooks(this.postNavigationHooks, crawlingContext, gotOptions);
+        } catch (error) {
+            // A failed hook (a rejected content type included) skips the body read, so release the connection
+            // rather than leaving it to the garbage collector.
+            crawlingContext.response?.destroy();
+            throw error;
+        }
         tryCancel();
     }
 
