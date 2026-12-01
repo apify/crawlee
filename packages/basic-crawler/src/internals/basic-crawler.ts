@@ -44,6 +44,7 @@ import { BaseHttpClient, FetchHttpClient } from '@crawlee/http-client';
 import type {
     Awaitable,
     Dictionary,
+    IHttpClient,
     ISession,
     ISessionPool,
     SetStatusMessageOptions,
@@ -560,7 +561,7 @@ export interface BasicCrawlerOptions<
      * HTTP client implementation for the `sendRequest` context helper and for plain HTTP crawling.
      * Defaults to {@apilink ImpitHttpClient} when `@crawlee/impit-client` is installed, otherwise {@apilink FetchHttpClient}.
      */
-    httpClient?: BaseHttpClient;
+    httpClient?: IHttpClient;
 
     /**
      * If set, the crawler will be configured for all connections to use
@@ -588,14 +589,16 @@ export interface BasicCrawlerOptions<
 
     /**
      * A unique identifier for the crawler instance. This ID is used to isolate the state returned by
-     * {@apilink BasicCrawler.useState|`crawler.useState()`} from other crawler instances.
+     * {@apilink BasicCrawler.useState|`crawler.useState()`} from other crawler instances. The state is stored
+     * under the `CRAWLEE_STATE_{id}` key.
      *
-     * When multiple crawler instances use `useState()` without an explicit `id`, they will share the same
-     * state object for backward compatibility. A warning will be logged in this case.
-     *
-     * To ensure each crawler has its own isolated state that also persists across script restarts
-     * (e.g., during Apify migrations), provide a stable, unique ID for each crawler instance.
+     * Without an `id`, the crawler uses its creation index, such as `'0'`, so every crawler instance has its
+     * own state. To make sure a crawler finds its state again after a script restart (e.g., during Apify
+     * migrations), provide a stable, unique ID for each crawler instance. A warning is logged when more than one
+     * crawler without an `id` uses `useState()`.
      * Explicit IDs share one namespace with the generated ones, so avoid explicit IDs like `'0'` or `'1'`.
+     *
+     * To share state between crawler instances, use the standalone {@apilink useState|`useState()`} function.
      *
      * The ID is also used in the key-value store keys of the statistics, session pool and other components the
      * crawler creates, so it may only contain the characters `a-zA-Z0-9!-_.'()`.
@@ -734,8 +737,8 @@ export class BasicCrawler<
     static #instanceCount = 0;
 
     /**
-     * Tracks crawler instances that accessed shared state without having an explicit id.
-     * Used to detect and warn about multiple crawlers sharing the same state.
+     * Tracks crawler instances that accessed their state without having an explicit id.
+     * Used to detect and warn about multiple crawlers whose state keys depend on their creation order.
      */
     static #useStateAnonymousIndices = new Set<number>();
 
@@ -901,7 +904,7 @@ export class BasicCrawler<
      * settable here.
      */
     #taskLoopOptions: Omit<AutoscaledPoolOptions, 'concurrencySystem' | 'consumer'>;
-    protected readonly httpClient: BaseHttpClient;
+    protected readonly httpClient: IHttpClient;
     protected readonly retryOnBlocked: boolean;
     #respectRobotsTxtFile: boolean | { userAgent?: string };
     /** Whether `runInStorageTransaction()` opens a transaction at all. */
@@ -1494,9 +1497,8 @@ export class BasicCrawler<
      * `markRequestAsHandled`, so nothing observes the difference.
      */
     async #resolveRequest(): Promise<CrawlingRequest | null> {
-        const fetched = await addTimeoutToPromise(
-            this.#fetchNextRequest.bind(this),
-            this.internalTimeoutMillis,
+        const fetched = await this.#withDeadline(
+            (signal) => this.#fetchNextRequest(signal),
             `Fetching next request timed out after ${this.internalTimeoutMillis / 1e3} seconds.`,
         );
 
@@ -1512,7 +1514,7 @@ export class BasicCrawler<
     }
 
     async #resolveSession({ request }: { request: CrawlingRequest }) {
-        const session = await this.#timeoutAndRetry(
+        const session = await this.#withDeadline(
             async () => {
                 const existingSession = await this.sessionPool.getSession(request.sessionId);
 
@@ -1522,7 +1524,6 @@ export class BasicCrawler<
 
                 return existingSession;
             },
-            this.internalTimeoutMillis,
             `Fetching session timed out after ${this.internalTimeoutMillis / 1e3} seconds.`,
         );
 
@@ -1998,8 +1999,9 @@ export class BasicCrawler<
     async useState<State extends Dictionary = Dictionary>(defaultValue = {} as State): Promise<State> {
         const kvs = await KeyValueStore.open(null, { configuration: serviceLocator.getConfiguration() });
 
+        const stateKey = `${BasicCrawler.#CRAWLEE_STATE_KEY}_${this.#identity.id}`;
+
         if (this.#identity.hasExplicitId) {
-            const stateKey = `${BasicCrawler.#CRAWLEE_STATE_KEY}_${this.#identity.id}`;
             return kvs.getAutoSavedValue<State>(stateKey, defaultValue);
         }
 
@@ -2010,13 +2012,13 @@ export class BasicCrawler<
                 .getLogger()
                 .warningOnce(
                     'Multiple crawler instances are calling useState() without an explicit `id` option. \n' +
-                        'This means they will share the same state object, which is likely unintended. \n' +
+                        'The crawler states are separate, but Crawlee cannot ensure correct storage mapping in case of a reboot or storage reuse. \n' +
                         'To fix this, provide a unique `id` option to each crawler instance. \n' +
                         'Example: new BasicCrawler({ id: "my-crawler-1", ... })',
                 );
         }
 
-        return kvs.getAutoSavedValue<State>(BasicCrawler.#CRAWLEE_STATE_KEY, defaultValue);
+        return kvs.getAutoSavedValue<State>(stateKey, defaultValue);
     }
 
     async #getPendingRequestCountApproximation(): Promise<number> {
@@ -2614,12 +2616,12 @@ export class BasicCrawler<
     /**
      * Fetches the next request to process from the underlying request provider.
      */
-    async #fetchNextRequest() {
+    async #fetchNextRequest(signal?: AbortSignal) {
         if (this.requestManager === undefined) {
             throw new Error(`fetchNextRequest called on an uninitialized crawler`);
         }
 
-        return this.requestManager.fetchNextRequest();
+        return this.requestManager.fetchNextRequest({ signal });
     }
 
     /** Runs the request handler and marks the request as handled. Failures are left to `handleRequestFailure`. */
@@ -2647,13 +2649,7 @@ export class BasicCrawler<
         // Opened by `runInStorageTransaction`; absent when disabled or when the subclass opens its own.
         await currentStorageTransaction()?.commit();
 
-        await this.#timeoutAndRetry(
-            async () => requestSource.markRequestAsHandled(request),
-            this.internalTimeoutMillis,
-            `Marking request ${request.url} (${request.id}) as handled timed out after ${
-                this.internalTimeoutMillis / 1e3
-            } seconds.`,
-        );
+        await this.#markRequestAsHandled(requestSource, request);
 
         this.statistics.recordRequestSuccess(request.id || request.uniqueKey, request.retryCount);
 
@@ -2743,11 +2739,7 @@ export class BasicCrawler<
             // Safety net - the error handler neither marked the request as handled nor reclaimed it (e.g. after a
             // CriticalError). Reclaiming a request that is no longer in progress is a harmless no-op on the storage backend.
             try {
-                await addTimeoutToPromise(
-                    async () => requestSource.reclaimRequest(request),
-                    this.internalTimeoutMillis,
-                    `Reclaiming request ${request.url} (${request.id}) timed out.`,
-                );
+                await this.#reclaimRequest(requestSource, request);
             } catch {
                 // The request was never in progress, or could not be reclaimed. Either way it's fine.
             }
@@ -2787,27 +2779,33 @@ export class BasicCrawler<
     }
 
     /**
-     * Run async callback with given timeout and retry. Returns the result of the callback.
-     * @ignore
+     * Runs a call under the internal timeout, handing it the signal that aborts when the timeout fires. The call
+     * is not retried - for request manager calls that is up to the manager and its storage backend.
      */
-    async #timeoutAndRetry<T>(
-        handler: () => Promise<T>,
-        timeout: number,
-        error: Error | string,
-        maxRetries = 3,
-        retried = 1,
-    ): Promise<T> {
-        try {
-            return await addTimeoutToPromise(handler, timeout, error);
-        } catch (e) {
-            if (retried <= maxRetries) {
-                // we retry on any error, not just timeout
-                this.log.warning(`${(e as Error).message} (retrying ${retried}/${maxRetries})`);
-                return this.#timeoutAndRetry(handler, timeout, error, maxRetries, retried + 1);
-            }
+    async #withDeadline<T>(call: (signal: AbortSignal) => Promise<T>, timeoutMessage: string): Promise<T> {
+        return addTimeoutToPromise(
+            async () => call(timeoutStorage.getStore()!.cancelTask.signal),
+            this.internalTimeoutMillis,
+            timeoutMessage,
+        );
+    }
 
-            throw e;
-        }
+    async #markRequestAsHandled(source: IRequestManager, request: CrawlingRequest) {
+        await this.#withDeadline(
+            (signal) => source.markRequestAsHandled(request, { signal }),
+            `Marking request ${request.url} (${request.id}) as handled timed out after ${
+                this.internalTimeoutMillis / 1e3
+            } seconds.`,
+        );
+    }
+
+    async #reclaimRequest(source: IRequestManager, request: CrawlingRequest, forefront = false) {
+        await this.#withDeadline(
+            (signal) => source.reclaimRequest(request, { forefront, signal }),
+            `Reclaiming request ${request.url} (${request.id}) timed out after ${
+                this.internalTimeoutMillis / 1e3
+            } seconds.`,
+        );
     }
 
     /**
@@ -2861,7 +2859,7 @@ export class BasicCrawler<
                 id: request.id,
                 url: request.url,
             });
-            await source.reclaimRequest(request, { forefront: true });
+            await this.#reclaimRequest(source, request, true);
             return;
         }
 
@@ -2915,7 +2913,7 @@ export class BasicCrawler<
                     retryCount,
                 });
 
-                await source.reclaimRequest(request);
+                await this.#reclaimRequest(source, request);
                 return;
             }
         }
@@ -2937,7 +2935,7 @@ export class BasicCrawler<
         // If we get here, the request is either not retryable
         // or failed more than retryCount times and will not be retried anymore.
         // Mark the request as failed and do not retry.
-        await source.markRequestAsHandled(request);
+        await this.#markRequestAsHandled(source, request);
         this.statistics.recordRequestFailure(request.id || request.uniqueKey, request.retryCount);
 
         await this.handleFailedRequestHandler(crawlingContext, error); // This function prints an error message.
@@ -2957,13 +2955,7 @@ export class BasicCrawler<
             );
             request.state = RequestState.SKIPPED;
             request.noRetry = true;
-            await this.#timeoutAndRetry(
-                async () => source.markRequestAsHandled(request),
-                this.internalTimeoutMillis,
-                `Marking request ${request.url} (${request.id}) as handled timed out after ${
-                    this.internalTimeoutMillis / 1e3
-                } seconds.`,
-            );
+            await this.#markRequestAsHandled(source, request);
             this.statistics.discardRequestRecord(request.id || request.uniqueKey);
             return undefined;
         } catch (settleError) {

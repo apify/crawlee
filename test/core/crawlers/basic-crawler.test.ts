@@ -31,6 +31,7 @@ import {
     EventType,
     KeyValueStore,
     MissingRouteError,
+    MissingSessionError,
     NonRetryableError,
     ProxyConfiguration,
     Request,
@@ -44,10 +45,11 @@ import {
     SessionPool,
     Statistics,
     ThrottlingRequestManager,
+    useState,
 } from '@crawlee/basic';
 import type { StorageTransaction } from '@crawlee/core';
 import { currentStorageTransaction, MemoryStorageBackend } from '@crawlee/core';
-import { BaseHttpClient, FetchHttpClient } from '@crawlee/http-client';
+import { FetchHttpClient } from '@crawlee/http-client';
 import { FileSystemStorageBackend } from '@crawlee/fs-storage';
 import type { Dictionary, ISession, ProxyInfo } from '@crawlee/types';
 import { RobotsTxtFile, sleep } from '@crawlee/utils';
@@ -1098,7 +1100,7 @@ describe('BasicCrawler', () => {
         expect((await requestList.checkReadiness()).status).toBe('finished');
     });
 
-    test('print a warning on sharing state between two crawlers', async () => {
+    test('crawlers without an id have isolated state', async () => {
         function createCrawler() {
             return new BasicCrawler({
                 requestHandler: async ({ request, useState }) => {
@@ -1115,18 +1117,16 @@ describe('BasicCrawler', () => {
         await crawler1.run([`http://${HOSTNAME}:${port}/`]);
         await crawler2.run([`http://${HOSTNAME}:${port}/?page=2`]);
 
-        // Both crawlers should share the same state (backward compatibility)
         const state1 = await crawler1.useState<{ urls: string[] }>();
         const state2 = await crawler2.useState<{ urls: string[] }>();
 
-        expect(state1).toBe(state2);
-        expect(state1.urls).toHaveLength(2);
-        expect(state1.urls).toContain(`http://${HOSTNAME}:${port}/`);
-        expect(state1.urls).toContain(`http://${HOSTNAME}:${port}/?page=2`);
+        expect(state1).not.toBe(state2);
+        expect(state1.urls).toEqual([`http://${HOSTNAME}:${port}/`]);
+        expect(state2.urls).toEqual([`http://${HOSTNAME}:${port}/?page=2`]);
         expect(loggerSpy).toBeCalledWith(expect.stringContaining('Multiple crawler instances are calling useState()'));
     });
 
-    test('shared-state warning is emitted only once regardless of crawler count', async () => {
+    test('the useState() warning is emitted only once regardless of crawler count', async () => {
         // This test guards against a regression where per-instance loggers were used
         // for a class-level (static) concern: each crawler would emit the warning
         // independently, producing N warnings for N crawlers instead of just one.
@@ -1162,6 +1162,28 @@ describe('BasicCrawler', () => {
             ([msg]) => typeof msg === 'string' && msg.includes('Multiple crawler instances are calling useState()'),
         );
         expect(sharedStateWarnings).toHaveLength(1);
+    });
+
+    test('crawlers share state through the standalone useState()', async () => {
+        function createCrawler() {
+            return new BasicCrawler({
+                requestHandler: async ({ request }) => {
+                    const state = await useState<{ urls: string[] }>('SHARED_STATE', { urls: [] });
+                    state.urls.push(request.url);
+                },
+            });
+        }
+
+        const [crawler1, crawler2] = [createCrawler(), createCrawler()];
+
+        await crawler1.run([`http://${HOSTNAME}:${port}/`]);
+        await crawler2.run([`http://${HOSTNAME}:${port}/?page=2`]);
+
+        const state = await useState<{ urls: string[] }>('SHARED_STATE');
+
+        expect(state.urls).toEqual([`http://${HOSTNAME}:${port}/`, `http://${HOSTNAME}:${port}/?page=2`]);
+        expect(await crawler1.useState()).toEqual({});
+        expect(await crawler2.useState()).toEqual({});
     });
 
     test('crawlers with explicit id have isolated state', async () => {
@@ -1787,8 +1809,8 @@ describe('BasicCrawler', () => {
 
         await basicCrawler.run();
 
-        expect(markRequestAsHandled).toBeCalledWith(request0);
-        expect(markRequestAsHandled).toBeCalledWith(request1);
+        expect(markRequestAsHandled).toBeCalledWith(request0, expect.anything());
+        expect(markRequestAsHandled).toBeCalledWith(request1, expect.anything());
         expect(isFinishedFunctionCalled).toBe(true);
         expect(isTaskReadyFunctionCalled).toBe(true);
 
@@ -1833,8 +1855,8 @@ describe('BasicCrawler', () => {
 
         await basicCrawler.run();
 
-        expect(markRequestAsHandled).toBeCalledWith(request0);
-        expect(markRequestAsHandled).toBeCalledWith(request1);
+        expect(markRequestAsHandled).toBeCalledWith(request0, expect.anything());
+        expect(markRequestAsHandled).toBeCalledWith(request1, expect.anything());
 
         expect(processed.map((request) => request.url)).toContain(request0.url);
 
@@ -2349,7 +2371,9 @@ describe('BasicCrawler', () => {
         const requestQueue = await RequestQueue.open();
 
         // the whole backend is down, so the safety-net reclaim cannot rescue the request either
-        vitest.spyOn(requestQueue, 'markRequestAsHandled').mockImplementation(() => new Promise<never>(() => {}));
+        const markRequestAsHandled = vitest
+            .spyOn(requestQueue, 'markRequestAsHandled')
+            .mockImplementation(() => new Promise<never>(() => {}));
         vitest.spyOn(requestQueue, 'reclaimRequest').mockImplementation(() => new Promise<never>(() => {}));
 
         const crawler = new BasicCrawler({
@@ -2364,9 +2388,37 @@ describe('BasicCrawler', () => {
         const warningSpy = vitest.spyOn(crawler.log, 'warning');
 
         await expect(crawler.run(['https://example.com'])).resolves.toBeDefined();
-        expect(warningSpy).toHaveBeenCalledWith(
-            expect.stringMatching(/^Handling request failure of .* timed out after 0\.1 seconds\.$/),
-        );
+        expect(warningSpy).toHaveBeenCalledWith(expect.stringContaining('timed out'));
+        // once when skipping and once when failing the request, each told to stop when the crawler gave up on it
+        expect(markRequestAsHandled.mock.calls.map(([, options]) => options?.signal?.aborted)).toEqual([true, true]);
+    });
+
+    test('a stalled storage backend call is aborted at the internal timeout and the request is retried', async () => {
+        serviceLocator.reset();
+        serviceLocator.setStorageBackend(new MemoryStorageBackend());
+        serviceLocator.setConfiguration(new Configuration({ internalTimeoutMillis: 100 }));
+
+        const requestQueue = await RequestQueue.open();
+
+        // Stalls like an unresponsive API would, and only gives up when told to - without the signal it hangs forever.
+        const stalledCallAborted = vitest.fn();
+        vitest.spyOn(requestQueue.backend, 'markRequestAsHandled').mockImplementationOnce(async (_request, options) => {
+            const { promise, reject } = Promise.withResolvers<undefined>();
+            options?.signal?.addEventListener('abort', () => {
+                stalledCallAborted();
+                reject(options.signal!.reason);
+            });
+            return promise;
+        });
+
+        const requestHandler = vitest.fn(async () => {});
+        const crawler = new BasicCrawler({ requestQueue, requestHandler });
+
+        await crawler.run(['https://example.com']);
+
+        expect(stalledCallAborted).toHaveBeenCalledTimes(1);
+        expect(requestHandler).toHaveBeenCalledTimes(2);
+        expect(await requestQueue.getHandledCount()).toBe(1);
     });
 
     test('warns when the internal timeout is shorter than the phase timeouts', async () => {
@@ -2739,6 +2791,32 @@ describe('BasicCrawler', () => {
 
             expect(teardownSpy).not.toHaveBeenCalled();
             await sharedPool.teardown();
+        });
+
+        it('retries a request whose named session is missing once errorHandler recreates it', async () => {
+            const requestList = await RequestList.open({
+                sources: [{ url: 'https://example.com', sessionId: 'named' }],
+            });
+            const sessionPool = new SessionPool();
+            const errors: Error[] = [];
+            const handledWith: string[] = [];
+
+            const crawler = new BasicCrawler({
+                requestList,
+                sessionPool,
+                requestHandler: async ({ session }) => {
+                    handledWith.push(session.id);
+                },
+                errorHandler: async (_context, error) => {
+                    errors.push(error);
+                    await sessionPool.addSession({ id: 'named' });
+                },
+            });
+            await crawler.run();
+
+            expect(errors).toEqual([expect.any(MissingSessionError)]);
+            expect(handledWith).toEqual(['named']);
+            await sessionPool.teardown();
         });
 
         it('should share sessions across crawlers using the same SessionPool', async () => {
@@ -3192,13 +3270,12 @@ describe('BasicCrawler', () => {
             const captured: (boolean | undefined)[] = [];
 
             const crawler = new BasicCrawler({
-                // Carries the BaseHttpClient prototype so the crawler's `z.instanceof` validation accepts it.
-                httpClient: Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+                httpClient: {
                     async sendRequest(_request: globalThis.Request, options?: { ignoreTlsErrors?: boolean }) {
                         captured.push(options?.ignoreTlsErrors);
                         return new Response('ok');
                     },
-                }),
+                },
                 async requestHandler({ sendRequest }) {
                     await sendRequest({}, { ignoreTlsErrors: true });
                 },
@@ -3213,12 +3290,12 @@ describe('BasicCrawler', () => {
             const captured: (string | undefined)[] = [];
 
             const crawler = new BasicCrawler({
-                httpClient: Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+                httpClient: {
                     async sendRequest(_request: globalThis.Request, options?: { proxyUrl?: string }) {
                         captured.push(options?.proxyUrl);
                         return new Response('ok');
                     },
-                }),
+                },
                 async requestHandler({ sendRequest }) {
                     await sendRequest({}, { proxyUrl: 'http://options-proxy.com' });
                     await sendRequest({ proxyUrl: 'http://request-proxy.com' });
@@ -3245,7 +3322,7 @@ describe('BasicCrawler', () => {
 
             const crawler = new BasicCrawler({
                 maxRequestRetries: 0,
-                httpClient: Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+                httpClient: {
                     async sendRequest(request: globalThis.Request) {
                         captured.push({
                             url: request.url,
@@ -3255,7 +3332,7 @@ describe('BasicCrawler', () => {
                         });
                         return new Response('ok');
                     },
-                }),
+                },
                 async requestHandler({ sendRequest }) {
                     await sendRequest({ searchParams: { foo: 'bar' } });
                     await sendRequest({ method: 'POST', json: { foo: 'bar' } });
@@ -3283,12 +3360,12 @@ describe('BasicCrawler', () => {
 
             const crawler = new BasicCrawler({
                 maxRequestRetries: 0,
-                httpClient: Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+                httpClient: {
                     async sendRequest(request: globalThis.Request) {
                         captured.push(request.redirect);
                         return new Response('ok');
                     },
-                }),
+                },
                 async requestHandler({ sendRequest }) {
                     await sendRequest();
                     await sendRequest({ followRedirect: true });
@@ -3306,12 +3383,12 @@ describe('BasicCrawler', () => {
 
             const crawler = new BasicCrawler({
                 maxRequestRetries: 0,
-                httpClient: Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+                httpClient: {
                     async sendRequest(request: globalThis.Request) {
                         captured.push({ method: request.method, body: await request.text() });
                         return new Response('ok');
                     },
-                }),
+                },
                 async requestHandler({ sendRequest }) {
                     await sendRequest();
                 },
@@ -3329,7 +3406,7 @@ describe('BasicCrawler', () => {
 
             const crawler = new BasicCrawler({
                 maxRequestRetries: 0,
-                httpClient: Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+                httpClient: {
                     async sendRequest(
                         _request: globalThis.Request,
                         options?: { timeoutMillis?: number; signal?: AbortSignal; cookieJar?: unknown },
@@ -3341,7 +3418,7 @@ describe('BasicCrawler', () => {
                         });
                         return new Response('ok');
                     },
-                }),
+                },
                 async requestHandler({ sendRequest }) {
                     await sendRequest({ timeout: 1000, signal, cookieJar });
                 },

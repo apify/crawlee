@@ -1,5 +1,4 @@
-import type { BaseHttpClient } from '@crawlee/http-client';
-import type { Dictionary } from '@crawlee/types';
+import type { Dictionary, IHttpClient } from '@crawlee/types';
 import { downloadListOfUrls } from '@crawlee/utils';
 import { z } from 'zod';
 
@@ -280,7 +279,7 @@ export interface RequestListOptions {
      *
      * If not specified the `RequestList` will use the default HTTP client.
      */
-    httpClient?: BaseHttpClient;
+    httpClient?: IHttpClient;
 }
 
 /**
@@ -394,7 +393,7 @@ export class RequestList implements IRequestLoader {
     #sources: RequestListSource[];
     #sourcesFunction?: RequestListSourcesFunction;
     #proxyConfiguration?: IProxyConfiguration;
-    #httpClient?: BaseHttpClient;
+    #httpClient?: IHttpClient;
 
     /**
      * To create new instance of `RequestList` we need to use `RequestList.open()` factory method.

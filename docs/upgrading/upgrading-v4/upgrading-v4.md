@@ -17,21 +17,23 @@ This page summarizes the breaking changes in Crawlee v4. There are many, so the 
 
 ## Upgrade with an AI coding tool
 
-The v4 CLI prints a migration prompt for an AI coding tool. Run it with the v4 version of the CLI from the directory of the project you are migrating, then paste the output into a tool that can read your project:
+The v4 CLI prints a migration prompt for an AI coding tool. Run the latest CLI (a pinned `crawlee@4` works too) from the directory of the project you are migrating, then paste the output into a tool that can read your project:
 
 ```sh
-npx crawlee@4 upgrade
+npx crawlee@latest upgrade
 ```
+
+The command works both before and after you bump the Crawlee dependencies. Once they are on v4, the project's own CLI has the command too, so `npx crawlee upgrade` is enough.
 
 The prompt only contains instructions. They ask the tool to inspect the project, plan, migrate and verify, and to ask once before creating a Git branch and making incremental commits.
 
 Adjust the command to your situation:
 
-- **Your tool can only read files inside the project.** The prompt links guides in the npx cache. Run `npx crawlee@4 upgrade --export <dir>` to copy them into a directory of your choice and have the prompt link that copy.
+- **Your tool can only read files inside the project.** The prompt links guides in the npx cache. Run `npx crawlee@latest upgrade --export <dir>` to copy them into a directory of your choice and have the prompt link that copy.
 - **The project is a package in a workspace.** Run the command from that package's directory, not the workspace root.
-- **The command cannot tell which major you are on.** It reads the Crawlee runtime dependencies from the nearest `package.json`, preferring installed versions that match the declared ranges. When that is ambiguous, name the starting major: `npx crawlee@4 upgrade --from 3`.
-- **The project already uses v4 and you want to revisit the migration.** Run `npx crawlee@4 upgrade --from 3`.
-- **A bare `crawlee upgrade` says the command does not exist.** A v3 project runs its local v3 CLI, which has no `upgrade`. Use `npx crawlee@4 upgrade`.
+- **The command cannot tell which major you are on.** It reads the Crawlee runtime dependencies from the nearest `package.json`, preferring installed versions that match the declared ranges. When that is ambiguous, name the starting major: `npx crawlee@latest upgrade --from 3`.
+- **The dependencies are already on v4.** The command cannot tell whether the code was migrated too, so it prints the v3 to v4 prompt anyway and the tool addresses whatever is left.
+- **A bare `npx crawlee upgrade` says the command does not exist.** A v3 project runs its local v3 CLI, which has no `upgrade`. Ask for the latest one: `npx crawlee@latest upgrade`.
 
 `--to` defaults to the newest bundled migration, and only v3 to v4 is bundled for now. As guides for later majors are added, the command completes and verifies each major before starting the next, and rejects a path with a missing guide rather than skipping a major.
 
@@ -82,6 +84,8 @@ The purely mechanical renames, collected in one place. Where a row links to a se
 | `statistics.state.requestsFinished` (and the other `*Finished*` counters) | `requestsSucceeded` ([details](#finished-request-counters-are-renamed-to-succeeded)) |
 | `statistics.startJob()` / `finishJob()` / `failJob()` | `recordRequestStart()` / `recordRequestSuccess()` / `recordRequestFailure()` ([details](./statistics.md#the-request-recording-methods-are-renamed)) |
 | `browserPoolOptions` | `browserPool` + a `*BrowserPool()` factory ([details](#browserpooloptions-is-removed)) |
+| `AdaptivePlaywrightCrawler` options `launchContext` / `headless` / `browserPool` / `remoteBrowser` / `ignoreIframes` | `browserOptions: { ... }` |
+| `AdaptivePlaywrightCrawler` option `additionalMimeTypes` | `httpOptions: { additionalMimeTypes }` |
 | `gotScraping` (from `@crawlee/utils`) | `GotScrapingHttpClient` (`@crawlee/got-scraping-client`) |
 | Internal KVS keys (`SDK_*` and others) | `CRAWLEE_*` keys ([details](#internal-kvs-keys-renamed)) |
 | `ArgumentError` (from `ow`) | `ArgumentValidationError` ([details](#argument-validation-errors-use-zod)) |
@@ -172,7 +176,7 @@ try {
 }
 ```
 
-One behavioral change: options validated against class interfaces (`httpClient`, `configuration`) now require actual instances (`instanceof BaseHttpClient`, …) rather than duck-typed plain objects — extend the class (or `Object.create(BaseHttpClient.prototype)` in tests) instead of passing an object literal.
+One behavioral change: `configuration` is now validated with `instanceof Configuration` rather than by its shape — pass a real `Configuration` instance instead of an object literal.
 
 ### Zod 4 required
 
@@ -826,6 +830,52 @@ In v4, only the **first** crawler instance uses the default request queue. Each 
 
 If you explicitly pass a `requestQueue` (or `requestManager`) to the crawler, that queue is used as-is regardless of instance order.
 
+### Multiple crawler instances no longer share `useState()` state
+
+In v3, `crawler.useState()` and the `useState()` context helper of every crawler read and wrote the same `CRAWLEE_STATE` record, so two crawlers in one process shared a single state object.
+
+In v4, each crawler has its own state, stored under `CRAWLEE_STATE_{id}`. The `{id}` is the crawler's `id` option. Without one, the crawler uses its creation index, such as `'0'`.
+
+To share state between crawlers, use the standalone `useState()` function. It is not tied to a crawler, and every call with the same name returns the same auto-saved object:
+
+```typescript
+import { CheerioCrawler, PlaywrightCrawler, useState } from 'crawlee';
+
+interface SharedState {
+    productUrls: string[];
+}
+
+const getSharedState = async () => useState<SharedState>('SHARED_STATE', { productUrls: [] });
+
+const listingCrawler = new CheerioCrawler({
+    async requestHandler({ $ }) {
+        const state = await getSharedState();
+
+        for (const link of $('a.product').toArray()) {
+            state.productUrls.push(new URL($(link).attr('href')!, 'https://example.com').href);
+        }
+    },
+});
+
+const productCrawler = new PlaywrightCrawler({
+    async requestHandler({ request, page, pushData }) {
+        // The same object the listing crawler wrote to.
+        const state = await getSharedState();
+
+        await pushData({ url: request.url, title: await page.title(), productCount: state.productUrls.length });
+    },
+});
+
+await listingCrawler.run(['https://example.com/products']);
+
+const { productUrls } = await getSharedState();
+await productCrawler.run(productUrls);
+```
+
+Don't give two crawlers the same `id` to share state. They would get the same `useState()` object, but the `id` also names their statistics and session pool records, so the two crawlers would overwrite each other's.
+
+A crawler without an `id` finds its state after a restart or an Actor migration only when the script creates its crawlers in the same order every time. If it runs more than one crawler, give each a stable `id`. Crawlee logs a warning when more than one crawler without an `id` calls `useState()`.
+
 ### Repeated `run()` calls no longer empty the request queue
 
 In v3, calling `crawler.run()` again on the same instance dropped the default request queue and created a fresh one, so the same URLs were crawled again — but only for a queue actually named `default`, which the Apify platform's default queue is not, so on the platform the second run silently crawled nothing.
@@ -1206,12 +1256,15 @@ Crawlee keeps its internal state in the default key-value store. These records n
 
 | Record | v3 key | v4 key |
 | --- | --- | --- |
+| `crawler.useState()` | `CRAWLEE_STATE` | `CRAWLEE_STATE_{id}` |
 | Crawler statistics | `SDK_CRAWLER_STATISTICS_{id}` | `CRAWLEE_CRAWLER_STATISTICS_{id}` |
 | Session pool | `SDK_SESSION_POOL_STATE` | `CRAWLEE_SESSION_POOL_STATE_{id}` |
 | Request list progress | `SDK_{name}-REQUEST_LIST_STATE` | `CRAWLEE_REQUEST_LIST_STATE_{name}` |
 | Request list requests | `SDK_{name}-REQUEST_LIST_REQUESTS` | `CRAWLEE_REQUEST_LIST_REQUESTS_{name}` |
 | Sitemap request loader | `SITEMAP_REQUEST_LIST_STATE` | `CRAWLEE_SITEMAP_REQUEST_LOADER_STATE` |
 | Rendering type predictor | `rendering-type-predictor-state` | `CRAWLEE_RENDERING_TYPE_PREDICTOR_STATE_{id}` |
+
+The `{id}` of `crawler.useState()` is the crawler's `id` option, or its creation index without one - see [Multiple crawler instances no longer share `useState()` state](#multiple-crawler-instances-no-longer-share-usestate-state).
 
 A `persistStateKey` or `persistRequestsKey` you pass to `RequestList` is used as it is, without the `SDK_` prefix v3 added, so a v4 run doesn't find the v3 record under `SDK_{key}`. The `{id}` of the statistics, the session pool, the rendering type predictor and the `ThrottlingRequestManager` comes from their `id` option. Without one, each class numbers its instances in creation order. The ones a crawler creates take the crawler's `id` option when it is set. The numbers don't follow the crawler's own creation order: a crawler without an `id` created after one with an explicit `id` persists its statistics under `CRAWLEE_CRAWLER_STATISTICS_0`, and a standalone `Statistics` created before it takes `_0` and pushes the crawler to `_1`. Adaptive crawlers no longer share one rendering type model. The `ThrottlingRequestManager` stores its domain list under `CRAWLEE_THROTTLED_DOMAINS_{id}` and opens its per-domain queues under the alias `throttled-{id}-{domain}`.
 

@@ -4,10 +4,10 @@
 
 ```ts
 
+import type { AbortableOptions } from '@crawlee/types';
 import type { AddRequestsBatchedOptions } from '@crawlee/core';
 import type { AddRequestsBatchedResult } from '@crawlee/core';
 import type { Awaitable } from '@crawlee/types';
-import { BaseHttpClient } from '@crawlee/http-client';
 import { Configuration } from '@crawlee/core';
 import { CookieJar } from 'tough-cookie';
 import type { CrawleeLogger } from '@crawlee/core';
@@ -17,6 +17,7 @@ import type { DatasetExportOptions } from '@crawlee/core';
 import { Dictionary } from '@crawlee/types';
 import { EnqueueStrategy } from '@crawlee/utils';
 import type { EnqueueStrategyOption } from '@crawlee/core';
+import type { IHttpClient } from '@crawlee/types';
 import { IProxyConfiguration } from '@crawlee/core';
 import { IRequestLoader } from '@crawlee/core';
 import { IRequestManager } from '@crawlee/core';
@@ -74,7 +75,7 @@ export class BasicCrawler<Context extends CrawlingContext = CrawlingContext, Con
     getRequestQueue(): Promise<IRequestManager>;
     get hasFinishedBefore(): boolean;
     // (undocumented)
-    protected readonly httpClient: BaseHttpClient;
+    protected readonly httpClient: IHttpClient;
     protected init(): Promise<void>;
     // (undocumented)
     protected readonly internalTimeoutMillis: number;
@@ -117,7 +118,7 @@ export interface BasicCrawlerOptions<Context extends CrawlingContext = CrawlingC
     errorHandler?: ErrorHandler<CrawlingContext, ExtendedContext>;
     extendContext?: ContextMiddleware<CrawlingContext, ContextExtension>;
     failedRequestHandler?: ErrorHandler<CrawlingContext, ExtendedContext>;
-    httpClient?: BaseHttpClient;
+    httpClient?: IHttpClient;
     id?: string;
     ignoreHttpErrorStatusCodes?: number[];
     initialConcurrency?: number;
@@ -834,7 +835,7 @@ export class SitemapRequestLoader implements IRequestLoader {
 export interface SitemapRequestLoaderOptions extends UrlConstraints {
     concurrency?: number;
     enqueueStrategy?: EnqueueStrategy | `${EnqueueStrategy}`;
-    httpClient?: BaseHttpClient;
+    httpClient?: IHttpClient;
     maxBufferSize?: number;
     parseSitemapOptions?: Omit<ParseSitemapOptions, 'emitNestedSitemaps' | 'maxDepth'>;
     persistenceOptions?: {
@@ -1022,7 +1023,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
     addRequestsBatched(requests: RequestsLike, options?: AddRequestsBatchedOptions): Promise<AddRequestsBatchedResult>;
     checkReadiness(): Promise<RequestSourceStatus>;
     extendRequestProcessingTime(request: Request_2, extensionSecs: number): Promise<boolean>;
-    fetchNextRequest<R extends Dictionary = Dictionary>(): Promise<Request_2<R> | null>;
+    fetchNextRequest<R extends Dictionary = Dictionary>(options?: AbortableOptions): Promise<Request_2<R> | null>;
     // (undocumented)
     getHandledCount(): Promise<number>;
     // (undocumented)
@@ -1031,10 +1032,10 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
     getTotalCount(): Promise<number>;
     readonly id: string;
     // (undocumented)
-    markRequestAsHandled(request: Request_2): Promise<RequestQueueOperationInfo | void | null>;
+    markRequestAsHandled(request: Request_2, options?: AbortableOptions): Promise<RequestQueueOperationInfo | void | null>;
     purge(): Promise<void>;
     // (undocumented)
-    reclaimRequest(request: Request_2, options?: RequestQueueOperationOptions): Promise<RequestQueueOperationInfo | null>;
+    reclaimRequest(request: Request_2, options?: RequestQueueOperationOptions & AbortableOptions): Promise<RequestQueueOperationInfo | null>;
     recordPacingSignal(signal: PacingSignal): boolean;
     // (undocumented)
     setExpectedRequestProcessingTime(processingTimeSecs: number): Promise<void>;

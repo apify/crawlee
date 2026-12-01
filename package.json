@@ -100,7 +100,7 @@
         "apify-node-curl-impersonate": "^1.0.33",
         "basic-auth-parser": "^0.0.2",
         "body-parser": "^2.4.0",
-        "camoufox-js": "^0.13.0",
+        "camoufox": "^0.5.9",
         "crawlee": "workspace:*",
         "cross-env": "^10.1.0",
         "express": "^5.3.0",
@@ -130,20 +130,20 @@
     },
     "lint-staged": {
         "{packages,test,docs}/**/*.{js,ts,mjs,mts,cjs,cts}": [
-            "oxlint --fix --no-error-on-unmatched-pattern",
+            "oxlint --tsconfig=tsconfig.json --type-aware --fix --no-error-on-unmatched-pattern",
             "oxfmt --write --no-error-on-unmatched-pattern"
         ]
     },
-    "packageManager": "pnpm@12.23.0",
+    "packageManager": "pnpm@12.25.1",
     "devEngines": {
         "packageManager": {
             "name": "pnpm",
-            "version": "12.23.0",
+            "version": "12.25.1",
             "onFail": "error"
         }
     },
     "volta": {
         "node": "24.22.0",
-        "pnpm": "12.23.0"
+        "pnpm": "12.25.1"
     }
 }

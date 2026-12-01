@@ -11,7 +11,6 @@ import {
     serviceLocator,
     StateValidationError,
 } from '@crawlee/core';
-import { BaseHttpClient } from '@crawlee/http-client';
 import { sleep } from '@crawlee/utils';
 import { beforeAll, type MockedFunction } from 'vitest';
 
@@ -29,13 +28,9 @@ function shuffle(array: unknown[]): unknown[] {
     return out;
 }
 
-// `vitest.mockObject` clones the object and drops its prototype, so build the mock manually to
-// keep it an `instanceof BaseHttpClient`.
-const createMockHttpClient = () =>
-    Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
-        sendRequest: vitest.fn(async (_request?: any, _options?: any) => new Response()),
-        stream: vitest.fn(async () => new Response()),
-    });
+const createMockHttpClient = () => ({
+    sendRequest: vitest.fn(async (_request?: any, _options?: any) => new Response()),
+});
 
 let mockHttpClient = createMockHttpClient();
 
@@ -748,5 +743,15 @@ describe('Request', () => {
 
         expect(request).toMatchObject({ errorMessages: [null], handledAt: '2026-01-01T00:00:00.000Z' });
         expect(request.payload).toBeInstanceOf(Uint8Array);
+    });
+
+    test('useExtendedUniqueKey tells apart requests to the same URL with different payloads', () => {
+        const options = { url: 'https://example.com/search', method: 'POST', useExtendedUniqueKey: true } as const;
+        const first = new Request({ ...options, payload: 'q=shoes' });
+        const second = new Request({ ...options, payload: 'q=hats' });
+        const repeat = new Request({ ...options, payload: 'q=shoes' });
+
+        expect(first.uniqueKey).not.toBe(second.uniqueKey);
+        expect(first.uniqueKey).toBe(repeat.uniqueKey);
     });
 });

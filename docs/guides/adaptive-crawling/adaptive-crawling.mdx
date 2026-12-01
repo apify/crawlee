@@ -184,7 +184,7 @@ preNavigationHooks: [
 ],
 ```
 
-`launchContext`, `headless`, `browserPool` and `remoteBrowser` configure the browser side only. The remaining options, such as proxies, sessions and concurrency, apply to both.
+Options that only make sense for one side are nested: `browserOptions` (`launchContext`, `headless`, `browserPool`, `remoteBrowser`, `ignoreIframes`) configures the browser, `httpOptions` (`additionalMimeTypes`) the HTTP-only requests. The remaining options, such as proxies, sessions, concurrency, `navigationTimeoutSecs` and `ignoreTlsErrors`, apply to both. The browser ignores TLS errors through Playwright's `ignoreHTTPSErrors` launch option, so `ignoreTlsErrors` can't be combined with `browserPool`, `remoteBrowser` or `launchContext.useIncognitoPages`.
 
 ## Monitoring
 
