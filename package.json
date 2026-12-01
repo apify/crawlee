@@ -58,7 +58,7 @@
         "prepare": "husky"
     },
     "devDependencies": {
-        "@apify/log": "^3.0.2",
+        "@apify/log": "^3.1.0",
         "@apify/oxlint-config": "^0.4.1",
         "@apify/tsconfig": "^0.2.0",
         "@crawlee/basic": "workspace:*",
