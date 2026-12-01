@@ -115,6 +115,26 @@ describe('key-value-store-codec', () => {
             const arrayBuffer = source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength);
             expect(parseValue(arrayBuffer, 'application/json')).toEqual({ a: 1 });
         });
+
+        test('valid JSON containing U+2028 and U+2029 parses without warning', () => {
+            const lineSeparator = String.fromCharCode(0x2028);
+            const paragraphSeparator = String.fromCharCode(0x2029);
+            const value = `before${lineSeparator}middle${paragraphSeparator}after`;
+            const body = Buffer.from(`{"text":"${value}"}`);
+            const warnSpy = vitest.spyOn(console, 'warn').mockImplementation(() => {});
+
+            expect(parseValue(body, 'application/json; charset=utf-8')).toEqual({ text: value });
+            expect(warnSpy).not.toHaveBeenCalled();
+        });
+
+        test('JSON5 input with comments and trailing commas still parses', () => {
+            const body = Buffer.from(`{
+                // hand-written input files can use JSON5 syntax
+                "foo": "bar",
+            }`);
+
+            expect(parseValue(body, 'application/json; charset=utf-8')).toEqual({ foo: 'bar' });
+        });
     });
 
     describe('round-trips', () => {
