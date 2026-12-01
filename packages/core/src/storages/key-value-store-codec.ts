@@ -102,7 +102,14 @@ export function parseValue(
     // may hand us one directly), avoiding a needless re-encode round-trip.
     const dataString = typeof body === 'string' ? body : isomorphicBufferToString(body, charset);
 
-    return contentType === CONTENT_TYPE_JSON ? JSON5.parse(dataString) : dataString;
+    if (contentType !== CONTENT_TYPE_JSON) return dataString;
+
+    try {
+        return JSON.parse(dataString);
+    } catch {
+        // Keep supporting hand-written JSON5 input files.
+        return JSON5.parse(dataString);
+    }
 }
 
 function isomorphicBufferToString(buffer: Buffer | ArrayBuffer, encoding: BufferEncoding): string {
