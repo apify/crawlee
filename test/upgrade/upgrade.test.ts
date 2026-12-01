@@ -9,7 +9,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
-const cliRoot = resolve(projectRoot, 'packages/cli');
 const upgradeRoot = resolve(projectRoot, 'packages/upgrade');
 const sourceSkill = join(upgradeRoot, 'src/skills/crawlee-upgrade-v4');
 let temporaryRoot: string;
