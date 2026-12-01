@@ -55,9 +55,9 @@ export interface IProxyConfiguration {
      * Creates a new {@apilink ProxyInfo} object describing the proxy to use.
      * Returns `undefined` when no proxy should be used.
      *
-     * @param proxyInfo A previously created `ProxyInfo`, e.g. one restored with a persisted session. Implementations
-     *  should return an equivalent `ProxyInfo` that is usable in the current environment, or the argument itself when
-     *  there is nothing to refresh.
+     * @param proxyInfo A previously created `ProxyInfo`, e.g. one restored with a persisted session. Persisted sessions
+     *  carry no password (`username` set, `password` empty). Implementations should return an equivalent `ProxyInfo`
+     *  that is usable in the current environment, or the argument itself when there is nothing to refresh.
      */
     newProxyInfo(proxyInfo?: ProxyInfo): Promise<ProxyInfo | undefined>;
 }
@@ -148,13 +148,29 @@ export class ProxyConfiguration implements IProxyConfiguration {
      * Use it if you want to work with a rich representation of a proxy URL.
      * If you need the URL string only, use {@apilink ProxyConfiguration.newUrl}.
      *
-     * @param proxyInfo A previously created `ProxyInfo`, returned unchanged.
+     * @param proxyInfo A previously created `ProxyInfo`. Returned unchanged, unless its password was stripped on
+     *  persistence: then the matching `proxyUrls` entry is used, or a fresh URL when there is none.
      * @return Represents information about used proxy and its configuration.
      */
     async newProxyInfo(proxyInfo?: ProxyInfo): Promise<ProxyInfo | undefined> {
-        if (proxyInfo) return proxyInfo;
+        if (!proxyInfo) return this.#toProxyInfo(await this.newUrl());
 
-        const url = await this.newUrl();
+        if (proxyInfo.username && !proxyInfo.password) {
+            // Persisted by `Session.getState()`, which strips the password.
+            const configuredUrl = this.#findProxyUrl(proxyInfo.url);
+            if (configuredUrl) {
+                // Still in `proxyUrls`: take the password from there and keep the same proxy.
+                return this.#toProxyInfo(configuredUrl);
+            }
+
+            // Not configured anymore, or minted by `newUrlFunction`: the password is gone, start over.
+            return this.#toProxyInfo(await this.newUrl());
+        }
+
+        return proxyInfo;
+    }
+
+    #toProxyInfo(url: string | undefined): ProxyInfo | undefined {
         if (!url) return undefined;
 
         const { username, password, port, hostname } = new URL(url);
@@ -184,6 +200,18 @@ export class ProxyConfiguration implements IProxyConfiguration {
 
     #handleProxyUrlsList(): string | null {
         return this.#proxyUrls![this.#nextCustomUrlIndex++ % this.#proxyUrls!.length];
+    }
+
+    #findProxyUrl(urlWithoutPassword: string): string | undefined {
+        const target = new URL(urlWithoutPassword).href;
+        return this.#proxyUrls?.find((url): url is string => {
+            if (!url) return false;
+
+            const parsed = new URL(url);
+            parsed.password = '';
+
+            return parsed.href === target;
+        });
     }
 
     /**
