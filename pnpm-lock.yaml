@@ -208,8 +208,8 @@ importers:
   .:
     devDependencies:
       '@apify/log':
-        specifier: ^3.0.2
-        version: 3.0.2
+        specifier: ^3.1.0
+        version: 3.1.0
       '@apify/oxlint-config':
         specifier: ^0.4.1
         version: 0.4.1(oxlint@1.94.0(oxlint-tsgolint@7.0.2008))
@@ -497,8 +497,8 @@ importers:
         specifier: ^1.1.0
         version: 1.1.0
       '@apify/utilities':
-        specifier: ^3.2.0
-        version: 3.2.0
+        specifier: ^3.2.1
+        version: 3.2.1
       '@crawlee/core':
         specifier: workspace:*
         version: link:../core
@@ -678,14 +678,14 @@ importers:
         specifier: ^3.0.1
         version: 3.0.1
       '@apify/log':
-        specifier: ^3.0.2
-        version: 3.0.2
+        specifier: ^3.1.0
+        version: 3.1.0
       '@apify/timeout':
         specifier: ^1.1.0
         version: 1.1.0
       '@apify/utilities':
-        specifier: ^3.2.0
-        version: 3.2.0
+        specifier: ^3.2.1
+        version: 3.2.1
       '@crawlee/fs-storage':
         specifier: workspace:*
         version: link:../fs-storage
@@ -1428,8 +1428,8 @@ packages:
     resolution: {integrity: sha512-1nuiyIJBLGwemByRpgaok/ONxfYXcMjx9Kr8ncdEdrb7DPbMpCHUteeobaPo5UFxgf2MLe3UnJmDIZYUqvAHWw==}
     engines: {node: '>=22'}
 
-  '@apify/log@3.0.2':
-    resolution: {integrity: sha512-V7uBClFbym2YZ1ZXoOnIPtR0tpYfIkjkK1hprdNpA/UihI8DGuu1izWfp8/v6kUOvoUnVxzyhM2Zcu+POhbNEA==}
+  '@apify/log@3.1.0':
+    resolution: {integrity: sha512-oqJXprGW9w7bSYoX7dpNoWVhxSovSu6cTgcwxBkamQTg2pLgOYMGxau4I9WbiISdHH0XMLkrXE3NSmTpA1fvYg==}
     engines: {node: '>=22'}
 
   '@apify/oxlint-config@0.4.1':
@@ -1454,8 +1454,8 @@ packages:
       react: 17.x || 18.x || 19.x
       react-dom: 17.x || 18.x || 19.x
 
-  '@apify/utilities@3.2.0':
-    resolution: {integrity: sha512-rNGngtFaprGdPWCh+Hu7Z15k4HrpF06mRXZxvyZGYIr1nHtZMWBqB4HDvY2bWshIubR3FGXgEQ8KXROd//EN/A==}
+  '@apify/utilities@3.2.1':
+    resolution: {integrity: sha512-QtXY26RmEdnSw75otn8wM9zvF0vEzxnmAHExt8dMKt1lLg5OgbK1rX54myyn1M/GetTCFZDqXVH5ZL9ejxOm6Q==}
     engines: {node: '>=22'}
 
   '@apify/validations@1.1.4':
@@ -12759,12 +12759,12 @@ snapshots:
 
   '@apify/input_secrets@2.0.9':
     dependencies:
-      '@apify/log': 3.0.2
-      '@apify/utilities': 3.2.0
+      '@apify/log': 3.1.0
+      '@apify/utilities': 3.2.1
       '@apify/validations': 1.1.4
       zod: 4.6.7
 
-  '@apify/log@3.0.2':
+  '@apify/log@3.1.0':
     dependencies:
       '@apify/consts': 3.1.0
       ansi-colors: 4.1.3
@@ -12775,7 +12775,7 @@ snapshots:
 
   '@apify/pseudo_url@3.0.2':
     dependencies:
-      '@apify/log': 3.0.2
+      '@apify/log': 3.1.0
 
   '@apify/timeout@1.1.0': {}
 
@@ -12787,10 +12787,10 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@apify/utilities@3.2.0':
+  '@apify/utilities@3.2.1':
     dependencies:
       '@apify/consts': 3.1.0
-      '@apify/log': 3.0.2
+      '@apify/log': 3.1.0
 
   '@apify/validations@1.1.4':
     dependencies:
@@ -18033,8 +18033,8 @@ snapshots:
   apify-client@3.0.0-rc.2:
     dependencies:
       '@apify/consts': 3.1.0
-      '@apify/log': 3.0.2
-      '@apify/utilities': 3.2.0
+      '@apify/log': 3.1.0
+      '@apify/utilities': 3.2.1
       '@apify/validations': 1.1.4
       ansi-colors: 4.1.3
       content-type: 3.1.1
@@ -18048,10 +18048,10 @@ snapshots:
       '@apify/consts': 3.1.0
       '@apify/datastructures': 3.0.1
       '@apify/input_secrets': 2.0.9
-      '@apify/log': 3.0.2
+      '@apify/log': 3.1.0
       '@apify/pseudo_url': 3.0.2
       '@apify/timeout': 1.1.0
-      '@apify/utilities': 3.2.0
+      '@apify/utilities': 3.2.1
       '@apify/validations': 1.1.4
       '@crawlee/core': link:packages/core
       '@crawlee/fs-storage': link:packages/fs-storage
