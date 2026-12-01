@@ -293,23 +293,35 @@ export interface AdaptivePlaywrightCrawlerOptions<
         GetUserDataFromRequest<AdaptivePlaywrightCrawlerContext['request']>
     >,
     StatisticStateExtension extends AdaptivePlaywrightCrawlerStatisticState = AdaptivePlaywrightCrawlerStatisticState,
->
-    extends
-        Omit<
-            BasicCrawlerOptions<
-                AdaptivePlaywrightCrawlerContext,
-                ContextExtension,
-                ExtendedContext,
-                Routes,
-                StatisticStateExtension
-            >,
-            'preNavigationHooks' | 'postNavigationHooks' | 'contextPipelineBuilder'
-        >,
-        Pick<CheerioCrawlerOptions, 'ignoreTlsErrors' | 'additionalMimeTypes'>,
-        Pick<
-            PlaywrightCrawlerOptions,
-            'launchContext' | 'headless' | 'browserPool' | 'remoteBrowser' | 'ignoreIframes'
-        > {
+> extends Omit<
+    BasicCrawlerOptions<
+        AdaptivePlaywrightCrawlerContext,
+        ContextExtension,
+        ExtendedContext,
+        Routes,
+        StatisticStateExtension
+    >,
+    'preNavigationHooks' | 'postNavigationHooks' | 'contextPipelineBuilder'
+> {
+    /**
+     * If set to `true`, TLS/SSL certificate errors are ignored in both attempts: see
+     * {@apilink HttpCrawlerOptions.ignoreTlsErrors} for the HTTP-only one, the browser gets Playwright's
+     * `ignoreHTTPSErrors` launch option. Can't be combined with `browserOptions.browserPool`,
+     * `browserOptions.remoteBrowser` or `browserOptions.launchContext.useIncognitoPages`, which don't use the launch options.
+     *
+     * @default false
+     */
+    ignoreTlsErrors?: boolean;
+
+    /** Options of the HTTP-only attempt, forwarded to its {@apilink CheerioCrawler}. */
+    httpOptions?: Pick<CheerioCrawlerOptions, 'additionalMimeTypes'>;
+
+    /** Options of the browser attempt, forwarded to its {@apilink PlaywrightCrawler}. */
+    browserOptions?: Pick<
+        PlaywrightCrawlerOptions,
+        'launchContext' | 'headless' | 'browserPool' | 'remoteBrowser' | 'ignoreIframes'
+    >;
+
     /**
      * Timeout for the navigation phase of each attempt, in seconds, shared by the `preNavigationHooks`, the
      * navigation and the `postNavigationHooks`. Applies to both the HTTP-only and the browser attempt. When not
@@ -503,13 +515,9 @@ export class AdaptivePlaywrightCrawler<
             extendContext,
             transactionalStorage,
             navigationTimeoutSecs,
-            launchContext,
-            headless,
-            browserPool,
-            remoteBrowser,
-            ignoreTlsErrors,
-            additionalMimeTypes,
-            ignoreIframes,
+            ignoreTlsErrors = false,
+            httpOptions,
+            browserOptions,
             ...rest
         } = options;
 
@@ -544,6 +552,14 @@ export class AdaptivePlaywrightCrawler<
                     'multiple times per request and must be able to discard the storage writes of losing ' +
                     'attempts. `transactionalStorage: false` is therefore not supported; a write policy ' +
                     'object is accepted and forwarded to the per-attempt transactions.',
+            );
+        }
+
+        const { browserPool, remoteBrowser, launchContext } = browserOptions ?? {};
+        if (ignoreTlsErrors && (browserPool || remoteBrowser || launchContext?.useIncognitoPages)) {
+            throw new Error(
+                'AdaptivePlaywrightCrawler: `ignoreTlsErrors` cannot be combined with `browserPool`, `remoteBrowser` ' +
+                    'or `launchContext.useIncognitoPages` - configure the browser to ignore TLS errors yourself.',
             );
         }
 
@@ -611,27 +627,29 @@ export class AdaptivePlaywrightCrawler<
         // each hook's overrides at runtime regardless of the static type.
         const staticCrawler = new CheerioCrawler({
             ...rest,
+            ...httpOptions,
+            ignoreTlsErrors,
             statistics: new Statistics({ persistenceOptions: { enable: false } }),
             preNavigationHooks,
             postNavigationHooks,
             extendContext,
             navigationTimeoutSecs,
-            ignoreTlsErrors,
-            additionalMimeTypes,
         });
 
         const browserCrawler = new PlaywrightCrawler({
             ...rest,
+            ...browserOptions,
+            ...(ignoreTlsErrors && {
+                launchContext: {
+                    ...launchContext,
+                    launchOptions: { ...launchContext?.launchOptions, ignoreHTTPSErrors: true },
+                },
+            }),
             statistics: new Statistics({ persistenceOptions: { enable: false } }),
             preNavigationHooks: preNavigationHooks as unknown as PlaywrightHook[],
             postNavigationHooks: postNavigationHooks as unknown as PlaywrightHook[],
             extendContext,
             navigationTimeoutSecs,
-            launchContext,
-            headless,
-            browserPool,
-            remoteBrowser,
-            ignoreIframes,
         });
 
         this.#staticCrawler = staticCrawler;

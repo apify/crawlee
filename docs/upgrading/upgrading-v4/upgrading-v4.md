@@ -82,6 +82,8 @@ The purely mechanical renames, collected in one place. Where a row links to a se
 | `statistics.state.requestsFinished` (and the other `*Finished*` counters) | `requestsSucceeded` ([details](#finished-request-counters-are-renamed-to-succeeded)) |
 | `statistics.startJob()` / `finishJob()` / `failJob()` | `recordRequestStart()` / `recordRequestSuccess()` / `recordRequestFailure()` ([details](./statistics.md#the-request-recording-methods-are-renamed)) |
 | `browserPoolOptions` | `browserPool` + a `*BrowserPool()` factory ([details](#browserpooloptions-is-removed)) |
+| `AdaptivePlaywrightCrawler` options `launchContext` / `headless` / `browserPool` / `remoteBrowser` / `ignoreIframes` | `browserOptions: { ... }` |
+| `AdaptivePlaywrightCrawler` option `additionalMimeTypes` | `httpOptions: { additionalMimeTypes }` |
 | `gotScraping` (from `@crawlee/utils`) | `GotScrapingHttpClient` (`@crawlee/got-scraping-client`) |
 | Internal KVS keys (`SDK_*` and others) | `CRAWLEE_*` keys ([details](#internal-kvs-keys-renamed)) |
 | `ArgumentError` (from `ow`) | `ArgumentValidationError` ([details](#argument-validation-errors-use-zod)) |

@@ -1,5 +1,7 @@
+import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import type { Server } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 
 import { Statistics } from '@crawlee/basic';
@@ -37,6 +39,7 @@ import type { Dictionary } from '@crawlee/types';
 import { sleep } from 'crawlee';
 import express from 'express';
 import playwright from 'playwright';
+import { generate } from 'selfsigned';
 import { z } from 'zod';
 
 import { startExpressAppPromise } from '../../shared/_helper.js';
@@ -899,7 +902,11 @@ describe('AdaptivePlaywrightCrawler', () => {
         );
 
         const crawler = await makeOneshotCrawler(
-            { requestHandler, renderingTypePredictor, launchContext: { launcher: playwright[browser] } },
+            {
+                requestHandler,
+                renderingTypePredictor,
+                browserOptions: { launchContext: { launcher: playwright[browser] } },
+            },
             [url],
         );
 
@@ -1679,9 +1686,12 @@ describe('AdaptivePlaywrightCrawler', () => {
     test('forwards browser options to the inner PlaywrightCrawler', () => {
         // `headless` can only collide with `browserPool` in the strict-object validation of the inner
         // `PlaywrightCrawler` if both options actually reached it - proving the options are wired through.
-        expect(() => new AdaptivePlaywrightCrawler({ browserPool: playwrightBrowserPool(), headless: false })).toThrow(
-            'PlaywrightCrawler: `headless` cannot be combined with `browserPool`',
-        );
+        expect(
+            () =>
+                new AdaptivePlaywrightCrawler({
+                    browserOptions: { browserPool: playwrightBrowserPool(), headless: false },
+                }),
+        ).toThrow('PlaywrightCrawler: `headless` cannot be combined with `browserPool`');
     });
 
     test('forwards HTTP options to the inner CheerioCrawler', async () => {
@@ -1700,7 +1710,7 @@ describe('AdaptivePlaywrightCrawler', () => {
             {
                 httpClient: capturingClient,
                 ignoreTlsErrors: true,
-                additionalMimeTypes: ['text/plain'],
+                httpOptions: { additionalMimeTypes: ['text/plain'] },
                 renderingTypePredictor: makeRiggedRenderingTypePredictor({
                     renderingType: 'static',
                     detectionProbabilityRecommendation: 0,
@@ -1718,13 +1728,59 @@ describe('AdaptivePlaywrightCrawler', () => {
     });
 
     test.each([
+        [true, 'handled'],
+        [false, 'failed'],
+    ])('ignoreTlsErrors: %s reaches the browser attempt', async (ignoreTlsErrors, expected) => {
+        const pems = await generate([{ name: 'commonName', value: 'localhost' }], { keyType: 'ec' });
+        const httpsServer = createHttpsServer({ key: pems.private, cert: pems.cert }, (_req, res) => {
+            res.writeHead(200, { 'content-type': 'text/html' }).end('<html><body>ok</body></html>');
+        });
+        await once(httpsServer.listen(0), 'listening');
+
+        const outcomes: string[] = [];
+        try {
+            const crawler = await makeOneshotCrawler(
+                {
+                    ignoreTlsErrors,
+                    renderingTypePredictor: makeRiggedRenderingTypePredictor({
+                        renderingType: 'clientOnly',
+                        detectionProbabilityRecommendation: 0,
+                    }),
+                    requestHandler: async () => {
+                        outcomes.push('handled');
+                    },
+                    failedRequestHandler: async () => {
+                        outcomes.push('failed');
+                    },
+                },
+                [`https://localhost:${(httpsServer.address() as AddressInfo).port}/`],
+            );
+            await crawler.run();
+        } finally {
+            httpsServer.close();
+        }
+
+        expect(outcomes).toEqual([expected]);
+    });
+
+    test.each([
+        ['browserPool', { browserPool: playwrightBrowserPool() }],
+        ['remoteBrowser', { remoteBrowser: { endpoint: 'ws://localhost:1' } }],
+        ['useIncognitoPages', { launchContext: { useIncognitoPages: true } }],
+    ] as const)('rejects ignoreTlsErrors combined with %s', (_name, browserOptions) => {
+        expect(() => new AdaptivePlaywrightCrawler({ ignoreTlsErrors: true, browserOptions })).toThrow(
+            '`ignoreTlsErrors` cannot be combined',
+        );
+    });
+
+    test.each([
         [false, 1],
         [true, 0],
     ])('forwards ignoreIframes: %s to the inner PlaywrightCrawler', async (ignoreIframes, expectedMatches) => {
         const matches: number[] = [];
         const crawler = await makeOneshotCrawler(
             {
-                ignoreIframes,
+                browserOptions: { ignoreIframes },
                 renderingTypePredictor: makeRiggedRenderingTypePredictor({
                     renderingType: 'clientOnly',
                     detectionProbabilityRecommendation: 0,
@@ -1752,7 +1808,7 @@ describe('AdaptivePlaywrightCrawler', () => {
             {
                 requestHandler: async () => {},
                 renderingTypePredictor,
-                launchContext: { userAgent: distinctiveUserAgent },
+                browserOptions: { launchContext: { userAgent: distinctiveUserAgent } },
             },
             [`http://${HOSTNAME}:${port}/dynamic`],
         );
