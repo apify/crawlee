@@ -45,7 +45,10 @@ describe('drainRequestBatches', () => {
 
         const { addedRequests, waitForAllRequestsToBeAdded } = await result;
         expect(addedRequests).toHaveLength(1);
-        await expect(waitForAllRequestsToBeAdded).rejects.toThrow('boom');
+        const rejection = await waitForAllRequestsToBeAdded.catch((error) => error);
+        expect(rejection).toBeInstanceOf(AggregateError);
+        expect(rejection.message).toContain('boom');
+        expect(rejection.errors).toHaveLength(1);
         await tracked();
 
         expect(processedUrls).toEqual(['https://example.com/1', 'https://example.com/3']);

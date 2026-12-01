@@ -117,7 +117,8 @@ export async function drainRequestBatches<TItem extends Source>(
     // Under `deferred` a writer that finishes after commit would have nowhere to put its journal entries.
     const awaitsRemainder = waitForAllRequestsToBeAdded || deferred;
 
-    const backgroundFailures: unknown[] = [];
+    const backgroundFailures: Error[] = [];
+    let backgroundFailuresError: AggregateError | undefined;
 
     const processRemainingChunks = async () => {
         const added: ProcessedRequest[] = [];
@@ -128,13 +129,19 @@ export async function drainRequestBatches<TItem extends Source>(
                 if (awaitsRemainder) throw error;
                 // Nobody is waiting for this chunk, and losing it must not cost the ones after it.
                 log.exception(error as Error, 'A batch of requests could not be added to the queue in the background');
-                backgroundFailures.push(error);
+                backgroundFailures.push(error as Error);
             }
             // Under `deferred` no chunk performs backend I/O, so pacing them would only stall the handler.
             await sleep(deferred ? 0 : waitBetweenBatchesMillis);
         }
         // Whoever does await the remainder still learns that it was not added in full.
-        if (backgroundFailures.length > 0) throw backgroundFailures[0];
+        if (backgroundFailures.length > 0) {
+            backgroundFailuresError = new AggregateError(
+                backgroundFailures,
+                `${backgroundFailures.length} batch(es) of requests could not be added to the queue; first: ${backgroundFailures[0].message}`,
+            );
+            throw backgroundFailuresError;
+        }
         return added;
     };
 
@@ -149,7 +156,7 @@ export async function drainRequestBatches<TItem extends Source>(
     // chunks are logged as they happen, so what is left to log here is a failure of the input iterable.
     trackBackgroundBatches?.(
         remainder.catch((error) => {
-            if (!awaitsRemainder && !backgroundFailures.includes(error)) {
+            if (!awaitsRemainder && error !== backgroundFailuresError) {
                 log.exception(error as Error, 'Adding requests to the queue in the background failed');
             }
         }),
