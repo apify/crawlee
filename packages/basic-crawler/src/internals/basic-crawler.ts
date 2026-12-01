@@ -596,6 +596,7 @@ export interface BasicCrawlerOptions<
      * own state. To make sure a crawler finds its state again after a script restart (e.g., during Apify
      * migrations), provide a stable, unique ID for each crawler instance. A warning is logged when more than one
      * crawler without an `id` uses `useState()`.
+     * Two crawler instances in the same process cannot use the same explicit ID.
      * Explicit IDs share one namespace with the generated ones, so avoid explicit IDs like `'0'` or `'1'`.
      *
      * To share state between crawler instances, use the standalone {@apilink useState|`useState()`} function.
@@ -735,6 +736,8 @@ export class BasicCrawler<
      * collide.
      */
     static #instanceCount = 0;
+
+    static readonly #explicitIds = new Set<string>();
 
     /**
      * Tracks crawler instances that accessed their state without having an explicit id.
@@ -1083,6 +1086,14 @@ export class BasicCrawler<
             serviceLocatorScope = bindMethodsToServiceLocator(scopedServiceLocator, this);
         }
 
+        if (id !== undefined) {
+            if (BasicCrawler.#explicitIds.has(id)) {
+                throw new Error(`Crawler ID "${id}" is already in use`);
+            }
+
+            BasicCrawler.#explicitIds.add(id);
+        }
+
         try {
             serviceLocatorScope.enterScope();
             this.#contextPipelineOptions = {
@@ -1383,6 +1394,11 @@ export class BasicCrawler<
                         log: this.log,
                     }),
                 );
+        } catch (error) {
+            if (id !== undefined) {
+                BasicCrawler.#explicitIds.delete(id);
+            }
+            throw error;
         } finally {
             serviceLocatorScope.exitScope();
         }

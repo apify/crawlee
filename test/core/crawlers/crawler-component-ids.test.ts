@@ -8,6 +8,27 @@ async function importFresh(): Promise<typeof Basic> {
     return basic;
 }
 
+describe('explicit crawler IDs', () => {
+    test('rejects a duplicate ID and accepts a distinct one', async () => {
+        const { BasicCrawler } = await importFresh();
+
+        new BasicCrawler({ id: 'listing' });
+
+        expect(() => new BasicCrawler({ id: 'listing' })).toThrow('Crawler ID "listing" is already in use');
+        expect(() => new BasicCrawler({ id: 'detail' })).not.toThrow();
+    });
+
+    test('allows retrying an ID after construction fails', async () => {
+        const { BasicCrawler, RequestQueue } = await importFresh();
+        const queue = await RequestQueue.open();
+
+        expect(() => new BasicCrawler({ id: 'listing', requestQueue: queue, requestManager: queue })).toThrow(
+            'The `requestManager` option cannot be used in conjunction',
+        );
+        expect(() => new BasicCrawler({ id: 'listing' })).not.toThrow();
+    });
+});
+
 describe('components built by a crawler without an id', () => {
     test('do not share per-domain queues with a standalone ThrottlingRequestManager', async () => {
         const { BasicCrawler, RequestQueue, ThrottlingRequestManager } = await importFresh();
