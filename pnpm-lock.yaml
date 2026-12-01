@@ -323,7 +323,7 @@ importers:
         version: 5.1.1(vitest@5.1.1)
       apify:
         specifier: ^4.0.0-rc.2
-        version: 4.0.0-rc.2(axios@1.21.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))(bufferutil@4.2.0)
+        version: 4.0.0-rc.2(bufferutil@4.2.0)
       apify-node-curl-impersonate:
         specifier: ^1.0.33
         version: 1.0.33
@@ -389,7 +389,7 @@ importers:
         version: 2.2.0(supports-color@8.1.1)
       puppeteer:
         specifier: 25.19.0
-        version: 25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1))
+        version: 25.19.0(bufferutil@4.2.0)
       rimraf:
         specifier: ^6.1.4
         version: 6.1.4
@@ -458,7 +458,7 @@ importers:
         version: 1.45.0
       apify:
         specifier: ^4.0.0-rc.2
-        version: 4.0.0-rc.2(axios@1.21.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))(bufferutil@4.2.0)
+        version: 4.0.0-rc.2(bufferutil@4.2.0)
       crawlee:
         specifier: workspace:*
         version: link:../packages/crawlee
@@ -473,10 +473,10 @@ importers:
         version: 4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1)
       puppeteer-extra:
         specifier: ^3.3.6
-        version: 3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(supports-color@8.1.1)
+        version: 3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0))(puppeteer@25.19.0(bufferutil@4.2.0))(supports-color@8.1.1)
       puppeteer-extra-plugin-stealth:
         specifier: ^2.11.2
-        version: 2.11.2(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(supports-color@8.1.1))(supports-color@8.1.1)
+        version: 2.11.2(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0))(puppeteer@25.19.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
       winston:
         specifier: ^3.19.0
         version: 3.19.0
@@ -565,7 +565,7 @@ importers:
         version: 1.65.1
       puppeteer:
         specifier: '*'
-        version: 25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1))
+        version: 25.19.0(bufferutil@4.2.0)
       tslib:
         specifier: ^2.9.1
         version: 2.9.1
@@ -592,7 +592,7 @@ importers:
         version: 2.1.90
       fingerprint-injector:
         specifier: ^2.1.90
-        version: 2.1.90(playwright@1.65.1)(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))
+        version: 2.1.90(playwright@1.65.1)(puppeteer@25.19.0(bufferutil@4.2.0))
       lodash.merge:
         specifier: ^4.6.2
         version: 4.6.2
@@ -610,7 +610,7 @@ importers:
         version: 2.7.1(supports-color@8.1.1)
       puppeteer:
         specifier: '*'
-        version: 25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1))
+        version: 25.19.0(bufferutil@4.2.0)
       quick-lru:
         specifier: ^8.0.0
         version: 8.0.0
@@ -775,7 +775,7 @@ importers:
         version: 1.65.1
       puppeteer:
         specifier: '*'
-        version: 25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1))
+        version: 25.19.0(bufferutil@4.2.0)
       tslib:
         specifier: ^2.9.1
         version: 2.9.1
@@ -989,7 +989,7 @@ importers:
         version: 3.8.0
       puppeteer:
         specifier: '*'
-        version: 25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1))
+        version: 25.19.0(bufferutil@4.2.0)
       tslib:
         specifier: ^2.9.1
         version: 2.9.1
@@ -1023,7 +1023,7 @@ importers:
     devDependencies:
       '@browserbasehq/stagehand':
         specifier: 3.0.7
-        version: 3.0.7(@cfworker/json-schema@4.1.6)(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(deepmerge@4.3.1)(dotenv@16.4.7)(proxy-agent@8.0.3(supports-color@8.1.1))(supports-color@8.1.1)(zod@4.6.7)
+        version: 3.0.7(@cfworker/json-schema@4.1.6)(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(deepmerge@4.3.1)(dotenv@16.4.7)(supports-color@8.1.1)(zod@4.6.7)
       playwright:
         specifier: 1.65.1
         version: 1.65.1
@@ -5548,10 +5548,6 @@ packages:
     resolution: {integrity: sha512-Xwrja8nx9e5o2N1my4DsKCeKpdrnACyr1wtbPxBDgGzKzKyE9kRtBFA8mWldI+RVlD7CBZNWY/wQ2+ydwOR6kQ==}
     engines: {node: '>=14.0'}
 
-  agent-base@6.0.2:
-    resolution: {integrity: sha512-RZNwNclF7+MS/8bDg70amg32dyeZGZxiDuQmZxKLAlQjr3jGyLx+4Kkk58UO7D2QdgFIQCovuSuZESne6RG6XQ==}
-    engines: {node: '>= 6.0.0'}
-
   agent-base@7.1.4:
     resolution: {integrity: sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==}
     engines: {node: '>= 14'}
@@ -5758,10 +5754,6 @@ packages:
   ast-types-flow@0.0.8:
     resolution: {integrity: sha512-OH/2E5Fg20h2aPrbe+QL8JZQFko0YZaF+j4mnQ7BGhfavO7OpSLa8a0y9sBwomHdSbkhTS8TQNayBfnW5DwbvQ==}
 
-  ast-types@0.13.4:
-    resolution: {integrity: sha512-x1FCFnFifvYDDzTaLII71vG5uvDwgtmDTEVWAxrgeiR8VjMONcCXJx7E+USjDtHlwFmt9MysbqgF9b9Vjr6w+w==}
-    engines: {node: '>=4'}
-
   ast-v8-to-istanbul@1.0.8:
     resolution: {integrity: sha512-lPdpagk13ANXV+HClJEpCZM7kUsl5XcvgqKzZhaj6Ve1ZFICcY2sGhAN1n1vT0tML6EclT7bfVgTxqL57Gkpow==}
 
@@ -5797,9 +5789,6 @@ packages:
   axe-core@4.14.1:
     resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
     engines: {node: '>=4'}
-
-  axios@1.21.1:
-    resolution: {integrity: sha512-6eI5Q/Y4u/Um9dDlsRoq5pY2rxnUTv+L4PpLitnbk/i4jb3MxLZ5CsN5Ih3IysbeRYK4pR+P7qfMsOQl9fwwFQ==}
 
   axobject-query@4.1.0:
     resolution: {integrity: sha512-qIj0G9wZbMGNLjLmg1PT6v2mE9AH2zlnADJD/2tC6E00hgmhUOfEB6greHPAfLRSufHqROIUTkw6E+M3lH0PTQ==}
@@ -5862,10 +5851,6 @@ packages:
 
   basic-auth-parser@0.0.2-1:
     resolution: {integrity: sha512-GFj8iVxo9onSU6BnnQvVwqvxh60UcSHJEDnIk3z4B6iOjsKSmqe+ibW0Rsz7YO7IE1HG3D3tqCNIidP46SZVdQ==}
-
-  basic-ftp@6.2.6:
-    resolution: {integrity: sha512-0EjZCaodOz6yiokv2JA1VyKGNdGxULZ+GGlPgG9tm4d+T/bHtX1hUch8CumDneBfpIbiSdn7TaCGwpM+gwsOlw==}
-    engines: {node: '>=10.0.0'}
 
   batch@0.6.1:
     resolution: {integrity: sha512-x+VAiMRL6UPkx+kudNvxTl6hB2XNNCG2r+7wixVfIYwu/2HKRXimwQyaumLjMveWvT2Hkd/cAJw+QBMfJ/EKVw==}
@@ -6436,8 +6421,8 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
   crypto-random-string@4.0.0:
@@ -6726,10 +6711,6 @@ packages:
     resolution: {integrity: sha512-0R9ikRb668HB7QDxT1vkpuUBtqc53YyAwMwGeUFKRojY/NWKvdZ+9UYtRfGmhqNbRkTSVpMbmyhXipFFv2cb/A==}
     engines: {node: '>= 12'}
 
-  data-uri-to-buffer@8.0.0:
-    resolution: {integrity: sha512-6UHfyCux51b8PTGDgveqtz1tvphBku5DrMKKJbFAZAJOI2zsjDpDoYE1+QGj7FOMS4BdTFNJsJiR3zEB0xH0yQ==}
-    engines: {node: '>= 20'}
-
   data-view-buffer@1.0.2:
     resolution: {integrity: sha512-EmKO5V3OLXh1rtK2wgXRansaK1/mtVdTUEiEI0W8RkvgT05kfxaH29PliLnpLP73yYO6142Q72QNa8Wx/A5CqQ==}
     engines: {node: '>= 0.4'}
@@ -6840,12 +6821,6 @@ packages:
   define-properties@1.2.1:
     resolution: {integrity: sha512-8QmQKqEASLd5nx0U1B1okLElbUuuttJ/AnYmRXbbbGDWh6uS208EjD4Xqq/I9wK7u0v6O08XhTWnt5XtEbR6Dg==}
     engines: {node: '>= 0.4'}
-
-  degenerator@7.0.2:
-    resolution: {integrity: sha512-j47S7YEAqh4U3UR355ts14Ipq0Zgn+AaMRdJuoyF7Ry2eSazevFvaviLMp0iOXAq7/FiBs3/33UIkE7rWRoLWQ==}
-    engines: {node: '>= 20'}
-    peerDependencies:
-      quickjs-wasi: ^3.0.0
 
   delaunator@5.1.0:
     resolution: {integrity: sha512-AGrQ4QSgssa1NGmWmLPqN5NY2KajF5MqxetNEO+o0n3ZwZZeTmt7bBnvzHWrmkZFxGgr4HdyFgelzgi06otLuQ==}
@@ -7167,11 +7142,6 @@ packages:
     resolution: {integrity: sha512-/veY75JbMK4j1yjvuUxuVsiS/hr/4iHs9FTT6cgTexxdE0Ly/glccBAkloH/DofkjRbZU3bnoj38mOmhkZ0lHw==}
     engines: {node: '>=12'}
 
-  escodegen@2.1.0:
-    resolution: {integrity: sha512-2NlIDTwUWJN0mRPQOdtQBzbUHvdGY2P1VXSyU83Q3xKxM7WHX2Ql8dKq782Q9TgQUNOLEzEYu9bzLNj1q88I5w==}
-    engines: {node: '>=6.0'}
-    hasBin: true
-
   eslint-config-airbnb-base@15.0.0:
     resolution: {integrity: sha512-xaX3z4ZZIcFLvh2oUNvcX5oEofXda7giYmuplVxoOg5A7EXJMrUyqRgR+mhDhPK8LZ4PttFOBvCYDbX3sUoUig==}
     engines: {node: ^10.12.0 || >=12.0.0}
@@ -7284,11 +7254,6 @@ packages:
   espree@9.6.1:
     resolution: {integrity: sha512-oruZaFkjorTpF32kDSI5/75ViwGeZginGGy2NoOSg3Q9bnwlnmDm4HLnkl0RE3n+njDXR037aY1+x58Z/zFdwQ==}
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
-
-  esprima@4.0.1:
-    resolution: {integrity: sha512-eGuFFw7Upda+g4p+QHvnW0RyTX/SVeJBDM/gCtMARO0cLuT2HcEKnTPvhjV6aGeqrCB/sbNop0Kszm0jsaWU4A==}
-    engines: {node: '>=4'}
-    hasBin: true
 
   esquery@1.7.0:
     resolution: {integrity: sha512-Ap6G0WQwcU/LHsvLwON1fAQX9Zp0A2Y6Y/cJBl9r/JbW90Zyg4/zbG6zzKa2OTALELarYHmKu0GhpM5EO+7T0g==}
@@ -7723,10 +7688,6 @@ packages:
   get-tsconfig@4.14.3:
     resolution: {integrity: sha512-++QEw4DIY7WGoukz+/+A/8dGYPT9l9yIadnmSgZ8Rjr3YVSVDipQSO9CdnJo9ePqFqUUqh+wk9uIaoiAwsiPkA==}
 
-  get-uri@8.0.2:
-    resolution: {integrity: sha512-H1sU7ppM+Hdb+FJgOTaQ7SHiV7ogUgnb+VgZ55Dz3YzLqZ4bMAClcdveHYt56npM9M7eclEg1j92ZnmSOP9uhA==}
-    engines: {node: '>= 20'}
-
   giscus@1.6.0:
     resolution: {integrity: sha512-Zrsi8r4t1LVW950keaWcsURuZUQwUaMKjvJgTCY125vkW6OiEBkatE7ScJDbpqKHdZwb///7FVC21SE3iFK3PQ==}
 
@@ -8050,10 +8011,6 @@ packages:
   http2-wrapper@2.2.4:
     resolution: {integrity: sha512-y5jx4isTOKEC5Hu1lswc+IxytGlqDmwF1qJtk9qIS8l1KVxuHO5g522UfmErt1H2pMcH/xq+KiFQUB8aVWIABA==}
     engines: {node: '>=10.19.0'}
-
-  https-proxy-agent@5.0.1:
-    resolution: {integrity: sha512-dFcAjpTQFgoLMzC2VwU+C/CbS7uRL0lWmxDITmqm7C+7F0Odmj6s9l6alZc6AELXhrnggM2CeWSXHGOdX2YtwA==}
-    engines: {node: '>= 6'}
 
   https-proxy-agent@7.0.6:
     resolution: {integrity: sha512-vK9P5/iUfdl95AI+JVyUuIcVtd4ofvtrOr3HNtM2yxC9bnMbEdp3x01OhQNnjb8IJYi38VlTE3mBXwcfvywuSw==}
@@ -8973,10 +8930,6 @@ packages:
   lru-cache@5.1.1:
     resolution: {integrity: sha512-KpNARQA3Iwv+jTA0utUVVbrh+Jlrr1Fv0e56GGzAFOXN7dk/FviaDW8LHmK52DlcH4WP2n6gI8vN1aesBFgo9w==}
 
-  lru-cache@7.18.3:
-    resolution: {integrity: sha512-jumlc0BIUrS3qJGgIkWZsyfAM7NCWiBcCDhnd+3NNM5KbBmLTgHVfWBcg6W+rLUsIpzpERPsvwUP7CckAQSOoA==}
-    engines: {node: '>=12'}
-
   lunr@2.3.9:
     resolution: {integrity: sha512-zTU3DaZaF3Rt9rhN3uBMGQD3dD2/vFQqnvZCDv4dl5iOzq2IZQqTxu90r4E5J+nP70J3ilqVCrbho2eWaeW8Ow==}
 
@@ -9524,10 +9477,6 @@ packages:
   neo-async@2.6.2:
     resolution: {integrity: sha512-Yd3UES5mWCSqR+qNT93S3UoYUkqAZ9lLg8a7g9rimsWmYGK8cVToA4/sF3RrshdyV3sAGMXVUmpMYOw+dLpOuw==}
 
-  netmask@2.1.2:
-    resolution: {integrity: sha512-In/qjEgPWP3EEKRBrATKSHRCcempKN/gUl97rrB1mTreVQfvPGthTJVwNXwbQHtIzzLf1bYyh8M50xpeYk0r6Q==}
-    engines: {node: '>= 0.4.0'}
-
   no-case@3.0.4:
     resolution: {integrity: sha512-fgAN3jGAh+RoxUGZHTSOLJIqUc2wmoBwGR4tbpNAKmmovFoWq0OdRkb0VkldReO2a2iBT/OEulG9XSUc10r3zg==}
 
@@ -9884,16 +9833,6 @@ packages:
   p-try@2.2.0:
     resolution: {integrity: sha512-R4nPAVTAU0B9D35/Gk3uJf/7XYbQcyohSKdvAxIRSNghFl4e71hVoGnBNQz9cWaXxO2I10KTC+3jMdvvoKw6dQ==}
     engines: {node: '>=6'}
-
-  pac-proxy-agent@9.1.1:
-    resolution: {integrity: sha512-P30j9cFU4vcu9TKjSVAwdzb+tY8ktfAwsVvxFSXmsoe09I4yZV52JAO8Z/Fptpi9VWxFTluDgqzGfgvYJlTzjg==}
-    engines: {node: '>= 20'}
-
-  pac-resolver@9.0.2:
-    resolution: {integrity: sha512-FyLebKd2X1SzQAc6P+AAgWRGnAgEAYEwn1oJucBIdQivJ50dV3Lndjqso4mebnHiLaYeHtVaDfSL33BJYLi7QA==}
-    engines: {node: '>= 20'}
-    peerDependencies:
-      quickjs-wasi: ^3.0.0
 
   package-json-from-dist@1.0.1:
     resolution: {integrity: sha512-UEZIS3/by4OC8vL3P2dTXRETpebLI2NiI5vIrjaD/5UtrkFX/tNbwjTSRAGC/+7CAo2pIcBaRgWmcBBHcsaCIw==}
@@ -10592,17 +10531,9 @@ packages:
       kerberos:
         optional: true
 
-  proxy-agent@8.0.3:
-    resolution: {integrity: sha512-SYjxPOWaz3CrRZxqgj3A/261L3ZSCcWzM0dFsxNP27m43/KiHWtUmtHZFsHvh7fn11E/SmBfcNsWcWqMhZ6fAw==}
-    engines: {node: '>= 20'}
-
   proxy-chain@2.7.1:
     resolution: {integrity: sha512-LtXu0miohJYrHWJxv8wA6EoGreRcX1hxKb7qlE1pMFH+BXE7bqMvpyhzR/JvR6M5SzYKzyHFpvfmYJrZeMtwAg==}
     engines: {node: '>=14'}
-
-  proxy-from-env@2.1.0:
-    resolution: {integrity: sha512-cJ+oHTW1VAEa8cJslgmUZrc+sjRKgAKl3Zyse6+PV38hZe/V6Z14TbCuXcan9F9ghlz4QrFr2c92TNF82UkYHA==}
-    engines: {node: '>=10'}
 
   proxy@2.2.0:
     resolution: {integrity: sha512-nYclNIWj9UpXbVJ3W5EXIYiGR88AKZoGt90kyh3zoOBY5QW+7bbtPvMFgKGD4VJmpS3UXQXtlGXSg3lRNLOFLg==}
@@ -10736,9 +10667,6 @@ packages:
   quick-lru@8.0.0:
     resolution: {integrity: sha512-wuV1TowawrTfnwGvYbjYE1vwKAO0yO0rcEgHz0y9/Lz+v79WqQtRLLpLYYCZJY/tacCb9zVDMDJCJ04DKVZgfg==}
     engines: {node: '>=22'}
-
-  quickjs-wasi@3.7.0:
-    resolution: {integrity: sha512-6nOShBtCglrQL6yH+hptIfEdA1WlSmvY/Mm5Ypn9IvtsaDsrYIg8x+xoIXQt02w66a0f1eLTAj1lhfgAbJ4WVw==}
 
   randombytes@2.1.0:
     resolution: {integrity: sha512-vYl3iOX+4CKUWuxGi9Ukhie6fsqXqS9FE2Zaic4tNFD2N2QQaXOMFbuKK4QmDHC0JO6B1Zp41J0LpT0oR68amQ==}
@@ -13636,7 +13564,7 @@ snapshots:
     transitivePeerDependencies:
       - encoding
 
-  '@browserbasehq/stagehand@3.0.7(@cfworker/json-schema@4.1.6)(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(deepmerge@4.3.1)(dotenv@16.4.7)(proxy-agent@8.0.3(supports-color@8.1.1))(supports-color@8.1.1)(zod@4.6.7)':
+  '@browserbasehq/stagehand@3.0.7(@cfworker/json-schema@4.1.6)(@opentelemetry/api@1.10.0)(@opentelemetry/exporter-trace-otlp-proto@0.301.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace-base@2.12.1(@opentelemetry/api@1.10.0))(deepmerge@4.3.1)(dotenv@16.4.7)(supports-color@8.1.1)(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 2.0.5
       '@anthropic-ai/sdk': 0.39.0
@@ -13676,7 +13604,7 @@ snapshots:
       patchright-core: 1.64.3
       playwright: 1.65.1
       playwright-core: 1.65.1
-      puppeteer-core: 22.15.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1))(supports-color@8.1.1)
+      puppeteer-core: 22.15.0(bufferutil@4.2.0)(supports-color@8.1.1)
     transitivePeerDependencies:
       - '@cfworker/json-schema'
       - '@opentelemetry/api'
@@ -15858,7 +15786,7 @@ snapshots:
       ajv-formats: 3.0.1
       content-type: 1.0.5
       cors: 2.8.6
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       eventsource: 3.0.7
       eventsource-parser: 3.1.1
       express: 5.3.0(supports-color@8.1.1)
@@ -16717,12 +16645,10 @@ snapshots:
 
   '@protobufjs/utf8@1.1.2': {}
 
-  '@puppeteer/browsers@3.2.7(proxy-agent@8.0.3(supports-color@8.1.1))':
+  '@puppeteer/browsers@3.2.7':
     dependencies:
       modern-tar: 0.8.6
       yargs: 18.2.0
-    optionalDependencies:
-      proxy-agent: 8.0.3(supports-color@8.1.1)
 
   '@rolldown/binding-android-arm-eabi@1.2.19':
     optional: true
@@ -17983,13 +17909,6 @@ snapshots:
 
   adm-zip@0.6.1: {}
 
-  agent-base@6.0.2(supports-color@8.1.1):
-    dependencies:
-      debug: 4.4.3(supports-color@8.1.1)
-    transitivePeerDependencies:
-      - supports-color
-    optional: true
-
   agent-base@7.1.4: {}
 
   agent-base@9.0.0: {}
@@ -18102,7 +18021,7 @@ snapshots:
       normalize-path: 3.0.0
       picomatch: 2.3.2
 
-  apify-client@3.0.0-rc.2(axios@1.21.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)):
+  apify-client@3.0.0-rc.2:
     dependencies:
       '@apify/consts': 3.1.0
       '@apify/log': 3.0.2
@@ -18112,12 +18031,10 @@ snapshots:
       content-type: 3.1.1
       tslib: 2.9.1
       zod: 4.6.7
-    optionalDependencies:
-      axios: 1.21.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
 
   apify-node-curl-impersonate@1.0.33: {}
 
-  apify@4.0.0-rc.2(axios@1.21.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))(bufferutil@4.2.0):
+  apify@4.0.0-rc.2(bufferutil@4.2.0):
     dependencies:
       '@apify/consts': 3.1.0
       '@apify/datastructures': 3.0.1
@@ -18131,7 +18048,7 @@ snapshots:
       '@crawlee/fs-storage': link:packages/fs-storage
       '@crawlee/types': link:packages/types
       '@crawlee/utils': link:packages/utils
-      apify-client: 3.0.0-rc.2(axios@1.21.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))
+      apify-client: 3.0.0-rc.2
       minimatch: 11.0.9
       tslib: 2.9.1
       ws: 8.23.0(bufferutil@4.2.0)
@@ -18250,11 +18167,6 @@ snapshots:
 
   ast-types-flow@0.0.8: {}
 
-  ast-types@0.13.4:
-    dependencies:
-      tslib: 2.9.1
-    optional: true
-
   ast-v8-to-istanbul@1.0.8:
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
@@ -18285,17 +18197,6 @@ snapshots:
       possible-typed-array-names: 1.1.0
 
   axe-core@4.14.1: {}
-
-  axios@1.21.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1):
-    dependencies:
-      follow-redirects: 1.16.3(debug@4.4.3(supports-color@8.1.1))
-      form-data: 4.0.6
-      https-proxy-agent: 5.0.1(supports-color@8.1.1)
-      proxy-from-env: 2.1.0
-    transitivePeerDependencies:
-      - debug
-      - supports-color
-    optional: true
 
   axobject-query@4.1.0: {}
 
@@ -18357,9 +18258,6 @@ snapshots:
   basic-auth-parser@0.0.2: {}
 
   basic-auth-parser@0.0.2-1: {}
-
-  basic-ftp@6.2.6:
-    optional: true
 
   batch@0.6.1: {}
 
@@ -18995,9 +18893,9 @@ snapshots:
   cross-env@10.1.0:
     dependencies:
       '@epic-web/invariant': 1.0.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -19340,9 +19238,6 @@ snapshots:
 
   data-uri-to-buffer@4.0.1: {}
 
-  data-uri-to-buffer@8.0.0:
-    optional: true
-
   data-view-buffer@1.0.2:
     dependencies:
       call-bound: 1.0.4
@@ -19435,14 +19330,6 @@ snapshots:
       define-data-property: 1.1.4
       has-property-descriptors: 1.0.2
       object-keys: 1.1.1
-
-  degenerator@7.0.2(quickjs-wasi@3.7.0):
-    dependencies:
-      ast-types: 0.13.4
-      escodegen: 2.1.0
-      esprima: 4.0.1
-      quickjs-wasi: 3.7.0
-    optional: true
 
   delaunator@5.1.0:
     dependencies:
@@ -19820,15 +19707,6 @@ snapshots:
 
   escape-string-regexp@5.0.0: {}
 
-  escodegen@2.1.0:
-    dependencies:
-      esprima: 4.0.1
-      estraverse: 5.3.0
-      esutils: 2.0.3
-    optionalDependencies:
-      source-map: 0.6.1
-    optional: true
-
   eslint-config-airbnb-base@15.0.0(eslint-import-resolver-typescript@3.10.1)(eslint-plugin-import@2.32.0)(eslint@8.57.1(supports-color@8.1.1)):
     dependencies:
       confusing-browser-globals: 1.0.11
@@ -20044,7 +19922,7 @@ snapshots:
       '@ungap/structured-clone': 1.4.0
       ajv: 6.15.0
       chalk: 4.1.2
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       debug: 4.4.3(supports-color@8.1.1)
       doctrine: 3.0.0
       escape-string-regexp: 4.0.0
@@ -20080,9 +19958,6 @@ snapshots:
       acorn: 8.19.0
       acorn-jsx: 5.3.2(acorn@8.19.0)
       eslint-visitor-keys: 3.4.3
-
-  esprima@4.0.1:
-    optional: true
 
   esquery@1.7.0:
     dependencies:
@@ -20173,7 +20048,7 @@ snapshots:
 
   execa@5.1.1:
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       get-stream: 6.0.1
       human-signals: 2.1.0
       is-stream: 2.0.1
@@ -20422,13 +20297,13 @@ snapshots:
       header-generator: 2.1.90
       tslib: 2.9.1
 
-  fingerprint-injector@2.1.90(playwright@1.65.1)(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1))):
+  fingerprint-injector@2.1.90(playwright@1.65.1)(puppeteer@25.19.0(bufferutil@4.2.0)):
     dependencies:
       fingerprint-generator: 2.1.90
       tslib: 2.9.1
     optionalDependencies:
       playwright: 1.65.1
-      puppeteer: 25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1))
+      puppeteer: 25.19.0(bufferutil@4.2.0)
 
   flat-cache@3.2.0:
     dependencies:
@@ -20609,15 +20484,6 @@ snapshots:
   get-tsconfig@4.14.3:
     dependencies:
       resolve-pkg-maps: 1.0.0
-
-  get-uri@8.0.2(supports-color@8.1.1):
-    dependencies:
-      basic-ftp: 6.2.6
-      data-uri-to-buffer: 8.0.0
-      debug: 4.4.3(supports-color@8.1.1)
-    transitivePeerDependencies:
-      - supports-color
-    optional: true
 
   giscus@1.6.0:
     dependencies:
@@ -21163,14 +21029,6 @@ snapshots:
     dependencies:
       quick-lru: 5.1.1
       resolve-alpn: 1.2.1
-
-  https-proxy-agent@5.0.1(supports-color@8.1.1):
-    dependencies:
-      agent-base: 6.0.2(supports-color@8.1.1)
-      debug: 4.4.3(supports-color@8.1.1)
-    transitivePeerDependencies:
-      - supports-color
-    optional: true
 
   https-proxy-agent@7.0.6(supports-color@8.1.1):
     dependencies:
@@ -22034,9 +21892,6 @@ snapshots:
     dependencies:
       yallist: 3.1.1
 
-  lru-cache@7.18.3:
-    optional: true
-
   lunr@2.3.9: {}
 
   magic-string@1.4.5:
@@ -22863,9 +22718,6 @@ snapshots:
 
   neo-async@2.6.2: {}
 
-  netmask@2.1.2:
-    optional: true
-
   no-case@3.0.4:
     dependencies:
       lower-case: 2.0.2
@@ -23400,28 +23252,6 @@ snapshots:
   p-timeout@7.0.2: {}
 
   p-try@2.2.0: {}
-
-  pac-proxy-agent@9.1.1(supports-color@8.1.1):
-    dependencies:
-      agent-base: 9.0.0
-      debug: 4.4.3(supports-color@8.1.1)
-      get-uri: 8.0.2(supports-color@8.1.1)
-      http-proxy-agent: 9.1.0(supports-color@8.1.1)
-      https-proxy-agent: 9.1.0(supports-color@8.1.1)
-      pac-resolver: 9.0.2(quickjs-wasi@3.7.0)
-      quickjs-wasi: 3.7.0
-      socks-proxy-agent: 10.1.0(supports-color@8.1.1)
-    transitivePeerDependencies:
-      - kerberos
-      - supports-color
-    optional: true
-
-  pac-resolver@9.0.2(quickjs-wasi@3.7.0):
-    dependencies:
-      degenerator: 7.0.2(quickjs-wasi@3.7.0)
-      netmask: 2.1.2
-      quickjs-wasi: 3.7.0
-    optional: true
 
   package-json-from-dist@1.0.1: {}
 
@@ -24200,21 +24030,6 @@ snapshots:
 
   proxy-agent-negotiate@1.1.0: {}
 
-  proxy-agent@8.0.3(supports-color@8.1.1):
-    dependencies:
-      agent-base: 9.0.0
-      debug: 4.4.3(supports-color@8.1.1)
-      http-proxy-agent: 9.1.0(supports-color@8.1.1)
-      https-proxy-agent: 9.1.0(supports-color@8.1.1)
-      lru-cache: 7.18.3
-      pac-proxy-agent: 9.1.1(supports-color@8.1.1)
-      proxy-from-env: 2.1.0
-      socks-proxy-agent: 10.1.0(supports-color@8.1.1)
-    transitivePeerDependencies:
-      - kerberos
-      - supports-color
-    optional: true
-
   proxy-chain@2.7.1(supports-color@8.1.1):
     dependencies:
       socks: 2.8.11
@@ -24222,9 +24037,6 @@ snapshots:
       tslib: 2.9.1
     transitivePeerDependencies:
       - supports-color
-
-  proxy-from-env@2.1.0:
-    optional: true
 
   proxy@2.2.0(supports-color@8.1.1):
     dependencies:
@@ -24247,9 +24059,9 @@ snapshots:
     dependencies:
       escape-goat: 4.0.0
 
-  puppeteer-core@22.15.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1))(supports-color@8.1.1):
+  puppeteer-core@22.15.0(bufferutil@4.2.0)(supports-color@8.1.1):
     dependencies:
-      '@puppeteer/browsers': 3.2.7(proxy-agent@8.0.3(supports-color@8.1.1))
+      '@puppeteer/browsers': 3.2.7
       chromium-bidi: 0.6.3(devtools-protocol@0.0.1312386)
       debug: 4.4.3(supports-color@8.1.1)
       devtools-protocol: 0.0.1312386
@@ -24262,9 +24074,9 @@ snapshots:
       - yauzl
     optional: true
 
-  puppeteer-core@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)):
+  puppeteer-core@25.19.0(bufferutil@4.2.0):
     dependencies:
-      '@puppeteer/browsers': 3.2.7(proxy-agent@8.0.3(supports-color@8.1.1))
+      '@puppeteer/browsers': 3.2.7
       chromium-bidi: 157.0.8090-0(devtools-protocol@0.0.1724436)
       devtools-protocol: 0.0.1724436
       typed-query-selector: 2.12.4
@@ -24276,70 +24088,70 @@ snapshots:
       - utf-8-validate
       - yauzl
 
-  puppeteer-extra-plugin-stealth@2.11.2(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(supports-color@8.1.1))(supports-color@8.1.1):
+  puppeteer-extra-plugin-stealth@2.11.2(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0))(puppeteer@25.19.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:
       debug: 4.4.3(supports-color@8.1.1)
-      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(supports-color@8.1.1))(supports-color@8.1.1)
-      puppeteer-extra-plugin-user-preferences: 2.4.1(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(supports-color@8.1.1))(supports-color@8.1.1)
+      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0))(puppeteer@25.19.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
+      puppeteer-extra-plugin-user-preferences: 2.4.1(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0))(puppeteer@25.19.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
     optionalDependencies:
       playwright-extra: 4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1)
-      puppeteer-extra: 3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(supports-color@8.1.1)
+      puppeteer-extra: 3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0))(puppeteer@25.19.0(bufferutil@4.2.0))(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer-extra-plugin-user-data-dir@2.4.1(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(supports-color@8.1.1))(supports-color@8.1.1):
+  puppeteer-extra-plugin-user-data-dir@2.4.1(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0))(puppeteer@25.19.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:
       debug: 4.4.3(supports-color@8.1.1)
       fs-extra: 10.1.0
-      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(supports-color@8.1.1))(supports-color@8.1.1)
+      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0))(puppeteer@25.19.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
       rimraf: 3.0.2
     optionalDependencies:
       playwright-extra: 4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1)
-      puppeteer-extra: 3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(supports-color@8.1.1)
+      puppeteer-extra: 3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0))(puppeteer@25.19.0(bufferutil@4.2.0))(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer-extra-plugin-user-preferences@2.4.1(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(supports-color@8.1.1))(supports-color@8.1.1):
+  puppeteer-extra-plugin-user-preferences@2.4.1(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0))(puppeteer@25.19.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:
       debug: 4.4.3(supports-color@8.1.1)
       deepmerge: 4.3.1
-      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(supports-color@8.1.1))(supports-color@8.1.1)
-      puppeteer-extra-plugin-user-data-dir: 2.4.1(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(supports-color@8.1.1))(supports-color@8.1.1)
+      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0))(puppeteer@25.19.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
+      puppeteer-extra-plugin-user-data-dir: 2.4.1(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0))(puppeteer@25.19.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
     optionalDependencies:
       playwright-extra: 4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1)
-      puppeteer-extra: 3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(supports-color@8.1.1)
+      puppeteer-extra: 3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0))(puppeteer@25.19.0(bufferutil@4.2.0))(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer-extra-plugin@3.2.3(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(supports-color@8.1.1))(supports-color@8.1.1):
+  puppeteer-extra-plugin@3.2.3(playwright-extra@4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0))(puppeteer@25.19.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:
       '@types/debug': 4.1.13
       debug: 4.4.3(supports-color@8.1.1)
       merge-deep: 3.0.3
     optionalDependencies:
       playwright-extra: 4.3.6(playwright-core@1.65.1)(playwright@1.65.1)(supports-color@8.1.1)
-      puppeteer-extra: 3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(supports-color@8.1.1)
+      puppeteer-extra: 3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0))(puppeteer@25.19.0(bufferutil@4.2.0))(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)))(supports-color@8.1.1):
+  puppeteer-extra@3.3.6(puppeteer-core@25.19.0(bufferutil@4.2.0))(puppeteer@25.19.0(bufferutil@4.2.0))(supports-color@8.1.1):
     dependencies:
       '@types/debug': 4.1.13
       debug: 4.4.3(supports-color@8.1.1)
       deepmerge: 4.3.1
     optionalDependencies:
-      puppeteer: 25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1))
-      puppeteer-core: 25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1))
+      puppeteer: 25.19.0(bufferutil@4.2.0)
+      puppeteer-core: 25.19.0(bufferutil@4.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer@25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1)):
+  puppeteer@25.19.0(bufferutil@4.2.0):
     dependencies:
-      '@puppeteer/browsers': 3.2.7(proxy-agent@8.0.3(supports-color@8.1.1))
+      '@puppeteer/browsers': 3.2.7
       chromium-bidi: 157.0.8090-0(devtools-protocol@0.0.1724436)
       devtools-protocol: 0.0.1724436
       lilconfig: 3.1.5
-      puppeteer-core: 25.19.0(bufferutil@4.2.0)(proxy-agent@8.0.3(supports-color@8.1.1))
+      puppeteer-core: 25.19.0(bufferutil@4.2.0)
       typed-query-selector: 2.12.4
     transitivePeerDependencies:
       - bufferutil
@@ -24374,9 +24186,6 @@ snapshots:
   quick-lru@7.3.0: {}
 
   quick-lru@8.0.0: {}
-
-  quickjs-wasi@3.7.0:
-    optional: true
 
   randombytes@2.1.0:
     dependencies:
