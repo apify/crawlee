@@ -910,6 +910,9 @@ export class HttpCrawler<
 
         if (!this.#supportedMimeTypes.has(type) && !this.#supportedMimeTypes.has('*/*') && !isTransientContentType) {
             request.noRetry = true;
+            // Stop the download: the body is never read, and an unread body would otherwise stay open (and keep
+            // the crawler referenced through the request's abort signal) long after the request has failed.
+            this.#downloadAbortControllers.get(request)?.abort();
             throw new Error(
                 `Resource ${request.url} served Content-Type ${type}, ` +
                     `but only ${Array.from(this.#supportedMimeTypes).join(', ')} are allowed. Skipping resource.`,
