@@ -588,11 +588,11 @@ importers:
         specifier: workspace:*
         version: link:../utils
       fingerprint-generator:
-        specifier: ^2.1.90
-        version: 2.1.90
+        specifier: ^3.0.0
+        version: 3.0.0
       fingerprint-injector:
-        specifier: ^2.1.90
-        version: 2.1.90(playwright@1.65.1)(puppeteer@25.19.0(bufferutil@4.2.0))
+        specifier: ^3.0.0
+        version: 3.0.0(playwright@1.65.1)(puppeteer@25.19.0(bufferutil@4.2.0))
       lodash.merge:
         specifier: ^4.6.2
         version: 4.6.2
@@ -7464,13 +7464,13 @@ packages:
     resolution: {integrity: sha512-v2ZsoEuVHYy8ZIlYqwPe/39Cy+cFDzp4dXPaxNvkEuouymu+2Jbz0PxpKarJHYJTmv2HWT3O382qY8l4jMWthw==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
 
-  fingerprint-generator@2.1.90:
-    resolution: {integrity: sha512-SSQvPrh1QSGAnxdv7UIbJG821Lj37kPng7k4Ro3CZRBv3UAz3YsLdyVCdn2wkzQ3mL4QLqYed7Svk3PK7KP3tg==}
-    engines: {node: '>=16.0.0'}
+  fingerprint-generator@3.0.0:
+    resolution: {integrity: sha512-Rr+QPr6FKi+d4ibhBJG4Gz2FtbOBzcDSLXUqmPDGexKRPsqY1i4Q3KkJrmrJRHwnwWsNC/ZCwVlYnRydNneHcQ==}
+    engines: {node: '>=22.13.0'}
 
-  fingerprint-injector@2.1.90:
-    resolution: {integrity: sha512-Oj+qxD2tUunsbPhDtaDNYDyffGqxYYDU0NRar5qxUyT1WujRbW/DjM6tw/AyHdifUF9Z1EKTGlCqHP1SNtKfDQ==}
-    engines: {node: '>=16.0.0'}
+  fingerprint-injector@3.0.0:
+    resolution: {integrity: sha512-Gu9y0DR5tO+ZrdQawKtDVEf3EPc9L5HwlYgzq4NbYi5Y2HC2BJlD2qjN9WoZGbVTuDbWzXzfhOmdb+MmSt8HMg==}
+    engines: {node: '>=22.13.0'}
     peerDependencies:
       playwright: 1.65.1
       puppeteer: '>= 9.x'
@@ -7620,6 +7620,10 @@ packages:
 
   generative-bayesian-network@2.1.90:
     resolution: {integrity: sha512-XPUGFdXU76Q2bAtyjSluG7RwjiSv1T35foIfem780+TGQTG5LsUDusuAhcjRU/NZQwoxrunvYXW4dXSpQCF9Cw==}
+
+  generative-bayesian-network@3.0.0:
+    resolution: {integrity: sha512-oUbB0jDA1RFQs33Ya26EdNN46WKGkOXbA6RkmhdpuWJT+6HPVRwEkknpYmPhkGWJy/CRVxfLzQv2+c7KSMIkfw==}
+    engines: {node: '>=22.13.0'}
 
   generator-function@2.0.1:
     resolution: {integrity: sha512-SFdFmIJi+ybC0vjlHN0ZGVGHc3lgE0DxPAT0djjVg+kjOnSqclqmj0KQ7ykTOLP6YxoqOvuAODGdcHJn+43q3g==}
@@ -7878,6 +7882,10 @@ packages:
   header-generator@2.1.90:
     resolution: {integrity: sha512-efrmYAQVC+ZOdIdF19f6R5zbFXDtXH0WkpE1J02bhMK1GvciciWuvQIvupnqnN3H+roxTrk7AcUxalVjRmIiqg==}
     engines: {node: '>=16.0.0'}
+
+  header-generator@3.0.0:
+    resolution: {integrity: sha512-+mON8AOY0WDsyhGEMhqAJKZJ3n9c6g80igIvKl47yBRmbt396PebZfOWGVnq1iL1/MWQROHbsDyvNSuFTXzxmQ==}
+    engines: {node: '>=22.13.0'}
 
   help-me@5.0.0:
     resolution: {integrity: sha512-7xgomUX6ADmcYzFik0HzAxh/73YlKR9bmFzf51CZwR+b6YtzU2m0u49hQCqV6SvlqIqsaxovfwdvbnsw3b/zpg==}
@@ -20228,15 +20236,15 @@ snapshots:
       locate-path: 7.2.0
       path-exists: 5.0.0
 
-  fingerprint-generator@2.1.90:
+  fingerprint-generator@3.0.0:
     dependencies:
-      generative-bayesian-network: 2.1.90
-      header-generator: 2.1.90
+      generative-bayesian-network: 3.0.0
+      header-generator: 3.0.0
       tslib: 2.9.1
 
-  fingerprint-injector@2.1.90(playwright@1.65.1)(puppeteer@25.19.0(bufferutil@4.2.0)):
+  fingerprint-injector@3.0.0(playwright@1.65.1)(puppeteer@25.19.0(bufferutil@4.2.0)):
     dependencies:
-      fingerprint-generator: 2.1.90
+      fingerprint-generator: 3.0.0
       tslib: 2.9.1
     optionalDependencies:
       playwright: 1.65.1
@@ -20373,6 +20381,11 @@ snapshots:
       is-valid-identifier: 2.0.2
 
   generative-bayesian-network@2.1.90:
+    dependencies:
+      adm-zip: 0.6.1
+      tslib: 2.9.1
+
+  generative-bayesian-network@3.0.0:
     dependencies:
       adm-zip: 0.6.1
       tslib: 2.9.1
@@ -20816,6 +20829,14 @@ snapshots:
       generative-bayesian-network: 2.1.90
       ow: 3.1.1
       tslib: 2.9.1
+
+  header-generator@3.0.0:
+    dependencies:
+      '@apify/validations': 1.1.4
+      browserslist: 4.29.6
+      generative-bayesian-network: 3.0.0
+      tslib: 2.9.1
+      zod: 4.6.7
 
   help-me@5.0.0: {}
 
