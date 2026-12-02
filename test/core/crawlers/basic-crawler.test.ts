@@ -1123,7 +1123,7 @@ describe('BasicCrawler', () => {
         expect(state1).not.toBe(state2);
         expect(state1.urls).toEqual([`http://${HOSTNAME}:${port}/`]);
         expect(state2.urls).toEqual([`http://${HOSTNAME}:${port}/?page=2`]);
-        expect(loggerSpy).toBeCalledWith(expect.stringContaining('Multiple crawler instances are calling useState()'));
+        expect(loggerSpy).toBeCalledWith(expect.stringContaining('more than one useState() state of BasicCrawler'));
     });
 
     test('the useState() warning is emitted only once regardless of crawler count', async () => {
@@ -1159,7 +1159,7 @@ describe('BasicCrawler', () => {
         await crawlers[2].run([`http://${HOSTNAME}:${port}/?page=3`]);
 
         const sharedStateWarnings = warningSpy.mock.calls.filter(
-            ([msg]) => typeof msg === 'string' && msg.includes('Multiple crawler instances are calling useState()'),
+            ([msg]) => typeof msg === 'string' && msg.includes('more than one useState() state of BasicCrawler'),
         );
         expect(sharedStateWarnings).toHaveLength(1);
     });

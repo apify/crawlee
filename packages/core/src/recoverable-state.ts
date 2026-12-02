@@ -7,6 +7,7 @@ import { EventType } from './events/event-manager.js';
 import type { CrawleeLogger } from './log.js';
 import { serviceLocator } from './service-locator.js';
 import { KeyValueStore } from './storages/key-value-store.js';
+import { claimOrderedName } from './storages/ordered-names.js';
 import { withDirectStorageAccess } from './storages/transaction.js';
 import type { Awaitable } from '@crawlee/types';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
@@ -137,6 +138,14 @@ export interface RecoverableStateBaseOptions<
      * for `JSON.stringify`, which `serialize` can then stream out instead.
      */
     contentType?: string;
+
+    /**
+     * Describes the owner of a `persistStateKey` that comes from a creation order. The key is claimed with
+     * {@apilink claimOrderedName} before the record is first loaded, so that it is never read or written by another
+     * owner after a restart.
+     * @internal
+     */
+    orderedKeyOwner?: () => string;
 }
 
 /**
@@ -181,6 +190,7 @@ export class RecoverableState<TStateModel = Record<string, unknown>, TPersistedS
     readonly #serialize: (state: TStateModel) => Promise<TPersistedState>;
     readonly #deserialize: (persistedState: TPersistedState) => Promise<TStateModel>;
     readonly #contentType?: string;
+    readonly #orderedKeyOwner?: () => string;
     readonly #persistStateQuietly: (eventData?: Record<string, unknown>) => Promise<void>;
 
     /**
@@ -202,6 +212,7 @@ export class RecoverableState<TStateModel = Record<string, unknown>, TPersistedS
         this.#keyValueStore = options.keyValueStore ?? null;
         this.#log = options.logger ?? serviceLocator.getLogger().child({ prefix: 'RecoverableState' });
         this.#contentType = options.contentType;
+        this.#orderedKeyOwner = options.orderedKeyOwner;
 
         if (this.#contentType !== undefined && (options.serialize === undefined || options.deserialize === undefined)) {
             throw new Error(
@@ -264,6 +275,11 @@ export class RecoverableState<TStateModel = Record<string, unknown>, TPersistedS
     async initialize(): Promise<TStateModel> {
         if (this.#initialized) {
             return this.currentValue;
+        }
+
+        // Before anything is registered or opened, so a failed claim leaves nothing behind that could write the key.
+        if (this.#persistenceEnabled && !this.#recordLoaded && this.#orderedKeyOwner) {
+            await claimOrderedName(this.#orderedKeyOwner(), this.#persistStateKey, this.#configuration);
         }
 
         if (this.#persistenceEnabled) {
@@ -369,7 +385,8 @@ export class RecoverableState<TStateModel = Record<string, unknown>, TPersistedS
      * @param eventData Optional data associated with a PERSIST_STATE event
      */
     async persistState(eventData?: Record<string, unknown>): Promise<void> {
-        if (!this.#persistenceEnabled || this.#state === null) {
+        // An unclaimed ordered key may still belong to another owner.
+        if (!this.#persistenceEnabled || this.#state === null || (this.#orderedKeyOwner && !this.#recordLoaded)) {
             return;
         }
 

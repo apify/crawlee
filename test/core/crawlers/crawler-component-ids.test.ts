@@ -1,10 +1,11 @@
 import type * as Basic from '@crawlee/basic';
 
 // Fresh modules reset the per-process id counters, so the crawler index and the standalone component ids all start at `0`.
-async function importFresh(): Promise<typeof Basic> {
+// Passing the previous module's backend keeps its storages, which makes the fresh import a restart.
+async function importFresh(storageBackend?: Basic.StorageBackend): Promise<typeof Basic> {
     vitest.resetModules();
     const basic = await import('@crawlee/basic');
-    basic.serviceLocator.setStorageBackend(new basic.MemoryStorageBackend());
+    basic.serviceLocator.setStorageBackend(storageBackend ?? new basic.MemoryStorageBackend());
     return basic;
 }
 
@@ -48,20 +49,84 @@ describe('components built by a crawler without an id', () => {
     });
 });
 
-describe('useState() of crawlers without an id', () => {
-    test('warns only once a second crawler uses it', async () => {
-        const { BasicCrawler, serviceLocator } = await importFresh();
-        const loggerSpy = vitest.spyOn(serviceLocator.getLogger(), 'warningOnce');
-        const [first, second] = [
-            new BasicCrawler({ requestHandler: async () => {} }),
-            new BasicCrawler({ requestHandler: async () => {} }),
-        ];
+describe('the request queue of a crawler created in a different order after a restart', () => {
+    const requestHandler = async () => {};
 
-        await first.useState();
-        await first.useState();
-        expect(loggerSpy).not.toBeCalled();
+    test('is the one the crawler with the same id had', async () => {
+        const before = await importFresh();
+        new before.BasicCrawler({ id: 'first', requestHandler });
+        await new before.BasicCrawler({ id: 'second', requestHandler }).addRequests(['https://example.com/second']);
 
-        await second.useState();
-        expect(loggerSpy).toBeCalledWith(expect.stringContaining('Multiple crawler instances are calling useState()'));
+        const after = await importFresh(before.serviceLocator.getStorageBackend());
+        const second = new after.BasicCrawler({ id: 'second', requestHandler });
+
+        expect(await (await second.getRequestManager()).getPendingCount()).toBe(1);
+    });
+
+    test('is not the default queue of a crawler with another id', async () => {
+        const before = await importFresh();
+        await new before.BasicCrawler({ id: 'first', requestHandler }).addRequests(['https://example.com/first']);
+
+        const after = await importFresh(before.serviceLocator.getStorageBackend());
+        const second = new after.BasicCrawler({ id: 'second', requestHandler });
+
+        expect(await (await second.getRequestManager()).getPendingCount()).toBe(0);
+    });
+
+    test('is refused without an id when it belonged to a crawler with other routes', async () => {
+        const before = await importFresh();
+        const listing = new before.BasicCrawler();
+        listing.router.addHandler('LIST', requestHandler);
+        await listing.addRequests(['https://example.com/list']);
+
+        const after = await importFresh(before.serviceLocator.getStorageBackend());
+        const detail = new after.BasicCrawler();
+        detail.router.addHandler('DETAIL', requestHandler);
+
+        await expect(detail.getRequestManager()).rejects.toThrow(/belongs to the request queue of BasicCrawler/);
+    });
+});
+
+describe('what a crawler persists without an id, after a restart that creates things in a different order', () => {
+    const requestHandler = async () => {};
+
+    test('refuses the useState() state of another crawler', async () => {
+        const before = await importFresh();
+        const listing = new before.BasicCrawler();
+        listing.router.addHandler('LIST', requestHandler);
+        await listing.useState();
+
+        const after = await importFresh(before.serviceLocator.getStorageBackend());
+        const detail = new after.BasicCrawler();
+        detail.router.addHandler('DETAIL', requestHandler);
+
+        await expect(detail.useState()).rejects.toThrow(/belongs to the useState\(\) state of BasicCrawler/);
+    });
+
+    test('is refused to a standalone Statistics that takes its number', async () => {
+        const before = await importFresh();
+        const statistics = new before.BasicCrawler({ requestHandler }).statistics as Basic.Statistics;
+        await statistics.startCapturing();
+        await statistics.stopCapturing();
+
+        const after = await importFresh(before.serviceLocator.getStorageBackend());
+        const standalone = new after.Statistics();
+
+        await expect(standalone.startCapturing()).rejects.toThrow(/belongs to the Statistics of BasicCrawler/);
+    });
+
+    test('is refused to a standalone ThrottlingRequestManager that takes its per-domain queues', async () => {
+        const before = await importFresh();
+        await new before.BasicCrawler({ sameDomainDelaySecs: 1, requestHandler }).addRequests(['https://example.com']);
+
+        const after = await importFresh(before.serviceLocator.getStorageBackend());
+        const standalone = new after.ThrottlingRequestManager({
+            inner: await after.RequestQueue.open({ alias: 'user-inner' }),
+            domains: ['example.com'],
+        });
+
+        await expect(standalone.addRequest({ url: 'https://example.com/standalone' })).rejects.toThrow(
+            /belongs to the ThrottlingRequestManager of BasicCrawler/,
+        );
     });
 });

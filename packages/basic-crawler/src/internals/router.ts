@@ -401,6 +401,14 @@ export class Router<
     }
 
     /**
+     * The sorted labels of the registered routes. Lets the crawler recognize its request queue after a restart.
+     * @internal
+     */
+    getLabels(): string[] {
+        return [...this.#routes.keys()].filter((label) => typeof label === 'string').sort();
+    }
+
+    /**
      * Returns route handler for given label. If no label is provided, the default request handler will be returned.
      */
     getHandler(label?: string | symbol): (ctx: Context) => Awaitable<void> {
@@ -501,6 +509,7 @@ export class Router<
         obj.getHandler = router.getHandler.bind(router);
         obj.getTimeoutSecs = router.getTimeoutSecs.bind(router);
         obj.getMaxTimeoutSecs = router.getMaxTimeoutSecs.bind(router);
+        obj.getLabels = router.getLabels.bind(router);
         obj.use = router.use.bind(router);
 
         // `Reflect.ownKeys` (unlike `Object.entries`) also yields the `defaultRoute` symbol key.

@@ -15,6 +15,8 @@ A single process can run several crawlers at once. A common setup is a fast <Api
 
 Only the first crawler created in a process uses the default request queue. Every crawler after it opens a queue of its own, so `crawler.run(urls)` and `crawler.addRequests()` never leak requests into a sibling crawler.
 
+Crawlee records which crawler owns which queue in the default key-value store, so after a restart or an Actor migration, a crawler with an `id` option gets its queue back even if the script now creates the crawlers in a different order, or skips one it created before. Without an `id`, a crawler is only recognized by its class and route labels, and its queue, `useState()` state, statistics, session pool, throttled per-domain queues and rendering type predictor are all numbered in creation order. Crawlee throws instead of handing any of them to another crawler, and warns when two crawlers without an `id` cannot be told apart. If a script runs more than one crawler, give each a stable `id`.
+
 Sometimes we need to reference a crawler's queue ourselves, for example to check on it from outside the crawler or to keep it between runs. In that case, we open the queue with an alias and pass it as the <ApiLink to="basic-crawler/interface/BasicCrawlerOptions#requestManager">`requestManager`</ApiLink> option:
 
 ```js

@@ -4,6 +4,7 @@ export * from './key-value-store-codec.js';
 export * from './request-list.js';
 export type * from './request-loader.js';
 export type * from './request-manager.js';
+export * from './ordered-names.js';
 export * from './request-queue.js';
 // `resolveStorageIdentifier` is deliberately absent: it is an internal helper of the storage frontends.
 export type {

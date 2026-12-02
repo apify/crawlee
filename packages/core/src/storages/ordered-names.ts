@@ -1,0 +1,100 @@
+import type { Dictionary } from '@crawlee/types';
+import { AsyncQueue } from '@sapphire/async-queue';
+
+import type { Configuration } from '../configuration.js';
+import { serviceLocator } from '../service-locator.js';
+import { KeyValueStore } from './key-value-store.js';
+import { withDirectStorageAccess } from './transaction.js';
+
+/*
+ * Crawlers, and components created without an `id`, name their storages and records by creation order. A restarted
+ * script that creates them in a different order, e.g. because it skips a crawler that has already finished, would
+ * have them open each other's. So each such name is recorded with a description of its owner, and a mismatch throws.
+ */
+const OWNERS_KEY = 'CRAWLEE_PERSISTENCE_OWNERS';
+
+const ID_HINT = 'Give each crawler, and each component you create yourself, a unique `id` option.';
+
+const mutex = new AsyncQueue();
+
+/** Names claimed in this process. A recorded name that is missing here was claimed before a restart. */
+const claimedNames = new Set<string>();
+
+const builders = new WeakMap<object, () => string>();
+
+/**
+ * Marks `component` as built by the owner that `describe` names, rather than created on its own.
+ * @internal
+ */
+export function markBuiltBy<T extends object>(component: T, describe: () => string): T {
+    builders.set(component, describe);
+    return component;
+}
+
+/**
+ * The owner description {@apilink claimOrderedName} records for a component.
+ * @internal
+ */
+export function describeComponent(component: object): string {
+    const builder = builders.get(component);
+    return `${component.constructor.name} ${builder ? `of ${builder()}` : 'created on its own'}`;
+}
+
+/**
+ * Records `owner` for a storage or record name that comes from a creation order, and returns the name.
+ *
+ * `name` is either the name, or picks it from the names recorded so far. Warns if `owner` holds another name too, as
+ * the two cannot be told apart then.
+ *
+ * @throws If the name is recorded for another owner, or if it is new while `owner` is recorded for a name nothing in
+ * this process has claimed.
+ * @internal
+ */
+export async function claimOrderedName(
+    owner: string,
+    name: string | ((owners: Dictionary<string>) => string),
+    configuration: Configuration = serviceLocator.getConfiguration(),
+): Promise<string> {
+    const store = await KeyValueStore.open(null, { configuration });
+
+    // Serialized, so claims made at once don't drop each other's entries, and outside any transaction, as a rolled
+    // back entry would let another owner take the name after a restart.
+    await mutex.wait();
+    return withDirectStorageAccess(async () => {
+        const owners = (await store.getValue<Dictionary<string>>(OWNERS_KEY)) ?? {};
+        const claimed = typeof name === 'string' ? name : name(owners);
+        const recorded = owners[claimed];
+        const lookalikes = Object.keys(owners).filter((key) => key !== claimed && owners[key] === owner);
+        const previous = lookalikes.find((key) => !claimedNames.has(key));
+
+        if (recorded !== undefined ? recorded !== owner : previous !== undefined) {
+            const conflict =
+                recorded !== undefined
+                    ? `'${claimed}' belongs to the ${recorded}, not to this ${owner}`
+                    : `this ${owner} would use a new '${claimed}' instead of its own '${previous}'`;
+
+            throw new Error(
+                'Crawlee names some storages and records by creation order, which has changed since they were created, ' +
+                    `e.g. after a restart: ${conflict}. ${ID_HINT}`,
+            );
+        }
+
+        if (lookalikes.length > 0) {
+            serviceLocator
+                .getLogger()
+                .warningOnce(
+                    `There is more than one ${owner}, and Crawlee names their storages and records by creation order, ` +
+                        `so it cannot tell them apart if a restart creates them in a different order. ${ID_HINT}`,
+                );
+        }
+
+        claimedNames.add(claimed);
+
+        if (recorded === undefined) {
+            owners[claimed] = owner;
+            await store.setValue(OWNERS_KEY, owners);
+        }
+
+        return claimed;
+    }).finally(() => mutex.shift());
+}
