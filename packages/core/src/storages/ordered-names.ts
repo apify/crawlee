@@ -74,8 +74,10 @@ export async function claimOrderedName(
                     : `this ${owner} would use a new '${claimed}' instead of its own '${previous}'`;
 
             throw new Error(
-                'Crawlee names some storages and records by creation order, which has changed since they were created, ' +
-                    `e.g. after a restart: ${conflict}. ${ID_HINT}`,
+                'Crawlee names some storages and records by creation order, and the creation order, or the class or ' +
+                    `routes of a crawler without an id, changed since they were created, e.g. after a restart: ${conflict}. ` +
+                    `${ID_HINT} On storage left by a previous run, a newly given \`id\` starts from scratch. To drop the ` +
+                    `recorded owners and start over, delete the \`${OWNERS_KEY}\` record from the default key-value store.`,
             );
         }
 

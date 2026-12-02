@@ -107,12 +107,18 @@ describe('what a crawler persists without an id, after a restart that creates th
         const before = await importFresh();
         const statistics = new before.BasicCrawler({ requestHandler }).statistics as Basic.Statistics;
         await statistics.startCapturing();
+        statistics.state.requestsFailed = 42;
         await statistics.stopCapturing();
 
         const after = await importFresh(before.serviceLocator.getStorageBackend());
         const standalone = new after.Statistics();
 
         await expect(standalone.startCapturing()).rejects.toThrow(/belongs to the Statistics of BasicCrawler/);
+
+        // The teardown a failed crawler startup runs must not write over the other owner's record.
+        await standalone.stopCapturing();
+        const store = await after.KeyValueStore.open();
+        expect(await store.getValue('CRAWLEE_CRAWLER_STATISTICS_0')).toMatchObject({ requestsFailed: 42 });
     });
 
     test('is refused to a standalone ThrottlingRequestManager that takes its per-domain queues', async () => {

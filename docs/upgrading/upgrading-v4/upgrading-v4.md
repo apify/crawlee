@@ -830,7 +830,7 @@ In v4, only the **first** crawler instance uses the default request queue. Each 
 
 If you explicitly pass a `requestQueue` (or `requestManager`) to the crawler, that queue is used as-is regardless of instance order.
 
-Crawlee records the owner of each such queue in the `CRAWLEE_PERSISTENCE_OWNERS` record of the default key-value store. After a restart or an Actor migration, a crawler with an `id` gets its own queue back, even if the script now creates it first or skips a crawler it created before. Without an `id`, a crawler is only recognized by its class and route labels, and its `useState()` state, statistics, session pool, throttled per-domain queues and rendering type predictor are numbered in creation order too. The same goes for a `Statistics`, `SessionPool`, `ThrottlingRequestManager` or `RenderingTypePredictor` you create without an `id`. Crawlee throws when a different creation order would hand any of these to another owner, and warns when two owners cannot be told apart. If your script runs more than one crawler, give each a stable `id`.
+Crawlee records the owner of each such queue in the `CRAWLEE_PERSISTENCE_OWNERS` record of the default key-value store, so that a restart that creates the crawlers in a different order cannot hand one crawler's queue to another. The same applies to a `Statistics`, `SessionPool`, `ThrottlingRequestManager` or `RenderingTypePredictor` you create without an `id`. See [Running multiple crawlers](../guides/multiple-crawlers) for details.
 
 ### Multiple crawler instances no longer share `useState()` state
 

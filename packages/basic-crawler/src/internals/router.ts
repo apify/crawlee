@@ -401,7 +401,7 @@ export class Router<
     }
 
     /**
-     * The sorted labels of the registered routes. Lets the crawler recognize its request queue after a restart.
+     * The sorted labels of the registered routes.
      * @internal
      */
     getLabels(): string[] {
