@@ -8,6 +8,8 @@ import { z } from 'zod';
 import { log, LogLevel } from './log.js';
 import { serviceLocator } from './service-locator.js';
 
+const require = createRequire(import.meta.url);
+
 // --- Field definition helpers ---
 
 export interface ConfigField<T extends z.ZodType = z.ZodType> {
@@ -282,7 +284,7 @@ export class Configuration {
         try {
             const file = readFileSync(join(process.cwd(), 'crawlee.json'), 'utf8');
             // JSON5 also handles a leading UTF-8 byte order mark, which some Windows tools write
-            return (createRequire(import.meta.url)('json5') as typeof JSON5).parse(file);
+            return (require('json5') as typeof JSON5).parse(file);
         } catch {
             return {};
         }
