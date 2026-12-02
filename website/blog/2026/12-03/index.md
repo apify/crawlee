@@ -8,6 +8,7 @@ authors: [JanB]
 Crawlee v4 is out. It is the first major release since July 2022, and most of the work went into the public contract: fewer internals to reach into, objects you pass in where there used to be option bags, and standard types where we had our own. This post covers what you get. The [upgrading guide](https://crawlee.dev/js/docs/upgrading/upgrading-to-v4) covers what changed.
 
 - [Installing and upgrading](/blog/crawlee-v4#installing-and-upgrading)
+- [Remote browsers](/blog/crawlee-v4#remote-browsers)
 - [Timeouts that mean what they say](/blog/crawlee-v4#timeouts-that-mean-what-they-say)
 - [Storage writes are transactional](/blog/crawlee-v4#storage-writes-are-transactional)
 - [A session is a whole identity](/blog/crawlee-v4#a-session-is-a-whole-identity)
@@ -16,7 +17,6 @@ Crawlee v4 is out. It is the first major release since July 2022, and most of th
 - [One concurrency budget for several crawlers](/blog/crawlee-v4#one-concurrency-budget-for-several-crawlers)
 - [Leaning on standards](/blog/crawlee-v4#leaning-on-standards)
 - [Storage backends](/blog/crawlee-v4#storage-backends)
-- [Remote browsers](/blog/crawlee-v4#remote-browsers)
 - [Crawlers stop stepping on each other](/blog/crawlee-v4#crawlers-stop-stepping-on-each-other)
 - [Polite crawling](/blog/crawlee-v4#polite-crawling)
 - [Smaller improvements](/blog/crawlee-v4#smaller-improvements)
@@ -36,12 +36,29 @@ npm install crawlee@latest
 Upgrading an existing one from v3:
 
 ```shell
-npx @crawlee/upgrade
+npx @crawlee/upgrade@latest
 ```
 
 This prints a prompt for your coding agent. Details are in the [upgrading section](/blog/crawlee-v4#upgrading) below.
 
 Crawlee v4 needs Node.js 22.13 or newer and is published as native ESM. A CommonJS project can still `require()` it. Use TypeScript 5.8 or newer for type checking. The install got smaller along the way: `npm install crawlee` pulls in 199 packages and 67 MB, down from 293 packages and 106 MB in v3.
+
+## Remote browsers
+
+`PlaywrightCrawler` and `PuppeteerCrawler` can connect to a browser running somewhere else, on any service that exposes a WebSocket or CDP endpoint. The crawler keeps managing sessions, retries and the request lifecycle.
+
+```typescript
+const crawler = new PlaywrightCrawler({
+    remoteBrowser: {
+        endpoint: `wss://browser.example.com?token=${token}`,
+        // stay within the service's limit of concurrent sessions
+        maxOpenBrowsers: 5,
+    },
+    requestHandler,
+});
+```
+
+The [remote browser guide](https://crawlee.dev/js/docs/guides/remote-browser) covers services that need a session created and released around each connection.
 
 ## Timeouts that mean what they say
 
@@ -189,12 +206,12 @@ Because you hold the object, you can also change its limits while the crawl runs
 
 Crawlee v3 had its own answer to several questions the JavaScript ecosystem has since settled. v4 uses the common answer wherever there is one:
 
-- **HTTP is the Fetch API.** Responses are native `Response` objects, and a custom HTTP client implements a single `fetch()`-shaped method, as described above.
-- **Validation is zod.** Crawlee checks its own options with [zod](https://zod.dev), and reports every problem at once instead of the first one.
-- **Your validators are Standard Schema.** Wherever you hand Crawlee a schema, such as for a route's `userData`, it accepts anything that implements [Standard Schema](https://standardschema.dev).
-- **URL patterns are globs and regular expressions.** The `include` option of `enqueueLinks()` replaces `globs`, `regexps` and our own pseudo-URL syntax.
-- **Types come from where they are defined.** `CheerioAPI` is imported from `cheerio`, not re-exported under a name of ours.
-- **Cleanup is explicit resource management.** Crawlers, pools and the concurrency system implement `Symbol.asyncDispose`, so `await using` shuts them down.
+- **Fetch API.** Responses are native `Response` objects, and a custom HTTP client implements a single `fetch()`-shaped method, as described above.
+- **Zod for validation.** Crawlee checks its own options with [Zod](https://zod.dev), and reports every problem at once instead of the first one.
+- **Standard Schema.** Wherever you hand Crawlee a schema, such as for a route's `userData`, it accepts anything that implements [Standard Schema](https://standardschema.dev).
+- **Globs and regular expressions.** The `include` option of `enqueueLinks()` replaces `globs`, `regexps` and our own pseudo-URL syntax.
+- **Types from their source.** `CheerioAPI` is imported from `cheerio`, not re-exported under a name of ours.
+- **Explicit resource management.** Crawlers, pools and the concurrency system implement `Symbol.asyncDispose`, so `await using` shuts them down.
 
 ## Storage backends
 
@@ -210,23 +227,6 @@ const crawler = new CheerioCrawler({
 ```
 
 If you maintain a custom backend, the contract is four classes now, down from seven.
-
-## Remote browsers
-
-`PlaywrightCrawler` and `PuppeteerCrawler` can connect to a browser running somewhere else, on any service that exposes a WebSocket or CDP endpoint. The crawler keeps managing sessions, retries and the request lifecycle.
-
-```typescript
-const crawler = new PlaywrightCrawler({
-    remoteBrowser: {
-        endpoint: `wss://browser.example.com?token=${token}`,
-        // stay within the service's limit of concurrent sessions
-        maxOpenBrowsers: 5,
-    },
-    requestHandler,
-});
-```
-
-The [remote browser guide](https://crawlee.dev/js/docs/guides/remote-browser) covers services that need a session created and released around each connection.
 
 ## Crawlers stop stepping on each other
 
@@ -302,7 +302,7 @@ The [upgrading guide](https://crawlee.dev/js/docs/upgrading/upgrading-to-v4) sta
 If you work with a coding agent, let it do the first pass. This prints a migration prompt to hand over:
 
 ```shell
-npx @crawlee/upgrade
+npx @crawlee/upgrade@latest
 ```
 
 A passing type check is not the end, though. These changes compile and behave differently:
