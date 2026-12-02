@@ -21,34 +21,28 @@ describe('RequestDeduplicationCache', () => {
         expect([cache.get('k1'), cache.get('k2'), cache.get('k3')]).toEqual(['id1', 'id2', 'id3']);
     });
 
-    test('past its size, the oldest key is dropped first', () => {
-        const cache = new RequestDeduplicationCache(3);
-        cache.add('k1', 'id1');
-        cache.add('k2', 'id2');
-        cache.add('k3', 'id3');
-        cache.add('k4', 'id4');
-        expect([cache.get('k1'), cache.get('k2'), cache.get('k3'), cache.get('k4')]).toEqual([
-            null,
-            'id2',
-            'id3',
-            'id4',
-        ]);
+    test('past its size, the oldest keys are dropped first', () => {
+        const cache = new RequestDeduplicationCache(4);
+        for (const n of [1, 2, 3, 4, 5]) cache.add(`k${n}`, `id${n}`);
+        expect([1, 2, 3, 4, 5].map((n) => cache.get(`k${n}`))).toEqual([null, null, 'id3', 'id4', 'id5']);
     });
 
     test('adding a key again makes it the newest', () => {
-        const cache = new RequestDeduplicationCache(3);
-        cache.add('k1', 'id1');
-        cache.add('k2', 'id2');
-        cache.add('k3', 'id3');
-        cache.add('k1', 'id1');
-        cache.add('k4', 'id4');
-        expect([cache.get('k1'), cache.get('k2'), cache.get('k3'), cache.get('k4')]).toEqual([
-            'id1',
-            null,
-            'id3',
-            'id4',
-        ]);
+        const cache = new RequestDeduplicationCache(4);
+        for (const n of [1, 2, 3, 4, 1, 5, 6]) cache.add(`k${n}`, `id${n}`);
+        expect([1, 2, 3, 4, 5, 6].map((n) => cache.get(`k${n}`))).toEqual(['id1', null, null, null, 'id5', 'id6']);
     });
+
+    test('adding far more keys than its size stays fast', () => {
+        const cache = new RequestDeduplicationCache();
+        const start = performance.now();
+        for (let i = 0; i < 2_000_000; i++) {
+            cache.add(`https://example.com/${i}`, `id-${i}`);
+            if (i % 100_000 === 0) expect(performance.now() - start).toBeLessThan(10_000);
+        }
+        expect(cache.get('https://example.com/1999999')).toBe('id-1999999');
+        expect(cache.get('https://example.com/0')).toBeNull();
+    }, 30_000);
 
     test('clear forgets every key, and it is usable again after', () => {
         const cache = new RequestDeduplicationCache(3);

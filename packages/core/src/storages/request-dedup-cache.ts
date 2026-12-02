@@ -5,36 +5,37 @@
  * `addRequestsBatched()` calls with overlapping URLs re-submit already-enqueued requests
  * (https://github.com/apify/crawlee/issues/3120). This is a separate, cheaper cache we can populate on
  * every batch, storing the server-assigned `requestId` for each cache key. It holds at most `size`
- * entries, dropping the oldest first, and its memory follows what it holds: a queue that sees a handful
- * of requests (such as each per-domain queue of a `ThrottlingRequestManager`) costs a handful of entries,
- * not `size` slots allocated up front. A dropped key just causes a cache miss (a harmless re-submission)
- * but never a false hit — so a genuinely new request is never dropped.
+ * entries and its memory follows what it holds. Keys live in two generations: once the current one
+ * reaches `size / 2` entries it becomes the previous one, and the generation before that is dropped
+ * whole. A dropped key just causes a cache miss (a harmless re-submission) but never a false hit — so
+ * a genuinely new request is never dropped.
  *
  * @internal
  */
 export class RequestDeduplicationCache {
-    readonly #entries = new Map<string, string>();
-    readonly #size: number;
+    #current = new Map<string, string>();
+    #previous = new Map<string, string>();
+    readonly #generationSize: number;
 
     // The limit is the same for every queue, so it's a fixed default rather than a per-consumer option.
     constructor(size = 1_000_000) {
-        this.#size = size;
+        this.#generationSize = Math.ceil(size / 2);
     }
 
     get(cacheKey: string): string | null {
-        return this.#entries.get(cacheKey) ?? null;
+        return this.#current.get(cacheKey) ?? this.#previous.get(cacheKey) ?? null;
     }
 
     add(cacheKey: string, requestId: string): void {
-        // Re-adding a key makes it the newest, so the oldest is always the first in insertion order.
-        this.#entries.delete(cacheKey);
-        this.#entries.set(cacheKey, requestId);
-        if (this.#entries.size > this.#size) {
-            this.#entries.delete(this.#entries.keys().next().value!);
+        if (this.#current.size >= this.#generationSize && !this.#current.has(cacheKey)) {
+            this.#previous = this.#current;
+            this.#current = new Map();
         }
+        this.#current.set(cacheKey, requestId);
     }
 
     clear(): void {
-        this.#entries.clear();
+        this.#current = new Map();
+        this.#previous = new Map();
     }
 }
