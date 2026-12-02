@@ -43,7 +43,7 @@
         "access": "public"
     },
     "dependencies": {
-        "semver": "^7.8.5",
+        "semver": "^7.8.6",
         "tslib": "^2.9.1"
     }
 }
