@@ -424,8 +424,8 @@ importers:
         specifier: workspace:*
         version: link:../packages/core
       '@crawlee/got-scraping-client':
-        specifier: workspace:*
-        version: link:../packages/got-scraping-client
+        specifier: ^4.0.0-rc.3
+        version: 4.0.0-rc.3
       '@crawlee/http-client':
         specifier: workspace:*
         version: link:../packages/http-client
@@ -794,15 +794,6 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
-
-  packages/got-scraping-client:
-    dependencies:
-      '@crawlee/http-client':
-        specifier: workspace:*
-        version: link:../http-client
-      got-scraping:
-        specifier: ^4.2.2
-        version: 4.2.2
 
   packages/http-client:
     dependencies:
@@ -2163,6 +2154,18 @@ packages:
   '@crawlee/fs-storage-native@0.2.2':
     resolution: {integrity: sha512-WGKNyPoRq1LKqndeJ9LdEWigGNm9Z+3U8jJaSlEVgPq8CkmcqHANXxpZXkgGXl9jfEiWzFlJmWm4JUMqT/TxfA==}
     engines: {node: '>= 20'}
+
+  '@crawlee/got-scraping-client@4.0.0-rc.3':
+    resolution: {integrity: sha512-H/7c+TmeAzoyWgpOZ7WaBe1akFtBMxFVnCuNwA12yvJz7/BGDSIg/gVSa1yDIr/OsQSF3XNp8iQlAeKRXn3BiQ==}
+    engines: {node: '>=22.13.0'}
+
+  '@crawlee/http-client@4.0.0-rc.3':
+    resolution: {integrity: sha512-UJQ0uRvFum8ojZnwcJBHjxFknuQuKFZceyzdMAWGONcPjKdIY67GTCFyKOaBkUdYozWUe7lscpU3u8vlkaydCg==}
+    engines: {node: '>=22.13.0'}
+
+  '@crawlee/types@4.0.0-rc.3':
+    resolution: {integrity: sha512-1VWnFa4JV/gwxPplxJDF8YW6HLuVr/FCUrYQNy8oyNZwq9VvlidIX6IXJsxtir7PszStQ5DP74rhae9T2tDK2Q==}
+    engines: {node: '>=22.13.0'}
 
   '@csstools/cascade-layer-name-parser@2.0.5':
     resolution: {integrity: sha512-p1ko5eHgV+MgXFVa4STPKpvPxr6ReS8oS2jzTukjR74i5zJNyWO1ZM1m8YKBXnzDKWfBN1ztLYlHxbVemDD88A==}
@@ -13689,6 +13692,20 @@ snapshots:
       '@crawlee/fs-storage-native-linux-x64-musl': 0.2.2
       '@crawlee/fs-storage-native-win32-arm64-msvc': 0.2.2
       '@crawlee/fs-storage-native-win32-x64-msvc': 0.2.2
+
+  '@crawlee/got-scraping-client@4.0.0-rc.3':
+    dependencies:
+      '@crawlee/http-client': 4.0.0-rc.3
+      got-scraping: 4.2.2
+
+  '@crawlee/http-client@4.0.0-rc.3':
+    dependencies:
+      '@crawlee/types': 4.0.0-rc.3
+      tough-cookie: 6.1.0
+
+  '@crawlee/types@4.0.0-rc.3':
+    dependencies:
+      tslib: 2.9.1
 
   '@csstools/cascade-layer-name-parser@2.0.5(@csstools/css-parser-algorithms@3.0.5(@csstools/css-tokenizer@3.0.4))(@csstools/css-tokenizer@3.0.4)':
     dependencies:
