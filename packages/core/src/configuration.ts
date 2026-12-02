@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
-import JSON5 from 'json5';
+import type JSON5 from 'json5';
 import { z } from 'zod';
 
 import { log, LogLevel } from './log.js';
 import { serviceLocator } from './service-locator.js';
+
+const require = createRequire(import.meta.url);
 
 // --- Field definition helpers ---
 
@@ -281,7 +284,7 @@ export class Configuration {
         try {
             const file = readFileSync(join(process.cwd(), 'crawlee.json'), 'utf8');
             // JSON5 also handles a leading UTF-8 byte order mark, which some Windows tools write
-            return JSON5.parse(file);
+            return (require('json5') as typeof JSON5).parse(file);
         } catch {
             return {};
         }

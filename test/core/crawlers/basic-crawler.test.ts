@@ -3117,34 +3117,79 @@ describe('BasicCrawler', () => {
 
         describe('restored sessions', () => {
             const persistedProxyInfo: ProxyInfo = {
-                url: 'http://user:pass@10.0.0.1:8011',
+                url: 'http://user:s3cret@10.0.0.1:8011',
                 username: 'user',
-                password: 'pass',
+                password: 's3cret',
                 hostname: '10.0.0.1',
                 port: '8011',
             };
 
-            async function restoreSession(proxyConfiguration: BasicCrawlerOptions['proxyConfiguration']) {
+            async function restoreSession(
+                proxyConfiguration: BasicCrawlerOptions['proxyConfiguration'],
+                proxyInfo = persistedProxyInfo,
+            ) {
                 const crawler = new BasicCrawler({ proxyConfiguration, requestHandler: async () => {} });
                 const sessionPool = crawler.sessionPool as SessionPool;
 
                 const previousRun = new SessionPool({
                     persistStateKey: `CRAWLEE_SESSION_POOL_STATE_${sessionPool.id}`,
                 });
-                await previousRun.addSession({ id: 'restored', proxyInfo: persistedProxyInfo });
+                await previousRun.addSession({ id: 'restored', proxyInfo });
                 await previousRun.teardown();
 
                 return sessionPool.getSession('restored');
             }
 
+            it('does not persist the proxy password', async () => {
+                const pool = new SessionPool({ persistStateKey: 'PROXY_PASSWORD_POOL' });
+                await pool.addSession({ proxyInfo: persistedProxyInfo });
+                await pool.teardown();
+
+                const record = await (await KeyValueStore.open()).getValue('PROXY_PASSWORD_POOL');
+                expect(JSON.stringify(record)).not.toContain('s3cret');
+            });
+
             it('passes the persisted proxyInfo to newProxyInfo and uses the result', async () => {
-                const refreshedProxyInfo = { ...persistedProxyInfo, url: 'http://user:pass@10.0.0.2:8011' };
+                const refreshedProxyInfo = { ...persistedProxyInfo, url: 'http://user:s3cret@10.0.0.2:8011' };
                 const newProxyInfo = vitest.fn(async () => refreshedProxyInfo);
 
                 const session = await restoreSession({ newProxyInfo });
 
-                expect(newProxyInfo).toHaveBeenCalledWith(persistedProxyInfo);
+                const { password, ...withoutPassword } = persistedProxyInfo;
+                expect(newProxyInfo).toHaveBeenCalledWith({ ...withoutPassword, url: 'http://user@10.0.0.1:8011/' });
                 expect(session?.proxyInfo).toEqual(refreshedProxyInfo);
+            });
+
+            it('restores the proxy password from the matching proxyUrls entry', async () => {
+                const proxyConfiguration = new ProxyConfiguration({
+                    proxyUrls: ['http://user:other@10.0.0.2:8011', persistedProxyInfo.url],
+                });
+
+                const session = await restoreSession(proxyConfiguration);
+
+                expect(session?.proxyInfo).toEqual(persistedProxyInfo);
+            });
+
+            it('assigns a fresh proxy from newUrlFunction when the password cannot be restored', async () => {
+                const proxyConfiguration = new ProxyConfiguration({
+                    newUrlFunction: () => 'http://user:fresh@10.0.0.2:8011',
+                });
+
+                const session = await restoreSession(proxyConfiguration);
+
+                expect(session?.proxyInfo?.url).toBe('http://user:fresh@10.0.0.2:8011');
+            });
+
+            it('drops a restored session whose proxy password cannot be recovered', async () => {
+                expect(await restoreSession(undefined)).toBeUndefined();
+            });
+
+            it('restores a username-only proxy unchanged', async () => {
+                const usernameOnly = { ...persistedProxyInfo, url: 'http://user@10.0.0.1:8011', password: '' };
+
+                const session = await restoreSession(undefined, usernameOnly);
+
+                expect(session?.proxyInfo).toEqual(usernameOnly);
             });
 
             it('drops the persisted proxyInfo when newProxyInfo returns undefined', async () => {

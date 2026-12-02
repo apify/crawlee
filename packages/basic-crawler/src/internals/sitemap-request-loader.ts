@@ -243,7 +243,7 @@ export class SitemapRequestLoader implements IRequestLoader {
     /** EventManager used to handle persistence */
     #events: EventManager;
 
-    #persistenceOptions: RequiredDeep<SitemapRequestLoaderOptions['persistenceOptions']>;
+    #persistenceOptions: RequiredDeep<NonNullable<SitemapRequestLoaderOptions['persistenceOptions']>>;
 
     /** @internal */
     private constructor(options: SitemapRequestLoaderOptions) {

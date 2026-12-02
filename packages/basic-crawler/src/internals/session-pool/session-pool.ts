@@ -93,7 +93,9 @@ function buildSessionPoolStateCodec(pool: {
                     expiresAt: new Date(sessionState.expiresAt),
                 });
 
-                if (session.isUsable()) {
+                // A proxy password stripped by `Session.getState()` that the factory did not restore would fail auth.
+                const lostProxyPassword = session.proxyInfo && session.proxyInfo.password === undefined;
+                if (session.isUsable() && !lostProxyPassword) {
                     sessions.push(session);
                 }
             }
