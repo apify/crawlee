@@ -90,7 +90,8 @@ export interface SessionFingerprint {
 export interface SessionState {
     id: string;
     cookieJar: SerializedCookieJar;
-    proxyInfo?: ProxyInfo;
+    /** `password` is left out when there was one; the proxy configuration restores it. */
+    proxyInfo?: Omit<ProxyInfo, 'password'> & Partial<Pick<ProxyInfo, 'password'>>;
     userData: object;
     fingerprint?: SessionFingerprint;
     errorScore: number;

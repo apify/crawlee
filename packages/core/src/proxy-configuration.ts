@@ -56,7 +56,7 @@ export interface IProxyConfiguration {
      * Returns `undefined` when no proxy should be used.
      *
      * @param proxyInfo A previously created `ProxyInfo`, e.g. one restored with a persisted session. Persisted sessions
-     *  carry no password (`username` set, `password` empty). Implementations should return an equivalent `ProxyInfo`
+     *  carry no `password` (see `SessionState.proxyInfo`). Implementations should return an equivalent `ProxyInfo`
      *  that is usable in the current environment, or the argument itself when there is nothing to refresh.
      */
     newProxyInfo(proxyInfo?: ProxyInfo): Promise<ProxyInfo | undefined>;
@@ -155,7 +155,7 @@ export class ProxyConfiguration implements IProxyConfiguration {
     async newProxyInfo(proxyInfo?: ProxyInfo): Promise<ProxyInfo | undefined> {
         if (!proxyInfo) return this.#toProxyInfo(await this.newUrl());
 
-        if (proxyInfo.username && !proxyInfo.password) {
+        if (proxyInfo.password === undefined) {
             // Persisted by `Session.getState()`, which strips the password.
             const configuredUrl = this.#findProxyUrl(proxyInfo.url);
             if (configuredUrl) {

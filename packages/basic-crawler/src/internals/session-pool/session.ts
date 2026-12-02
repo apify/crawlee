@@ -270,12 +270,13 @@ export class Session implements ISession {
      * @internal
      */
     getState(): SessionState {
-        let proxyInfo = this.#proxyInfo;
-        if (proxyInfo) {
+        let proxyInfo: SessionState['proxyInfo'] = this.#proxyInfo;
+        if (proxyInfo?.password) {
             // Persisted state must not leak proxy credentials; `IProxyConfiguration.newProxyInfo` restores them.
+            const { password, ...rest } = proxyInfo;
             const url = new URL(proxyInfo.url);
             url.password = '';
-            proxyInfo = { ...proxyInfo, url: url.href, password: '' };
+            proxyInfo = { ...rest, url: url.href };
         }
 
         return {
