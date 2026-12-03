@@ -10,7 +10,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/configure-pages@v6.0.0'
         - 'actions/deploy-pages@v5.0.1'
-        - 'actions/setup-node@v7.1.0'
+        - 'actions/setup-node@v7.2.0'
         - 'actions/upload-pages-artifact@v5.0.0'
         - 'apify/actions@v1.10.0'
     '.github/workflows/factory_review.yaml':
@@ -18,33 +18,33 @@ workflows:
     '.github/workflows/publish-to-npm.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
-        - 'actions/setup-node@v7.1.0'
+        - 'actions/setup-node@v7.2.0'
         - 'apify/actions@v1.10.0'
         - 'endbug/add-and-commit@v11.1.1'
         - 'nick-fields/retry@v4.0.0'
     '.github/workflows/release.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
-        - 'actions/setup-node@v7.1.0'
+        - 'actions/setup-node@v7.2.0'
         - 'apify/actions@v1.10.0'
         - 'endbug/add-and-commit@v11.1.1'
         - 'peter-evans/repository-dispatch@v4.0.1'
     '.github/workflows/test-ci.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
-        - 'actions/setup-node@v7.1.0'
+        - 'actions/setup-node@v7.2.0'
         - 'apify/actions@v1.10.0'
         - 'peter-evans/repository-dispatch@v4.0.1'
     '.github/workflows/test-e2e.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
-        - 'actions/setup-node@v7.1.0'
+        - 'actions/setup-node@v7.2.0'
         - 'apify/actions@v1.10.0'
         - 'apify/setup-apify-cli-action@main'
     '.github/workflows/test-integration.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
-        - 'actions/setup-node@v7.1.0'
+        - 'actions/setup-node@v7.2.0'
         - 'apify/actions@v1.10.0'
     '.github/workflows/update_new_issue.yml':
         - 'actions/github-script@v9.0.0'
@@ -89,9 +89,9 @@ dependencies:
         commit: 'sha1-3a2844b7e9c422d3c10d287c895573f7108da1b3'
         owner_id: 44036562
         repo_id: 205262760
-    'actions/setup-node@v7.1.0':
-        ref: 'v7.1.0'
-        commit: 'sha1-949feb2413d6458794dcd2491c4babbbce0c15c1'
+    'actions/setup-node@v7.2.0':
+        ref: 'v7.2.0'
+        commit: 'sha1-8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
         owner_id: 44036562
         repo_id: 189476904
     'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f':
