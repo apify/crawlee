@@ -153,6 +153,10 @@ The abstract `BrowserCrawler` base class also lost its `LaunchOptions` type para
 
 `BrowserSpecification`, `GetFingerprintReturn` and `@crawlee/browser-pool`'s own `FingerprintGenerator` interface (which shadowed `fingerprint-generator`'s class of the same name) are no longer exported. They had no consumers — `BrowserPool.fingerprintGenerator` is typed by `fingerprint-generator`'s `FingerprintGenerator`, and `fingerprintGeneratorOptions` is still typed by `FingerprintGeneratorOptions`.
 
+## Fingerprint options are validated by fingerprint-suite v3
+
+`@crawlee/browser-pool` now uses fingerprint-suite v3 (`fingerprint-generator`, `fingerprint-injector` and `header-generator` 3.x). The option shapes are unchanged, but `browserPoolOptions.fingerprintOptions.fingerprintGeneratorOptions` is now validated with zod instead of `ow`, so invalid options throw an `ArgumentValidationError` with different messages. If your project also depends on `fingerprint-generator` or `fingerprint-injector` directly, bump them to `^3.0.0` too, so their types match the ones Crawlee uses.
+
 ## `BROWSER_POOL_EVENTS.BROWSER_CLOSED` was removed
 
 It was never emitted. Listen for `BROWSER_CONTROLLER_EVENTS.BROWSER_CLOSED` on a `BrowserController` instead.
