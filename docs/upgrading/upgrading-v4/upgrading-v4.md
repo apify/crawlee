@@ -830,8 +830,6 @@ In v4, only the **first** crawler instance uses the default request queue. Each 
 
 If you explicitly pass a `requestQueue` (or `requestManager`) to the crawler, that queue is used as-is regardless of instance order.
 
-Crawlee records the owner of each such queue in the `CRAWLEE_PERSISTENCE_OWNERS` record of the default key-value store, so that a restart that creates the crawlers in a different order cannot hand one crawler's queue to another. The same applies to a `Statistics`, `SessionPool`, `ThrottlingRequestManager` or `RenderingTypePredictor` you create without an `id`. See [Running multiple crawlers](../guides/multiple-crawlers) for details.
-
 ### Multiple crawler instances no longer share `useState()` state
 
 In v3, `crawler.useState()` and the `useState()` context helper of every crawler read and wrote the same `CRAWLEE_STATE` record, so two crawlers in one process shared a single state object.
@@ -876,7 +874,7 @@ await productCrawler.run(productUrls);
 
 Two crawlers can't share an `id`: the `id` also names their statistics and session pool records, so creating a crawler with the `id` of a live one throws. A finished `run()` doesn't free the `id`; `crawler.destroy()` (or `await using`) does.
 
-A crawler without an `id` finds its state after a restart or an Actor migration only when the script creates its crawlers in the same order every time, and throws if a different order would give it another crawler's state. If it runs more than one crawler, give each a stable `id`. Crawlee logs a warning when two crawlers without an `id` have the same class and routes, as it cannot tell them apart.
+A crawler without an `id` finds its state after a restart or an Actor migration only when the script creates its crawlers in the same order every time. If it runs more than one crawler, give each a stable `id`. See [Running multiple crawlers](../guides/multiple-crawlers) for what happens when the order changes.
 
 ### Repeated `run()` calls no longer empty the request queue
 
