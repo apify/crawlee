@@ -193,7 +193,10 @@ interface DomainState {
      * `rateLimitedSince` to tell a domain that is still turning us away from one that is merely being waited out.
      */
     lastRateLimitedAt: number;
-    /** Requests currently handed out (or being fetched) for this domain and not yet settled. */
+    /**
+     * Requests currently handed out (or being fetched) for this domain and not yet settled. A bare count, because
+     * it only feeds the rate-limit concurrency cap.
+     */
     inFlight: number;
     /**
      * Upper bound on concurrent in-flight requests to this domain, adjusted additive-increase /
@@ -269,9 +272,8 @@ const MAX_INNER_MIGRATIONS = 1000;
  * Each throttled domain runs two independent clocks, and may be dispatched to once **both** have run out and it is
  * below any concurrency cap learned from prior 429s:
  * - **Backoff**, set by HTTP 429 responses - honouring `Retry-After`, and otherwise doubling from `baseDelaySecs`.
- *   Reactive and temporary: it decays once the domain stops turning us away, while an additive-increase /
- *   multiplicative-decrease concurrency cap (`max(1, floor(inFlight / 2))` on 429, `+1 / cap` per handled request)
- *   keeps idle slots from bursting back in at once when the backoff ends. The crawlers report the 429s
+ *   Reactive and temporary: it decays once the domain stops turning us away, while the concurrency cap keeps
+ *   idle slots from bursting back in at once when the backoff ends. The crawlers report the 429s
  *   themselves; a request held back this way is retried later without counting against `maxRequestRetries` and
  *   without penalising its session.
  * - **Crawl delay**, the minimum interval between two dispatches to the domain, armed after each one. Proactive
@@ -647,15 +649,17 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
     #fetchableDomains(): string[] {
         const now = Date.now();
         return Array.from(this.#domainStates.values())
-            .filter(
-                (state) =>
-                    now >= throttledUntil(state) &&
-                    !isStalling(state, now, this.#maxDomainStallMs) &&
-                    !isAtConcurrencyCap(state) &&
-                    this.#subManagers.has(state.domain),
-            )
+            .filter((state) => this.#isDispatchable(state, now) && this.#subManagers.has(state.domain))
             .sort((a, b) => throttledUntil(a) - throttledUntil(b))
             .map((state) => state.domain);
+    }
+
+    #isDispatchable(state: DomainState, now: number): boolean {
+        return (
+            now >= throttledUntil(state) &&
+            !isStalling(state, now, this.#maxDomainStallMs) &&
+            !isAtConcurrencyCap(state)
+        );
     }
 
     /**
@@ -852,7 +856,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
         const key = request.id ?? request.uniqueKey;
         const previous = this.#inFlightByRequest.get(key);
         if (previous !== undefined) {
-            previous.state.inFlight = Math.max(0, previous.state.inFlight - 1);
+            previous.state.inFlight -= 1;
         }
         this.#inFlightByRequest.set(key, { state, epoch: state.rateLimitEpoch });
     }
@@ -862,7 +866,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
         const entry = this.#inFlightByRequest.get(key);
         if (entry !== undefined) {
             this.#inFlightByRequest.delete(key);
-            entry.state.inFlight = Math.max(0, entry.state.inFlight - 1);
+            entry.state.inFlight -= 1;
         }
         return entry;
     }
@@ -1028,26 +1032,25 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
         let stallCandidates: DomainState[] | undefined;
 
         for (const state of this.#domainStates.values()) {
+            // A `Crawl-delay` can give a domain a clock before its first request gives it a queue - nothing
+            // to fetch from and nothing to wait for until then.
             const subManager = this.#subManagers.get(state.domain);
+            if (!subManager) {
+                continue;
+            }
 
             if (isStalling(state, now, this.#maxDomainStallMs)) {
-                if (subManager) {
-                    (stallCandidates ??= []).push(state);
-                }
+                (stallCandidates ??= []).push(state);
                 continue;
             }
 
             const readyAt = throttledUntil(state);
 
             if (now < readyAt) {
-                if (subManager) {
-                    cooling.push({ subManager, readyAt });
-                }
+                cooling.push({ subManager, readyAt });
             } else if (isAtConcurrencyCap(state)) {
                 hasCappedDomain = true;
-            } else if (subManager) {
-                // A `Crawl-delay` can give a domain a clock before its first request gives it a queue - nothing
-                // to fetch from and nothing to wait for until then.
+            } else {
                 dispatchable.push(subManager);
             }
         }
@@ -1203,11 +1206,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
         for (const domain of this.#fetchableDomains()) {
             const state = this.#domainStates.get(domain)!;
             const now = Date.now();
-            if (
-                now < throttledUntil(state) ||
-                isStalling(state, now, this.#maxDomainStallMs) ||
-                isAtConcurrencyCap(state)
-            ) {
+            if (!this.#isDispatchable(state, now)) {
                 continue;
             }
 
@@ -1230,7 +1229,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
                 }
             } finally {
                 if (!dispatched) {
-                    state.inFlight = Math.max(0, state.inFlight - 1);
+                    state.inFlight -= 1;
                     state.crawlDelayUntil = crawlDelayUntilBefore;
                 }
             }
@@ -1283,15 +1282,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
             }
 
             const now = Date.now();
-            if (
-                now >= throttledUntil(state) &&
-                !isStalling(state, now, this.#maxDomainStallMs) &&
-                !isAtConcurrencyCap(state)
-            ) {
-                const delayMs = crawlDelayMs(state, this.#minCrawlDelayMs);
-                if (delayMs > 0) {
-                    state.crawlDelayUntil = now + delayMs;
-                }
+            if (this.#isDispatchable(state, now)) {
                 state.inFlight += 1;
                 this.#trackInFlight(request, state);
                 return request;
