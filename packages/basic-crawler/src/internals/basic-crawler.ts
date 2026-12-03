@@ -31,6 +31,7 @@ import {
     KeyValueStore,
     log,
     markBuiltBy,
+    registerOrderedOwner,
     NonRetryableError,
     OwnedOrInjected,
     purgeDefaultStorages,
@@ -1402,6 +1403,9 @@ export class BasicCrawler<
         } finally {
             serviceLocatorScope.exitScope();
         }
+
+        registerOrderedOwner(this, (crawler) => crawler.#queueOwner());
+        registerOrderedOwner(this, (crawler) => crawler.#stateOwner());
     }
 
     /**
@@ -1998,7 +2002,7 @@ export class BasicCrawler<
      */
     async #openOwnedRequestQueue(): Promise<RequestQueue> {
         const { id, hasExplicitId, instanceIndex } = this.#identity;
-        const owner = `request queue of ${this.#describe()}`;
+        const owner = this.#queueOwner();
         const ownAlias = `__default_${id}__`;
 
         const alias = await claimOrderedName(owner, (owners) =>
@@ -2023,6 +2027,14 @@ export class BasicCrawler<
 
         const routes = (this.requestHandler as Partial<RouterHandler>).getLabels?.() ?? [];
         return `${this.constructor.name} without an id with routes [${routes.join(', ')}]`;
+    }
+
+    #queueOwner(): string {
+        return `request queue of ${this.#describe()}`;
+    }
+
+    #stateOwner(): string {
+        return `useState() state of ${this.#describe()}`;
     }
 
     /**
@@ -2088,7 +2100,7 @@ export class BasicCrawler<
         const stateKey = `${BasicCrawler.#CRAWLEE_STATE_KEY}_${this.#identity.id}`;
 
         if (!this.#identity.hasExplicitId) {
-            this.#stateClaim ??= claimOrderedName(`useState() state of ${this.#describe()}`, stateKey);
+            this.#stateClaim ??= claimOrderedName(this.#stateOwner(), stateKey);
             await this.#stateClaim;
         }
 

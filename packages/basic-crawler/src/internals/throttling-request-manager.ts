@@ -25,6 +25,7 @@ import {
     KeyValueStore,
     Request,
     RequestQueue,
+    registerOrderedOwner,
     serviceLocator,
 } from '@crawlee/core';
 import {
@@ -417,6 +418,11 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
         this.#maxThrottledDomains = options.maxThrottledDomains ?? 100;
         this.id = options.id != null ? String(options.id) : String(ThrottlingRequestManager.#nextId++);
         this.#idFromOrder = options.id == null;
+
+        if (this.#idFromOrder) {
+            registerOrderedOwner(this, (manager) => describeComponent(manager));
+        }
+
         this.#persistStateKey = options.persistStateKey ?? `${PERSIST_STATE_KEY}_${this.id}`;
         this.#log = serviceLocator.getLogger().child({ prefix: 'ThrottlingRequestManager' });
 

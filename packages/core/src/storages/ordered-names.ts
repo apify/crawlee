@@ -40,6 +40,34 @@ export function describeComponent(component: object): string {
     return `${component.constructor.name} ${builder ? `of ${builder()}` : 'created on its own'}`;
 }
 
+/** What claims ordered names in this process, held weakly, each with an owner description it claims under. */
+const liveOwners = new Set<{ object: WeakRef<object>; describe: (object: object) => string }>();
+
+/**
+ * Registers `object` as claiming under the owner description `describe` returns for it, so that a twin of it is
+ * recognized before it has claimed anything. `describe` must not hold on to `object`, or it is never collected.
+ * @internal
+ */
+export function registerOrderedOwner<T extends object>(object: T, describe: (object: T) => string): void {
+    liveOwners.add({ object: new WeakRef(object), describe: describe as (object: object) => string });
+}
+
+function hasLiveTwin(owner: string): boolean {
+    let count = 0;
+
+    for (const entry of liveOwners) {
+        const object = entry.object.deref();
+
+        if (object === undefined) {
+            liveOwners.delete(entry);
+        } else if (entry.describe(object) === owner) {
+            count++;
+        }
+    }
+
+    return count > 1;
+}
+
 /**
  * Records `owner` for a storage or record name that comes from a creation order, and returns the name.
  *
@@ -47,7 +75,7 @@ export function describeComponent(component: object): string {
  * the two cannot be told apart then.
  *
  * @throws If the name is recorded for another owner, or if it is new while `owner` is recorded for a name nothing in
- * this process has claimed.
+ * this process has claimed and nothing else alive in this process could claim under the same description.
  * @internal
  */
 export async function claimOrderedName(
@@ -67,7 +95,9 @@ export async function claimOrderedName(
         const lookalikes = Object.keys(owners).filter((key) => key !== claimed && owners[key] === owner);
         const previous = lookalikes.find((key) => !claimedNames.has(key));
 
-        if (recorded !== undefined ? recorded !== owner : previous !== undefined) {
+        // Without a live twin, an unclaimed name of the same owner means its creation order changed. With one, the
+        // twin may simply not have claimed it yet - they cannot be told apart, which the warning below covers.
+        if (recorded !== undefined ? recorded !== owner : previous !== undefined && !hasLiveTwin(owner)) {
             const conflict =
                 recorded !== undefined
                     ? `'${claimed}' belongs to the ${recorded}, not to this ${owner}`

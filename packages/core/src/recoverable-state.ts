@@ -7,7 +7,7 @@ import { EventType } from './events/event-manager.js';
 import type { CrawleeLogger } from './log.js';
 import { serviceLocator } from './service-locator.js';
 import { KeyValueStore } from './storages/key-value-store.js';
-import { claimOrderedName } from './storages/ordered-names.js';
+import { claimOrderedName, registerOrderedOwner } from './storages/ordered-names.js';
 import { withDirectStorageAccess } from './storages/transaction.js';
 import type { Awaitable } from '@crawlee/types';
 import type { StandardSchemaV1 } from '@standard-schema/spec';
@@ -213,6 +213,10 @@ export class RecoverableState<TStateModel = Record<string, unknown>, TPersistedS
         this.#log = options.logger ?? serviceLocator.getLogger().child({ prefix: 'RecoverableState' });
         this.#contentType = options.contentType;
         this.#orderedKeyOwner = options.orderedKeyOwner;
+
+        if (this.#orderedKeyOwner) {
+            registerOrderedOwner(this, (state) => state.#orderedKeyOwner!());
+        }
 
         if (this.#contentType !== undefined && (options.serialize === undefined || options.deserialize === undefined)) {
             throw new Error(

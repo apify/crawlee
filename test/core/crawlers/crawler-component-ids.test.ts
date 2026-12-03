@@ -169,6 +169,37 @@ describe('what a crawler persists without an id, after a restart that creates th
         await expect(detail.useState()).rejects.toThrow(/belongs to the useState\(\) state of BasicCrawler/);
     });
 
+    test('only warns when an identical crawler may claim it after the restart', async () => {
+        const before = await importFresh();
+        const first = new before.BasicCrawler({ requestHandler });
+        new before.BasicCrawler({ requestHandler });
+        await first.useState();
+
+        const after = await importFresh(before.serviceLocator.getStorageBackend());
+        const loggerSpy = vitest.spyOn(after.serviceLocator.getLogger(), 'warningOnce');
+        const [first2, second] = [
+            new after.BasicCrawler({ requestHandler }),
+            new after.BasicCrawler({ requestHandler }),
+        ];
+
+        await expect(second.useState()).resolves.toEqual({});
+        await expect(first2.useState()).resolves.toEqual({});
+        expect(loggerSpy).toHaveBeenCalledWith(expect.stringContaining('cannot tell them apart'));
+    });
+
+    test('refuses a new useState() state to a crawler whose own one moved with no identical crawler around', async () => {
+        const before = await importFresh();
+        new before.BasicCrawler({ requestHandler });
+        await new before.BasicCrawler({ requestHandler }).useState();
+
+        const after = await importFresh(before.serviceLocator.getStorageBackend());
+        const only = new after.BasicCrawler({ requestHandler });
+
+        await expect(only.useState()).rejects.toThrow(
+            /would use a new 'CRAWLEE_STATE_0' instead of its own 'CRAWLEE_STATE_1'/,
+        );
+    });
+
     test('is refused to a standalone Statistics that takes its number', async () => {
         const before = await importFresh();
         const statistics = new before.BasicCrawler({ requestHandler }).statistics as Basic.Statistics;
