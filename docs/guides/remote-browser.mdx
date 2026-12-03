@@ -12,7 +12,7 @@ import RemoteBrowserConfigSource from '!!raw-loader!./remote-browser-config.ts';
 import RemoteBrowserProviderSource from '!!raw-loader!./remote-browser-provider.ts';
 import RemoteBrowserPuppeteerSource from '!!raw-loader!./remote-browser-puppeteer.ts';
 
-Instead of launching a local browser, Crawlee can connect to a remote browser service like [Browser Use](https://browser-use.com/), [Browserbase](https://browserbase.com/), [Browserless](https://browserless.io/), [Steel](https://steel.dev/), or any service that exposes a WebSocket/CDP endpoint. The crawler manages session rotation and the request lifecycle the same way it does locally — only the browser itself runs elsewhere.
+Instead of launching a local browser, Crawlee can connect to a remote browser service like [Browser Use](https://browser-use.com/), [Browserbase](https://browserbase.com/), [Browserless](https://browserless.io/), [Steel](https://steel.dev/), [Cloudbrowser](https://cloudbrowser.tv/docs/connections), or any service that exposes a WebSocket/CDP endpoint. The crawler manages session rotation and the request lifecycle the same way it does locally — only the browser itself runs elsewhere.
 
 Use this when you need IPs in specific regions, want to offload CPU/memory from your runner, or need stealth features the service provides.
 
@@ -29,6 +29,8 @@ The simplest form is a static connection URL. Use this when the service exposes 
 `endpoint` can also be a function returning `{ url, context }`, called once per browser launch. Pair it with a `release` callback (it receives the `context`) to clean up sessions on the service side when the browser closes, crashes, or the pool is destroyed.
 
 `maxOpenBrowsers` caps the number of concurrent remote browsers — set it to the service's concurrent-session limit to avoid 429 errors. The pool enforces it inside `newPage()`, which waits for a free slot rather than overshooting.
+
+For a browser that was created before the crawler starts, pass the complete browser-level WSS URL as `endpoint`. Cloudbrowser's [connection guide](https://cloudbrowser.tv/docs/connections) shows how to obtain that URL. The crawler disconnects from the browser when it finishes; it does not pause or delete the provider-managed browser.
 
 ### Self-hosted
 
