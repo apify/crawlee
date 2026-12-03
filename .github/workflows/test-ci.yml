@@ -356,7 +356,7 @@ jobs:
                     inputs: >
                       {
                         "ref": "${{ steps.commit.outputs.commit_long_sha || github.sha }}",
-                        "dist-tag": "v4"
+                        "dist-tag": "next"
                       }
 
             # Docker image builds are only published off master; gated here so this block
