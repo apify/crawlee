@@ -1296,7 +1296,7 @@ See [Upgrading to v4: crawler statistics](./statistics.md) for the details.
 
 ## Only if you wrote a custom HTTP client or used `got-scraping` directly
 
-Applies when you implemented `BaseHttpClient` yourself, or imported `gotScraping` from `@crawlee/utils`. `BaseHttpClient` moved to `@crawlee/http-client` and is built around a single `fetch()` method returning a native `Response`. The `got-scraping` client lives in the opt-in `@crawlee/got-scraping-client` package, which is [released from its own repository](#packages-released-from-their-own-repositories), and `gotScraping` is no longer exported from `@crawlee/utils`.
+Applies when you implemented `BaseHttpClient` yourself, or imported `gotScraping` from `@crawlee/utils`. `BaseHttpClient` moved to `@crawlee/http-client` and is built around a single `fetch()` method returning a native `Response`, or you can implement the `IHttpClient` interface from `@crawlee/types` directly. The `got-scraping` client lives in the opt-in `@crawlee/got-scraping-client` package, which is [released from its own repository](#packages-released-from-their-own-repositories), and `gotScraping` is no longer exported from `@crawlee/utils`.
 
 See [Upgrading to v4: HTTP clients](./http-clients.md) for the details.
 

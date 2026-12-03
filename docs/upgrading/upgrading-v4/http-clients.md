@@ -40,6 +40,18 @@ class MyClient extends BaseHttpClient {
 }
 ```
 
+Extending `BaseHttpClient` is optional. The crawlers' `httpClient` option takes any `IHttpClient` from `@crawlee/types`, which is a single `sendRequest(request, options?)` method returning a native `Response`. `BaseHttpClient` is the easier route: it picks the proxy and cookie jar from `options.session`, applies `timeoutMillis` and `signal`, honors `ignoreTlsErrors` and stores response cookies, so you only implement `fetch()`. A direct `IHttpClient` implementation has to handle those options itself:
+
+```typescript
+import type { IHttpClient, SendRequestOptions } from '@crawlee/types';
+
+class MyClient implements IHttpClient {
+    async sendRequest(request: Request, options?: SendRequestOptions): Promise<Response> {
+        // use options.session, options.proxyUrl, options.timeoutMillis and options.signal yourself
+    }
+}
+```
+
 ### Removed `@crawlee/types` HTTP types
 
 The `RedirectHandler` type (exported from `@crawlee/core` in v3) has been removed. It was the redirect-callback type for `BaseHttpClient.stream()`, which no longer exists in v4 — a custom HTTP client now only implements `fetch()`, as shown above. If you referenced it, delete the reference; there is no replacement.
