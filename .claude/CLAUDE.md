@@ -80,12 +80,12 @@ Crawlee is a **pnpm workspaces monorepo** with Turbo build orchestration. All pa
 
 @crawlee/http-client    # Pluggable HTTP client interface
        ↓
-┌──────┴──────┐
-↓             ↓
-@crawlee/impit-client  @crawlee/got-scraping-client
+@crawlee/impit-client
+(@crawlee/got-scraping-client moved to its own repository)
 
 @crawlee/otel           # OpenTelemetry instrumentation
 
+@crawlee/upgrade        # `npx @crawlee/upgrade`: AI migration prompt + bundled upgrade guides
 @crawlee/templates      # Project templates
        ↓
 @crawlee/cli            # `crawlee` CLI (create/run projects, install Playwright browsers)

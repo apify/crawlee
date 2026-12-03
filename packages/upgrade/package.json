@@ -1,9 +1,12 @@
 {
-    "name": "@crawlee/got-scraping-client",
+    "name": "@crawlee/upgrade",
     "version": "4.0.0",
-    "description": "The scalable web crawling and scraping library for JavaScript/Node.js. Enables development of data extraction and web automation jobs (not only) with headless Chrome and Puppeteer.",
+    "description": "Prints an AI migration prompt for upgrading a Crawlee project, one major version at a time.",
     "engines": {
-        "node": ">=22.13.0"
+        "node": ">=22.15.0"
+    },
+    "bin": {
+        "crawlee-upgrade": "./src/cli.ts"
     },
     "type": "module",
     "exports": {
@@ -12,22 +15,15 @@
     },
     "keywords": [
         "apify",
-        "headless",
-        "chrome",
-        "puppeteer",
-        "crawler",
-        "scraper"
+        "crawlee",
+        "upgrade",
+        "migration"
     ],
     "author": {
         "name": "Apify",
         "email": "support@apify.com",
         "url": "https://apify.com"
     },
-    "contributors": [
-        "Jan Curn <jan@apify.com>",
-        "Marek Trunkat <marek@apify.com>",
-        "Ondra Urban <ondra@apify.com>"
-    ],
     "license": "Apache-2.0",
     "repository": {
         "type": "git",
@@ -41,13 +37,13 @@
         "build": "pnpm clean && pnpm compile && pnpm copy",
         "clean": "rimraf ./dist",
         "compile": "tsc -p tsconfig.build.json",
-        "copy": "tsx ../../scripts/copy.ts"
+        "copy": "node scripts/copy-skills.mjs && tsx ../../scripts/copy.ts"
     },
     "publishConfig": {
         "access": "public"
     },
     "dependencies": {
-        "@crawlee/http-client": "workspace:*",
-        "got-scraping": "^4.2.2"
+        "semver": "^7.8.6",
+        "tslib": "^2.9.1"
     }
 }
