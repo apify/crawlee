@@ -119,9 +119,9 @@ await Promise.all([a.run(), b.run()]);
 
 The hook calls the same `stop()` / `teardown()` / `destroy()` method as before, and those stay — untranspiled `await using` needs Node.js 24, and v4 supports Node.js 22.
 
-### TypeScript 5.8+ required
+### TypeScript 5.9+ required
 
-Support for older TypeScript versions was dropped. Crawlee ships compiled JavaScript, so this only affects type-checking against its type declaration files — plain JavaScript projects are unaffected. In particular, a CJS TypeScript project needs TypeScript 5.8+ to type-check a `require()` of an ESM package like Crawlee; older versions might still work if your project is also ESM.
+Support for older TypeScript versions was dropped. Crawlee ships compiled JavaScript, so this only affects type-checking against its type declaration files — plain JavaScript projects are unaffected. In particular, a CJS TypeScript project needs TypeScript 5.9+ to type-check a `require()` of an ESM package like Crawlee; older versions might still work if your project is also ESM.
 
 ### `CheerioRoot`, `CheerioAPI` and `Dictionary` are no longer exported from `crawlee`
 
