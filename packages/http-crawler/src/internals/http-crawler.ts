@@ -501,7 +501,17 @@ export class HttpCrawler<
         let pipelineWithNavigation = pipeline.compose(skipGuard(this.makeHttpRequest.bind(this)));
 
         for (const hook of this.#postNavigationHooks) {
-            pipelineWithNavigation = pipelineWithNavigation.compose(windowGuard(hook));
+            const guardedHook = windowGuard(hook);
+            pipelineWithNavigation = pipelineWithNavigation.compose(async (ctx, onCleanup) => {
+                try {
+                    return await guardedHook(ctx, onCleanup);
+                } catch (error) {
+                    // A failed hook (a rejected content type included) skips the body read, so release the connection
+                    // rather than leaving it to the garbage collector.
+                    await ctx.response.body?.cancel().catch(() => {});
+                    throw error;
+                }
+            });
         }
 
         return pipelineWithNavigation
@@ -607,8 +617,8 @@ export class HttpCrawler<
         if (crawlingContext.response.status === 429) {
             const retryAfter = crawlingContext.response.headers.get('retry-after');
             if (this.recordDomainRateLimit(crawlingContext.request.url, retryAfter)) {
-                // This is the one path that never reads the body, so cancel it to release the connection
-                // rather than leaving it to the garbage collector.
+                // This path never reads the body, so cancel it to release the connection rather than leaving it to
+                // the garbage collector.
                 await crawlingContext.response.body?.cancel().catch(() => {});
                 throw new RequestThrottledError(`${crawlingContext.request.url} responded with 429.`);
             }
