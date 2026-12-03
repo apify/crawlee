@@ -1449,6 +1449,184 @@ describe('ThrottlingRequestManager', () => {
         expect(req2.url).toBe('https://example.com/2');
     });
 
+    describe('several robots.txt files pacing one domain', () => {
+        const crawlDelay = (origin: string, intervalMs: number) =>
+            ({ url: `${origin}/robots.txt`, reason: 'minInterval', intervalMs, scope: 'hostname' }) as const;
+
+        /** Sub-queue fetches wait on these, in order, so a test can hold one in flight. */
+        let gates: (() => Promise<void>)[];
+
+        function holdNextFetch() {
+            const entered = Promise.withResolvers<void>();
+            const released = Promise.withResolvers<void>();
+            gates.push(async () => {
+                entered.resolve();
+                return released.promise;
+            });
+            return { entered: entered.promise, release: released.resolve };
+        }
+
+        async function createManager(options: Partial<ThrottlingRequestManagerOptions<RequestQueue>> = {}) {
+            return new ThrottlingRequestManager({
+                inner: await createQueue(),
+                domains: 'all',
+                throttleBy: 'registrableDomain',
+                requestManagerOpener: async (identifier, openOptions) => {
+                    const queue = await RequestQueue.open(identifier, openOptions);
+                    const fetch = queue.fetchNextRequest.bind(queue);
+                    queue.fetchNextRequest = async (...args) => {
+                        await gates.shift()?.();
+                        return fetch(...args);
+                    };
+                    return queue;
+                },
+                ...options,
+            });
+        }
+
+        beforeEach(() => {
+            gates = [];
+            freezeClock();
+        });
+
+        test.each([
+            ['registrableDomain', 'https://www.example.com', 5_000, 'https://api.example.com', 9_000],
+            ['registrableDomain', 'https://api.example.com', 9_000, 'https://www.example.com', 5_000],
+            ['hostname', 'http://example.com', 5_000, 'https://example.com:8443', 9_000],
+            ['hostname', 'https://example.com:8443', 9_000, 'http://example.com', 5_000],
+        ] as const)(
+            'throttleBy: %s, %s (%ims) read before %s (%ims)',
+            async (throttleBy, first, firstMs, second, secondMs) => {
+                const manager = await createManager({ throttleBy });
+                manager.recordPacingSignal(crawlDelay(first, firstMs));
+                manager.recordPacingSignal(crawlDelay(second, secondMs));
+                await manager.addRequest({ url: `${first}/1` });
+                await manager.addRequest({ url: `${second}/1` });
+
+                await manager.fetchNextRequest();
+                expect(await readyAt(manager)).toBe(Date.now() + 9_000);
+            },
+        );
+
+        test.each([5_000, null])(
+            'a longer delay arriving after a dispatch paces from it (earlier: %s)',
+            async (earlier) => {
+                const manager = await createManager();
+                if (earlier) {
+                    manager.recordPacingSignal(crawlDelay('https://www.example.com', earlier));
+                }
+                await manager.addRequest({ url: 'https://www.example.com/1' });
+                await manager.addRequest({ url: 'https://api.example.com/1' });
+                const dispatchedAt = Date.now();
+                await manager.fetchNextRequest();
+
+                advanceClock(1_000);
+                manager.recordPacingSignal(crawlDelay('https://api.example.com', 9_000));
+
+                expect(await readyAt(manager)).toBe(dispatchedAt + 9_000);
+            },
+        );
+
+        test('a delay arriving while a dispatch is in flight paces from it', async () => {
+            const manager = await createManager();
+            await manager.addRequest({ url: 'https://www.example.com/1' });
+            await manager.addRequest({ url: 'https://api.example.com/1' });
+
+            const held = holdNextFetch();
+            const fetching = manager.fetchNextRequest();
+            await held.entered;
+            manager.recordPacingSignal(crawlDelay('https://api.example.com', 9_000));
+            held.release();
+            await fetching;
+
+            expect(await readyAt(manager)).toBe(Date.now() + 9_000);
+        });
+
+        test('an empty fetch is not a dispatch, even when it overlaps a real one', async () => {
+            const manager = await createManager();
+            await manager.addRequest({ url: 'https://www.example.com/1' });
+
+            const held = holdNextFetch();
+            const emptyFetch = manager.fetchNextRequest();
+            await held.entered;
+
+            advanceClock(1_000);
+            const dispatchedAt = Date.now();
+            await manager.fetchNextRequest();
+            held.release();
+            expect(await emptyFetch).toBeNull();
+
+            manager.recordPacingSignal(crawlDelay('https://api.example.com', 9_000));
+            await manager.addRequest({ url: 'https://api.example.com/1' });
+
+            expect(await readyAt(manager)).toBe(dispatchedAt + 9_000);
+        });
+
+        test('an empty fetch releases its slot but keeps an extension that arrived meanwhile', async () => {
+            const manager = await createManager();
+            manager.recordPacingSignal(crawlDelay('https://www.example.com', 5_000));
+            await manager.addRequest({ url: 'https://www.example.com/1' });
+            const dispatchedAt = Date.now();
+            await manager.fetchNextRequest();
+
+            advanceClock(6_000);
+            const held = holdNextFetch();
+            const emptyFetch = manager.fetchNextRequest();
+            await held.entered;
+            manager.recordPacingSignal(crawlDelay('https://api.example.com', 9_000));
+            held.release();
+            expect(await emptyFetch).toBeNull();
+
+            await manager.addRequest({ url: 'https://api.example.com/1' });
+            expect(await readyAt(manager)).toBe(dispatchedAt + 9_000);
+        });
+
+        test('an empty fetch does not release a slot a newer fetch reserved', async () => {
+            const manager = await createManager({ domains: ['example.com'], minCrawlDelaySecs: 5 });
+
+            const older = holdNextFetch();
+            const olderFetch = manager.fetchNextRequest();
+            await older.entered;
+
+            // Outlasting its own reservation is what lets a second fetch in while the first is still out.
+            advanceClock(6_000);
+            const newer = holdNextFetch();
+            const newerFetch = manager.fetchNextRequest();
+            await newer.entered;
+
+            older.release();
+            await olderFetch;
+            await manager.addRequest({ url: 'https://example.com/2' });
+            expect(await manager.fetchNextRequest()).toBeNull();
+
+            newer.release();
+            await newerFetch;
+        });
+
+        test('a fetch that throws does not spend the slot', async () => {
+            const manager = await createManager({ domains: ['example.com'], minCrawlDelaySecs: 5 });
+            await manager.addRequest({ url: 'https://example.com/1' });
+            gates.push(async () => {
+                throw new Error('sub-queue unavailable');
+            });
+
+            await expect(manager.fetchNextRequest()).rejects.toThrow('sub-queue unavailable');
+            expect(await manager.fetchNextRequest()).not.toBeNull();
+        });
+
+        test('purge forgets the last dispatch', async () => {
+            const manager = await createManager();
+            await manager.addRequest({ url: 'https://www.example.com/1' });
+            await manager.fetchNextRequest();
+            await manager.purge();
+
+            manager.recordPacingSignal(crawlDelay('https://api.example.com', 9_000));
+            await manager.addRequest({ url: 'https://api.example.com/1' });
+
+            expect(await manager.fetchNextRequest()).not.toBeNull();
+        });
+    });
+
     describe('pacing signal scope', () => {
         test('a signal narrower than the grouping is honoured across the whole group', async () => {
             // robots.txt is per-origin, so a `Crawl-delay` read from one subdomain is hostname-scoped - and the
