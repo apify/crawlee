@@ -82,7 +82,7 @@ The request queue backend's surface was reshaped. The frontend-owned distributed
 
 The lifecycle is now: `fetchNextRequest()` hands out a pending request and marks it in progress; once processed, call `markRequestAsHandled(request)`; on failure call `reclaimRequest(request, { forefront? })` to return it to the queue.
 
-Methods that may have "nothing" to return now consistently resolve to `undefined` rather than `null`. `fetchNextRequest()` resolves to `undefined` when there is nothing to fetch, and `markRequestAsHandled()` / `reclaimRequest()` resolve to `undefined` when the request is not something the backend is currently processing (a no-op, not an error). This matches the `undefined` already returned by `getRequest()`, `KeyValueStoreBackend.getValue()`, and `getPublicUrl()`, so the whole backend family uses a single "absent" sentinel. If you implemented a custom backend that returned `null` from these methods, return `undefined` instead.
+Methods that may have "nothing" to return now consistently resolve to `undefined` rather than `null`. `fetchNextRequest()` resolves to `undefined` when there is nothing to fetch, and `markRequestAsHandled()` / `reclaimRequest()` resolve to `undefined` when the request is not something the backend is currently processing (not an error; a backend may still apply the operation, as the memory backend does, but the result stays `undefined`). This matches the `undefined` already returned by `getRequest()`, `KeyValueStoreBackend.getValue()`, and `getPublicUrl()`, so the whole backend family uses a single "absent" sentinel. If you implemented a custom backend that returned `null` from these methods, return `undefined` instead.
 
 `RequestQueueBackend.isEmpty()` and `RequestQueueBackend.isFinished()` answer two different questions:
 
@@ -158,6 +158,7 @@ If you implemented a custom `StorageBackend`, you need to:
 1. Remove your `*CollectionClient` classes.
 2. Replace the six getter methods (`dataset`, `datasets`, `keyValueStore`, `keyValueStores`, `requestQueue`, `requestQueues`) with three async factory methods (`createDatasetBackend`, `createKeyValueStoreBackend`, `createRequestQueueBackend`). Each factory should handle both opening an existing storage and creating a new one.
 3. Apply the sub-backend renames listed above (`get` → `getMetadata`, `delete` → `drop`, etc.) and implement the new `purge()` method.
+4. Retry transient failures inside the backend - crawlers no longer retry storage calls, so a rejection is final. `RequestQueueBackend.fetchNextRequest`, `markRequestAsHandled` and `reclaimRequest` now receive an optional `signal` that aborts when the crawler stops waiting for the call; pass it on to whatever does the I/O.
 
 ## Storage internals are no longer part of the public API
 
@@ -165,6 +166,6 @@ If you implemented a custom `StorageBackend`, you need to:
 
 ## `Dataset` field visibility now matches its siblings
 
-- `Dataset.backend` is private, matching `KeyValueStore.backend`. Use the `Dataset` methods (`pushData`, `getData`, `getInfo`, `drop`, ...) rather than reaching for the backend client.
+- `Dataset.client` is now `Dataset.backend`, matching `KeyValueStore.backend` and `RequestQueue.backend`. Prefer the `Dataset` methods (`pushData`, `getData`, `getInfo`, `drop`, ...) over reaching for the backend.
 - `Dataset.id` and `Dataset.name` are `readonly`, matching `KeyValueStore` and `RequestQueue`.
 - `Dataset.log` has been removed. It was never read by Crawlee and `KeyValueStore` never had it; use your own logger, or `crawler.log` inside a request handler.

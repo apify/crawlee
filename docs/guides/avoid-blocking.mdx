@@ -15,6 +15,7 @@ import PuppeteerSource from '!!raw-loader!./avoid-blocking-puppeteer';
 import PlaywrightFingerprintsOffSource from '!!raw-loader!./avoid-blocking-playwright-fingerprints-off.ts';
 import PuppeteerFingerprintsOffSource from '!!raw-loader!./avoid-blocking-puppeteer-fingerprints-off.ts';
 import PlaywrightCamoufox from '!!raw-loader!./avoid-blocking-camoufox.ts';
+import PlaywrightBrowserFetch from '!!raw-loader!./avoid-blocking-browser-fetch.ts';
 
 A scraper might get blocked for numerous reasons. Let's narrow it down to the two main ones. The first is a bad or blocked IP address. You can learn about this topic in the [proxy management guide](./proxy-management). The second reason is [browser fingerprints](https://pixelprivacy.com/resources/browser-fingerprinting/) (or signatures), which we will explore more in this guide. Check the [Apify Academy anti-scraping course](https://docs.apify.com/academy/anti-scraping) to gain a deeper theoretical understanding of blocking and learn a few tips and tricks.
 
@@ -89,6 +90,16 @@ const crawler = new CheerioCrawler({
 });
 ```
 
+## Sending requests from a browser page
+
+Some sites block HTTP clients no matter how well they impersonate a browser, or serve their API only to logged-in users. In that case, send the requests with `fetch()` from a browser page, so that they carry the browser's TLS fingerprint and cookies.
+
+<CodeBlock language="ts">
+    {PlaywrightBrowserFetch}
+</CodeBlock>
+
+The pre-navigation hook replaces the page with an empty document, so the site is not loaded, but `fetch()` runs on the site's origin and sends its cookies. The post-navigation hook sends the request and [replaces](./crawling-context#returning-from-a-navigation-hook) the empty document's `response` with the one from `fetch()`, so the crawler checks its status code as it would after a navigation, and the request handler only reads the response. The crawler saves the cookies to the session, so with the `use-until-failure` strategy, a single login serves all requests until a `401` retires the session.
+
 ## Camoufox
 
 For some protections, using our integrated solutions is not enough, one example could be the Cloudflare challenge. For such pages, you can try [Camoufox](https://camoufox.com/), a custom stealthy build of Firefox for web scraping. It might not get you through the challenge automatically, but with our `handleCloudflareChallengeHook` post-navigation hook, it should be able to successfully mimic the required user action and get you through it. The hook also reloads the page after the challenge clears and propagates the fresh response back into the crawling context.
@@ -101,4 +112,4 @@ For some protections, using our integrated solutions is not enough, one example 
 
 - [Fingerprint Suite Docs](https://github.com/apify/fingerprint-suite)
 - [Apify Academy anti-scraping course](https://docs.apify.com/academy/anti-scraping)
-- [Camoufox JS wrapper](https://github.com/apify/camoufox-js)
+- [Camoufox JS wrapper](https://github.com/daijro/camoufox/tree/main/typescript)

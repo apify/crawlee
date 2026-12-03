@@ -1,6 +1,6 @@
 import { Transform } from 'node:stream';
 
-import type { BaseHttpClient } from '@crawlee/http-client';
+import type { IHttpClient } from '@crawlee/types';
 import type { ParseSitemapOptions } from '@crawlee/utils';
 import { EnqueueStrategy } from '@crawlee/utils';
 import { parseArgument, parseSitemap, schemas } from '@crawlee/utils/internal';
@@ -39,7 +39,7 @@ const sitemapRequestLoaderOptionsSchema = z.strictObject({
 });
 
 /** @internal */
-const STATE_PERSISTENCE_KEY = 'SITEMAP_REQUEST_LOADER_STATE';
+const STATE_PERSISTENCE_KEY = 'CRAWLEE_SITEMAP_REQUEST_LOADER_STATE';
 
 interface UrlConstraints {
     /**
@@ -118,7 +118,7 @@ export interface SitemapRequestLoaderOptions extends UrlConstraints {
     /**
      * Custom HTTP client to be used for sitemap loading.
      */
-    httpClient?: BaseHttpClient;
+    httpClient?: IHttpClient;
     /**
      * Maximum number of sitemaps to load in parallel.
      * This includes both the initial sitemaps and any nested sitemaps discovered during parsing.
@@ -243,7 +243,7 @@ export class SitemapRequestLoader implements IRequestLoader {
     /** EventManager used to handle persistence */
     #events: EventManager;
 
-    #persistenceOptions: RequiredDeep<SitemapRequestLoaderOptions['persistenceOptions']>;
+    #persistenceOptions: RequiredDeep<NonNullable<SitemapRequestLoaderOptions['persistenceOptions']>>;
 
     /** @internal */
     private constructor(options: SitemapRequestLoaderOptions) {

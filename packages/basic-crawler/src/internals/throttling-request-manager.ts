@@ -1,5 +1,5 @@
 import { URL } from 'node:url';
-import type { Dictionary } from '@crawlee/types';
+import type { AbortableOptions, Dictionary } from '@crawlee/types';
 import { getDomain } from 'tldts';
 import { z } from 'zod';
 
@@ -29,6 +29,7 @@ import {
 import { parseArgument, schemas } from '@crawlee/utils/internal';
 
 const throttlingRequestManagerOptionsSchema = z.strictObject({
+    id: z.union([schemas.anyNumber, z.string()]).optional(),
     inner: z.union([schemas.anyObject, schemas.anyFunction]).optional(),
     domains: z.union([schemas.arrayOf(z.string().nonempty(), 'non-empty strings'), z.literal('all')]),
     requestManagerOpener: schemas.anyFunction.optional(),
@@ -117,17 +118,22 @@ export interface ThrottlingRequestManagerOptions<T extends IRequestManager = IRe
     maxThrottledDomains?: number;
 
     /**
+     * Unique identifier for this manager instance. Used in the aliases of the per-domain queues, and in the
+     * persistence key when `persistStateKey` is not provided. If not provided, an auto-incrementing ID is used.
+     * Explicit IDs share one namespace with the generated ones, so avoid explicit IDs like `'0'` or `'1'`.
+     */
+    id?: string | number;
+
+    /**
      * The key under which the discovered domain list is kept in the default key-value store, so that a restart
      * with `purgeOnStart` disabled reopens their queues instead of stranding whatever they still hold. Only
      * written under `domains: 'all'`.
-     *
-     * Give each manager its own key when running several of them against the same storage.
-     * @default 'CRAWLEE_THROTTLED_DOMAINS'
+     * @default CRAWLEE_THROTTLED_DOMAINS_{id}
      */
     persistStateKey?: string;
 
     /**
-     * Opens the per-domain queues, one per throttled domain, each under the alias `throttled-<domain>`.
+     * Opens the per-domain queues, one per throttled domain, each under the alias `throttled-<id>-<domain>`.
      * @default RequestQueue.open
      * @internal
      */
@@ -239,7 +245,7 @@ function newDomainState(domain: string): DomainState {
     };
 }
 
-const DEFAULT_PERSIST_STATE_KEY = 'CRAWLEE_THROTTLED_DOMAINS';
+const PERSIST_STATE_KEY = 'CRAWLEE_THROTTLED_DOMAINS';
 
 /**
  * How many requests one fetch may move out of the wrapped manager before giving up on finding a dispatchable
@@ -295,6 +301,10 @@ const MAX_INNER_MIGRATIONS = 1000;
  * @category Sources
  */
 export class ThrottlingRequestManager<T extends IRequestManager = IRequestManager> implements IRequestManager {
+    static #nextId = 0;
+
+    /** The identifier used in the per-domain queue aliases and the default `persistStateKey`. */
+    readonly id: string;
     readonly #innerFactory: () => T | Promise<T>;
     #innerPromise?: Promise<T>;
     #resolvedInner?: T;
@@ -386,7 +396,8 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
         this.#throttlesEveryDomain = options.domains === 'all';
         this.#throttleBy = options.throttleBy ?? 'hostname';
         this.#maxThrottledDomains = options.maxThrottledDomains ?? 100;
-        this.#persistStateKey = options.persistStateKey ?? DEFAULT_PERSIST_STATE_KEY;
+        this.id = options.id != null ? String(options.id) : String(ThrottlingRequestManager.#nextId++);
+        this.#persistStateKey = options.persistStateKey ?? `${PERSIST_STATE_KEY}_${this.id}`;
         this.#log = serviceLocator.getLogger().child({ prefix: 'ThrottlingRequestManager' });
 
         for (const domain of Array.isArray(options.domains) ? options.domains : []) {
@@ -551,8 +562,11 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
         if (!subManager) {
             subManager = this.#requestManagerOpener(
                 // Backends use the alias as a directory name, and an IPv6 literal is full of characters
-                // Windows will not accept. Ordinary hostnames survive this untouched.
-                { alias: `throttled-${encodeURIComponent(domain)}` },
+                // Windows will not accept. Ordinary hostnames survive this untouched. The manager ID keeps
+                // the queues of two managers apart, with its `-` escaped so the first `-` after it ends it.
+                {
+                    alias: `throttled-${encodeURIComponent(this.id).replaceAll('-', '%2D')}-${encodeURIComponent(domain)}`,
+                },
                 { configuration: this.#configuration },
             );
             this.#subManagers.set(domain, subManager);
@@ -926,18 +940,21 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
 
     async reclaimRequest(
         request: Request,
-        options?: RequestQueueOperationOptions,
+        options?: RequestQueueOperationOptions & AbortableOptions,
     ): Promise<RequestQueueOperationInfo | null> {
         const manager = await this.#managerHolding(request);
 
         return manager.reclaimRequest(request, options);
     }
 
-    async markRequestAsHandled(request: Request): Promise<RequestQueueOperationInfo | void | null> {
+    async markRequestAsHandled(
+        request: Request,
+        options?: AbortableOptions,
+    ): Promise<RequestQueueOperationInfo | void | null> {
         const manager = await this.#managerHolding(request);
         // Reached whether the request succeeded or ran out of retries; either way the domain answered us.
         this.#recordProgress(request.url);
-        return manager.markRequestAsHandled(request);
+        return manager.markRequestAsHandled(request, options);
     }
 
     /**
@@ -1150,7 +1167,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
      * {@apilink ThrottlingRequestManager.checkReadiness|`checkReadiness()`} reports `waiting` meanwhile so the
      * crawler's task loop idles rather than spins.
      */
-    async fetchNextRequest<R extends Dictionary = Dictionary>(): Promise<Request<R> | null> {
+    async fetchNextRequest<R extends Dictionary = Dictionary>(options?: AbortableOptions): Promise<Request<R> | null> {
         await this.#ensureSubManagers();
 
         for (const domain of this.#fetchableDomains()) {
@@ -1165,7 +1182,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
                 state.crawlDelayUntil = Date.now() + delayMs;
             }
 
-            const request = await (await this.#subManagers.get(domain)!).fetchNextRequest<R>();
+            const request = await (await this.#subManagers.get(domain)!).fetchNextRequest<R>(options);
             if (request) {
                 if (state.recoveryDelayMs > 0) {
                     state.canRelaxRecovery = true;
@@ -1177,7 +1194,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
             state.crawlDelayUntil = crawlDelayUntilBefore;
         }
 
-        const request = await this.#fetchFromInner<R>();
+        const request = await this.#fetchFromInner<R>(options);
 
         if (request !== null) {
             this.#inFlightFromInner.add(request.id ?? request.uniqueKey);
@@ -1208,11 +1225,11 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
      * it would have the crawler hammer the domain that just told us to wait, and putting it back would have
      * every later fetch walk past it again.
      */
-    async #fetchFromInner<R extends Dictionary = Dictionary>(): Promise<Request<R> | null> {
+    async #fetchFromInner<R extends Dictionary = Dictionary>(options?: AbortableOptions): Promise<Request<R> | null> {
         const inner = await this.#getInner();
 
         for (let migrated = 0; migrated < MAX_INNER_MIGRATIONS; migrated++) {
-            const request = await inner.fetchNextRequest<R>();
+            const request = await inner.fetchNextRequest<R>(options);
 
             if (request === null) {
                 return null;

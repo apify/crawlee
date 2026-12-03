@@ -19,9 +19,11 @@ export interface HttpRequest {
     timeout?: number;
 
     cookieJar?: CookieJar;
-    followRedirect?: boolean | ((response: any) => boolean); // TODO BC with got - specify type better in 4.0
-
-    encoding?: BufferEncoding;
+    /**
+     * Set to `false` to get the redirect response back instead of following it.
+     * @default true
+     */
+    followRedirect?: boolean;
 
     proxyUrl?: string;
 }
@@ -43,6 +45,15 @@ export interface HttpRequestOptions extends HttpRequest {
     /** Basic HTTP Auth password */
     password?: string;
 }
+
+/**
+ * Request overrides accepted by the `sendRequest` context helper. Unlike {@apilink HttpRequestOptions}, headers may be any
+ * `HeadersInit` and the body may be a string or a `Buffer`.
+ */
+export type SendRequestOverrides = Omit<Partial<HttpRequestOptions>, 'headers' | 'body'> & {
+    headers?: HeadersInit;
+    body?: string | Buffer | Readable;
+};
 
 export interface SendRequestOptions {
     session?: ISession;
@@ -72,7 +83,7 @@ export interface SendRequestOptions {
 /**
  * Interface for user-defined HTTP clients to be used for plain HTTP crawling and for sending additional requests during a crawl.
  */
-export interface BaseHttpClient {
+export interface IHttpClient {
     /**
      * Perform an HTTP Request and return the complete response.
      */

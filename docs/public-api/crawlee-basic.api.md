@@ -4,10 +4,10 @@
 
 ```ts
 
+import type { AbortableOptions } from '@crawlee/types';
 import type { AddRequestsBatchedOptions } from '@crawlee/core';
 import type { AddRequestsBatchedResult } from '@crawlee/core';
 import type { Awaitable } from '@crawlee/types';
-import { BaseHttpClient } from '@crawlee/http-client';
 import { Configuration } from '@crawlee/core';
 import { CookieJar } from 'tough-cookie';
 import type { CrawleeLogger } from '@crawlee/core';
@@ -17,8 +17,7 @@ import type { DatasetExportOptions } from '@crawlee/core';
 import { Dictionary } from '@crawlee/types';
 import { EnqueueStrategy } from '@crawlee/utils';
 import type { EnqueueStrategyOption } from '@crawlee/core';
-import { EventManager } from '@crawlee/core';
-import type { HttpRequestOptions } from '@crawlee/types';
+import type { IHttpClient } from '@crawlee/types';
 import { IProxyConfiguration } from '@crawlee/core';
 import { IRequestLoader } from '@crawlee/core';
 import { IRequestManager } from '@crawlee/core';
@@ -40,6 +39,7 @@ import type { RequestSchema } from '@crawlee/types';
 import type { RequestsLike } from '@crawlee/core';
 import type { RequestSourceStatus } from '@crawlee/core';
 import type { SendRequestOptions } from '@crawlee/types';
+import type { SendRequestOverrides } from '@crawlee/types';
 import type { SessionFingerprint } from '@crawlee/types';
 import type { SetStatusMessageOptions } from '@crawlee/types';
 import { Source } from '@crawlee/core';
@@ -75,7 +75,7 @@ export class BasicCrawler<Context extends CrawlingContext = CrawlingContext, Con
     getRequestQueue(): Promise<IRequestManager>;
     get hasFinishedBefore(): boolean;
     // (undocumented)
-    protected readonly httpClient: BaseHttpClient;
+    protected readonly httpClient: IHttpClient;
     protected init(): Promise<void>;
     // (undocumented)
     protected readonly internalTimeoutMillis: number;
@@ -116,10 +116,9 @@ export interface BasicCrawlerOptions<Context extends CrawlingContext = CrawlingC
     configuration?: Configuration;
     contextPipelineBuilder?: () => ContextPipeline<CrawlingContext, Context>;
     errorHandler?: ErrorHandler<CrawlingContext, ExtendedContext>;
-    eventManager?: EventManager;
     extendContext?: ContextMiddleware<CrawlingContext, ContextExtension>;
     failedRequestHandler?: ErrorHandler<CrawlingContext, ExtendedContext>;
-    httpClient?: BaseHttpClient;
+    httpClient?: IHttpClient;
     id?: string;
     ignoreHttpErrorStatusCodes?: number[];
     initialConcurrency?: number;
@@ -278,7 +277,7 @@ export interface CrawlingContext<UserData extends Dictionary = Dictionary> exten
     afterStorageCommit(callback: (error?: Error) => Awaitable<void>): void;
     extendTimeout(secs: number): void;
     registerDeferredCleanup(cleanup: () => Promise<unknown>): void;
-    sendRequest: (requestOverrides?: Partial<HttpRequestOptions>, optionsOverrides?: SendRequestOptions) => Promise<Response>;
+    sendRequest: (requestOverrides?: SendRequestOverrides, optionsOverrides?: SendRequestOptions) => Promise<Response>;
 }
 
 // @public
@@ -319,6 +318,10 @@ export const defaultRoute: unique symbol;
 export type DefaultRouteUserData<Routes, Fallback extends Dictionary> = Routes extends {
     [defaultRoute]: infer DefaultUserData extends Dictionary;
 } ? DefaultUserData : Fallback;
+
+// @public
+export class DownloadStartedError extends Error {
+}
 
 // @public
 export type EnqueueLinksOptions = ExtractLinksOptions & EnqueueUrlsOptions;
@@ -832,7 +835,7 @@ export class SitemapRequestLoader implements IRequestLoader {
 export interface SitemapRequestLoaderOptions extends UrlConstraints {
     concurrency?: number;
     enqueueStrategy?: EnqueueStrategy | `${EnqueueStrategy}`;
-    httpClient?: BaseHttpClient;
+    httpClient?: IHttpClient;
     maxBufferSize?: number;
     parseSitemapOptions?: Omit<ParseSitemapOptions, 'emitNestedSitemaps' | 'maxDepth'>;
     persistenceOptions?: {
@@ -1020,18 +1023,19 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
     addRequestsBatched(requests: RequestsLike, options?: AddRequestsBatchedOptions): Promise<AddRequestsBatchedResult>;
     checkReadiness(): Promise<RequestSourceStatus>;
     extendRequestProcessingTime(request: Request_2, extensionSecs: number): Promise<boolean>;
-    fetchNextRequest<R extends Dictionary = Dictionary>(): Promise<Request_2<R> | null>;
+    fetchNextRequest<R extends Dictionary = Dictionary>(options?: AbortableOptions): Promise<Request_2<R> | null>;
     // (undocumented)
     getHandledCount(): Promise<number>;
     // (undocumented)
     getPendingCount(): Promise<number>;
     // (undocumented)
     getTotalCount(): Promise<number>;
+    readonly id: string;
     // (undocumented)
-    markRequestAsHandled(request: Request_2): Promise<RequestQueueOperationInfo | void | null>;
+    markRequestAsHandled(request: Request_2, options?: AbortableOptions): Promise<RequestQueueOperationInfo | void | null>;
     purge(): Promise<void>;
     // (undocumented)
-    reclaimRequest(request: Request_2, options?: RequestQueueOperationOptions): Promise<RequestQueueOperationInfo | null>;
+    reclaimRequest(request: Request_2, options?: RequestQueueOperationOptions & AbortableOptions): Promise<RequestQueueOperationInfo | null>;
     recordPacingSignal(signal: PacingSignal): boolean;
     // (undocumented)
     setExpectedRequestProcessingTime(processingTimeSecs: number): Promise<void>;
@@ -1041,6 +1045,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
 export interface ThrottlingRequestManagerOptions<T extends IRequestManager = IRequestManager> {
     baseDelaySecs?: number;
     domains: string[] | 'all';
+    id?: string | number;
     inner?: T | (() => T | Promise<T>);
     maxDelaySecs?: number;
     maxDomainStallSecs?: number;
