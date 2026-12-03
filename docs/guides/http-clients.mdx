@@ -49,7 +49,7 @@ BaseHttpClient --|> GotScrapingHttpClient
 
 ## Switching between HTTP clients
 
-Crawlee currently provides two main HTTP clients: [`GotScrapingHttpClient`](https://github.com/apify/crawlee-got-scraping-client), which uses the `got-scraping` library, and <ApiLink to="impit-client/class/ImpitHttpClient">`ImpitHttpClient`</ApiLink>, which uses the `impit` library. You can switch between them by setting the `BasehttpClient` parameter when initializing a crawler class. The default HTTP client is <ApiLink to="impit-client/class/ImpitHttpClient">`ImpitHttpClient`</ApiLink>. For more details on anti-blocking features, see our [avoid getting blocked guide](./avoid-blocking).
+Crawlee currently provides two main HTTP clients: [`GotScrapingHttpClient`](https://github.com/apify/crawlee-got-scraping-client), which uses the `got-scraping` library, and <ApiLink to="impit-client/class/ImpitHttpClient">`ImpitHttpClient`</ApiLink>, which uses the `impit` library. You can switch between them by setting the `httpClient` option when initializing a crawler class. The default HTTP client is <ApiLink to="impit-client/class/ImpitHttpClient">`ImpitHttpClient`</ApiLink>. For more details on anti-blocking features, see our [avoid getting blocked guide](./avoid-blocking).
 
 Below are examples of how to configure the HTTP client for the <ApiLink to="cheerio-crawler/class/CheerioCrawler">`CheerioCrawler`</ApiLink>:
 
