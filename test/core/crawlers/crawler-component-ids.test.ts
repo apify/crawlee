@@ -9,6 +9,72 @@ async function importFresh(storageBackend?: Basic.StorageBackend): Promise<typeo
     return basic;
 }
 
+describe('explicit crawler IDs', () => {
+    test('rejects a duplicate ID and accepts a distinct one', async () => {
+        const { BasicCrawler } = await importFresh();
+
+        new BasicCrawler({ id: 'listing' });
+
+        expect(() => new BasicCrawler({ id: 'listing' })).toThrow('Crawler ID "listing" is already in use');
+        expect(() => new BasicCrawler({ id: 'detail' })).not.toThrow();
+    });
+
+    test('allows retrying an ID after construction fails', async () => {
+        const { BasicCrawler, RequestQueue } = await importFresh();
+        const queue = await RequestQueue.open();
+
+        expect(() => new BasicCrawler({ id: 'listing', requestQueue: queue, requestManager: queue })).toThrow(
+            'The `requestManager` option cannot be used in conjunction',
+        );
+        expect(() => new BasicCrawler({ id: 'listing' })).not.toThrow();
+    });
+
+    test('keeps an ID taken after a run and frees it once the crawler is destroyed', async () => {
+        const { BasicCrawler } = await importFresh();
+
+        const crawler = new BasicCrawler({ id: 'listing', requestHandler: async () => {} });
+        await crawler.run([]);
+
+        expect(() => new BasicCrawler({ id: 'listing' })).toThrow('Crawler ID "listing" is already in use');
+
+        await crawler.destroy();
+
+        expect(() => new BasicCrawler({ id: 'listing' })).not.toThrow();
+    });
+
+    test('a repeated destroy() does not free the ID of a newer crawler', async () => {
+        const { BasicCrawler } = await importFresh();
+
+        const first = new BasicCrawler({ id: 'listing' });
+        await first.destroy();
+        new BasicCrawler({ id: 'listing' });
+        await first.destroy();
+
+        expect(() => new BasicCrawler({ id: 'listing' })).toThrow('Crawler ID "listing" is already in use');
+    });
+
+    test('rejects an ID generated for a crawler without one', async () => {
+        const { BasicCrawler } = await importFresh();
+
+        new BasicCrawler();
+
+        expect(() => new BasicCrawler({ id: '0' })).toThrow(
+            'Crawler ID "0" is already in use by a crawler created without an `id`',
+        );
+    });
+
+    test('does not generate an ID that is already in use', async () => {
+        const { BasicCrawler, EventType, serviceLocator } = await importFresh();
+        const listener = vitest.fn();
+        serviceLocator.getEventManager().on(EventType.STATUS_MESSAGE, listener);
+
+        new BasicCrawler({ id: '1' });
+        new BasicCrawler().setStatusMessage('hello');
+
+        expect(listener).toBeCalledWith(expect.objectContaining({ crawlerId: '2' }));
+    });
+});
+
 describe('components built by a crawler without an id', () => {
     test('do not share per-domain queues with a standalone ThrottlingRequestManager', async () => {
         const { BasicCrawler, RequestQueue, ThrottlingRequestManager } = await importFresh();

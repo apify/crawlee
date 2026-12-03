@@ -18,12 +18,12 @@ jobs:
                     persist-credentials: false
 
             -   name: Use Node.js 24
-                uses: actions/setup-node@v7.1.0
+                uses: actions/setup-node@v7.2.0
                 with:
                     node-version: 24
                     package-manager-cache: false
 
-            -   uses: apify/actions/pnpm-install@v1.9.0
+            -   uses: apify/actions/pnpm-install@v1.10.0
 
             -   name: Build & deploy docs
                 run: |

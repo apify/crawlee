@@ -13,7 +13,7 @@ Applies when you implemented `BaseHttpClient` yourself, or imported `gotScraping
 The HTTP client abstraction moved out of `@crawlee/core` into two new packages, and its shape changed to match the native `fetch` model.
 
 - **`@crawlee/http-client`** (new) now owns the `BaseHttpClient` abstract base class, along with `FetchHttpClient`, `ResponseWithUrl`, and `CustomFetchOptions`.
-- **`@crawlee/got-scraping-client`** (new) provides `GotScrapingHttpClient` — the `got-scraping`-backed client — as an opt-in dependency, so `got-scraping` is no longer pulled into every install.
+- **`@crawlee/got-scraping-client`** (new) provides `GotScrapingHttpClient` — the `got-scraping`-backed client — as an opt-in dependency, so `got-scraping` is no longer pulled into every install. It's released from its own repository, [apify/crawlee-got-scraping-client](https://github.com/apify/crawlee-got-scraping-client), and its version doesn't follow `crawlee`'s (see [Packages released from their own repositories](./upgrading-v4.md#packages-released-from-their-own-repositories)). `got-scraping` itself is no longer actively developed, so prefer the default `ImpitHttpClient` for new code.
 
 `BaseHttpClient` was redesigned around `fetch`. In v3 it declared `sendRequest<TResponseType>(request): Promise<HttpResponse>` and `stream(request): Promise<StreamingHttpResponse>`; in v4 subclasses implement a single `protected abstract fetch(input: Request, init?): Promise<Response>` and the base class provides `sendRequest(request, options?): Promise<Response>`. There is no `stream()` method anymore — a `Response` already exposes `body` as a stream. The following symbols that were part of the old `@crawlee/core` HTTP surface are **removed**: `HttpResponse`, `StreamingHttpResponse`, `ResponseTypes` and `BaseHttpResponseData`. `processHttpRequestOptions` is no longer public either; it remains reachable from `@crawlee/utils/internal` without semver guarantees.
 
@@ -36,6 +36,18 @@ import { BaseHttpClient, type CustomFetchOptions } from '@crawlee/http-client';
 class MyClient extends BaseHttpClient {
     protected async fetch(input: Request, init?: RequestInit & CustomFetchOptions): Promise<Response> {
         // return a native Response; sendRequest() is inherited from BaseHttpClient
+    }
+}
+```
+
+Extending `BaseHttpClient` is optional. The crawlers' `httpClient` option takes any `IHttpClient` from `@crawlee/types`, which is a single `sendRequest(request, options?)` method returning a native `Response`. `BaseHttpClient` is the easier route: it picks the proxy and cookie jar from `options.session`, applies `timeoutMillis` and `signal`, honors `ignoreTlsErrors` and stores response cookies, so you only implement `fetch()`. A direct `IHttpClient` implementation has to handle those options itself:
+
+```typescript
+import type { IHttpClient, SendRequestOptions } from '@crawlee/types';
+
+class MyClient implements IHttpClient {
+    async sendRequest(request: Request, options?: SendRequestOptions): Promise<Response> {
+        // use options.session, options.proxyUrl, options.timeoutMillis and options.signal yourself
     }
 }
 ```

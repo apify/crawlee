@@ -500,6 +500,8 @@ export class AdaptivePlaywrightCrawler<
         > = {},
     ) {
         const {
+            // Not forwarded to the inner crawlers - an ID may only be held by one live crawler.
+            id,
             requestHandler,
             renderingTypeDetectionRatio = 0.1,
             renderingTypePredictor,
@@ -565,6 +567,7 @@ export class AdaptivePlaywrightCrawler<
 
         super({
             ...rest,
+            id,
             errorHandler,
             failedRequestHandler,
             requestHandler,
@@ -591,10 +594,7 @@ export class AdaptivePlaywrightCrawler<
         // detection ratio (and its own state), so the option is ignored in that case.
         this.#renderingTypePredictor = OwnedOrInjected.resolve<IRenderingTypePredictor, RenderingTypePredictor>(
             renderingTypePredictor,
-            () =>
-                this.markBuilt(
-                    new RenderingTypePredictor({ detectionRatio: renderingTypeDetectionRatio, id: options.id }),
-                ),
+            () => this.markBuilt(new RenderingTypePredictor({ detectionRatio: renderingTypeDetectionRatio, id })),
         );
         this.#attemptWritePolicy = {
             requestQueue: 'deferred',

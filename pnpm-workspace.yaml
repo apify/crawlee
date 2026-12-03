@@ -4,8 +4,8 @@ packages:
   - website
 
 catalog:
-  playwright: 1.65.1
-  playwright-core: 1.65.1
+  playwright: 1.65.2
+  playwright-core: 1.65.2
   zod: ^4.6.7
 
 minimumReleaseAge: 1440
@@ -15,7 +15,10 @@ minimumReleaseAgeExclude:
   - "apify-client"
   - "apify"
   - "crawlee"
-  - "got-scraping"
+  - "fingerprint-generator"
+  - "fingerprint-injector"
+  - "header-generator"
+  - "generative-bayesian-network"
 
 overrides:
   "@puppeteer/browsers": "^3.0.4"
@@ -29,14 +32,6 @@ overrides:
   "apify>@crawlee/fs-storage": "workspace:*"
   "apify>@crawlee/types": "workspace:*"
   "apify>@crawlee/utils": "workspace:*"
-  # header-generator (via fingerprint-generator, a direct dependency of @crawlee/browser-pool)
-  # bundles its own ow@0.28.2, while all @crawlee/* packages depend on ow@2.0.0 directly. The two
-  # copies' predicate types are nominally distinct (branded symbols), so a type built with one
-  # doesn't satisfy a shape built with the other — this broke `@crawlee/stagehand`'s build with
-  # `optionsShape`/`exactShape` mismatches. header-generator's ow usage is limited to the
-  # long-stable basic predicate API (string/number/object.exactShape/oneOf/ofType), so it's safe
-  # to dedupe onto the same major version everyone else uses.
-  "header-generator>ow": "^3.0.0"
   # A transitive playwright(-core) (stagehand) drifting from the pinned playwright breaks playwright-extra's types.
   playwright: "catalog:"
   playwright-core: "catalog:"

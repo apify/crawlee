@@ -17,7 +17,6 @@ const packages = [
     'utils',
     'types',
     'impit-client',
-    'got-scraping-client',
     'otel',
 ];
 const packagesOrder = [
@@ -35,7 +34,6 @@ const packagesOrder = [
     '@crawlee/utils',
     '@crawlee/types',
     '@crawlee/impit-client',
-    '@crawlee/got-scraping-client',
     '@crawlee/otel',
 ];
 

@@ -98,7 +98,7 @@ Environment requirements, renamed options and behavior changes that nearly every
 
 Crawlee v4 is a native ESM package now. It can be still consumed from a CJS project, as long as you use TypeScript and Node.js version that supports `require(esm)`.
 
-### Node 22.13+ required
+### Node 22.15+ required
 
 Support for older node versions was dropped.
 
@@ -119,9 +119,9 @@ await Promise.all([a.run(), b.run()]);
 
 The hook calls the same `stop()` / `teardown()` / `destroy()` method as before, and those stay — untranspiled `await using` needs Node.js 24, and v4 supports Node.js 22.
 
-### TypeScript 5.8+ required
+### TypeScript 5.9+ required
 
-Support for older TypeScript versions was dropped. Crawlee ships compiled JavaScript, so this only affects type-checking against its type declaration files — plain JavaScript projects are unaffected. In particular, a CJS TypeScript project needs TypeScript 5.8+ to type-check a `require()` of an ESM package like Crawlee; older versions might still work if your project is also ESM.
+Support for older TypeScript versions was dropped. Crawlee ships compiled JavaScript, so this only affects type-checking against its type declaration files — plain JavaScript projects are unaffected. In particular, a CJS TypeScript project needs TypeScript 5.9+ to type-check a `require()` of an ESM package like Crawlee; older versions might still work if your project is also ESM.
 
 ### `CheerioRoot`, `CheerioAPI` and `Dictionary` are no longer exported from `crawlee`
 
@@ -826,7 +826,7 @@ The `CrawlingContext.response` property is now of type [`Response`](https://deve
 
 In v3, every `BasicCrawler` (or subclass) that didn't receive an explicit `requestQueue` option would open the same default request queue. If you created two crawlers in the same process, they would silently share a queue — leading to request collisions and hard-to-debug deduplication issues.
 
-In v4, only the **first** crawler instance uses the default request queue. Each subsequent instance gets its own queue via an internal alias, `__default_{id}__`, where `{id}` is the crawler's `id` option or, without one, its creation index. This means multiple crawlers can safely coexist without interfering with each other's requests.
+In v4, only the **first** crawler instance uses the default request queue. Each subsequent instance gets its own queue via an internal alias, `__default_{id}__`, where `{id}` is the crawler's `id` option or, without one, its creation index (skipping numbers another crawler's `id` holds). This means multiple crawlers can safely coexist without interfering with each other's requests.
 
 If you explicitly pass a `requestQueue` (or `requestManager`) to the crawler, that queue is used as-is regardless of instance order.
 
@@ -874,7 +874,7 @@ const { productUrls } = await getSharedState();
 await productCrawler.run(productUrls);
 ```
 
-Don't give two crawlers the same `id` to share state. They would get the same `useState()` object, but the `id` also names their statistics and session pool records, so the two crawlers would overwrite each other's.
+Two crawlers can't share an `id`: the `id` also names their statistics and session pool records, so creating a crawler with the `id` of a live one throws. A finished `run()` doesn't free the `id`; `crawler.destroy()` (or `await using`) does.
 
 A crawler without an `id` finds its state after a restart or an Actor migration only when the script creates its crawlers in the same order every time, and throws if a different order would give it another crawler's state. If it runs more than one crawler, give each a stable `id`. Crawlee logs a warning when two crawlers without an `id` have the same class and routes, as it cannot tell them apart.
 
@@ -1298,7 +1298,7 @@ See [Upgrading to v4: crawler statistics](./statistics.md) for the details.
 
 ## Only if you wrote a custom HTTP client or used `got-scraping` directly
 
-Applies when you implemented `BaseHttpClient` yourself, or imported `gotScraping` from `@crawlee/utils`. `BaseHttpClient` moved to `@crawlee/http-client` and is built around a single `fetch()` method returning a native `Response`. The `got-scraping` client lives in the opt-in `@crawlee/got-scraping-client` package, and `gotScraping` is no longer exported from `@crawlee/utils`.
+Applies when you implemented `BaseHttpClient` yourself, or imported `gotScraping` from `@crawlee/utils`. `BaseHttpClient` moved to `@crawlee/http-client` and is built around a single `fetch()` method returning a native `Response`, or you can implement the `IHttpClient` interface from `@crawlee/types` directly. The `got-scraping` client lives in the opt-in `@crawlee/got-scraping-client` package, which is [released from its own repository](#packages-released-from-their-own-repositories), and `gotScraping` is no longer exported from `@crawlee/utils`.
 
 See [Upgrading to v4: HTTP clients](./http-clients.md) for the details.
 
@@ -1347,6 +1347,10 @@ npm install @crawlee/jsdom @crawlee/linkedom
 ```
 
 The `crawlee` meta-package no longer re-exports them.
+
+### Packages released from their own repositories
+
+`@crawlee/jsdom`, `@crawlee/linkedom` and `@crawlee/got-scraping-client` are released from their own repositories ([apify/crawlee-jsdom](https://github.com/apify/crawlee-jsdom), [apify/crawlee-linkedom](https://github.com/apify/crawlee-linkedom) and [apify/crawlee-got-scraping-client](https://github.com/apify/crawlee-got-scraping-client)). Unlike the other `@crawlee/*` packages, their versions don't move in lockstep with `crawlee`. All three start at 4.0.0, but each gets new versions only when it changes, so `@crawlee/jsdom@4.0.2` can be the newest release next to `crawlee@4.3.0`. They depend on the Crawlee packages they build on with a `^4.0.0` range, so they work with any Crawlee 4.x. Depend on them with a range like `^4.0.0` too, instead of pinning them to the version of `crawlee` you use.
 
 ## Only if you import from `@crawlee/core` directly
 
