@@ -1,6 +1,6 @@
 {
     "name": "@crawlee/stagehand",
-    "version": "3.17.0",
+    "version": "4.0.0",
     "description": "AI-powered web crawling with Stagehand integration for Crawlee - enables natural language browser automation with act(), extract(), and observe() methods.",
     "engines": {
         "node": ">=22.15.0"
