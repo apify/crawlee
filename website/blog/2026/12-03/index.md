@@ -51,7 +51,7 @@ Crawlee v4 needs Node.js 22.15 or newer and is published as native ESM. A Common
 const crawler = new PlaywrightCrawler({
     remoteBrowser: {
         endpoint: `wss://browser.example.com?token=${token}`,
-        // stay within the service's limit of concurrent sessions
+        // Stay within the service's limit of concurrent sessions
         maxOpenBrowsers: 5,
     },
     requestHandler,
@@ -78,7 +78,7 @@ const crawler = new CheerioCrawler({
 
 In v3, every failed attempt left a product in the dataset, so a request that succeeded on its third try stored the product three times. In v4, each request runs in a storage transaction. Dataset and key-value store writes are applied when the handler succeeds, and a handler that throws leaves nothing behind.
 
-Requests you enqueue are still added right away and deduplicated by `uniqueKey`. If you need a write to land immediately, wrap it in `withDirectStorageAccess()`. If you want to turn this off across your entire crawler, set `transactionalStorage: false` in your crawler configuration. The [result storage guide](https://crawlee.dev/js/docs/guides/result-storage#transactional-storage) explains this in detail.
+Requests you enqueue are still added right away and deduplicated by `uniqueKey`. If you need a write to land immediately, wrap it in `withDirectStorageAccess()`. To turn it off for the whole crawler, set `transactionalStorage: false`. The [result storage guide](https://crawlee.dev/js/docs/guides/result-storage#transactional-storage) explains this in detail.
 
 ## impit is the default HTTP client
 
@@ -106,7 +106,7 @@ const crawler = new CheerioCrawler({
 
 ## A session is a whole identity
 
-In v3, the three things that make up a scraper's identity were configured in three places: the proxy in `proxyConfiguration`, the fingerprint in `browserPoolOptions`, the cookies in the session. They had separate lifecycles, and proxy tiers and `maxSessionRotations` existed to work around that.
+In v3, the three things that make up a scraper's identity were configured in three places: the proxy in `proxyConfiguration`, the fingerprint in `browserPoolOptions`, and the cookies in the session. They had separate lifecycles, and proxy tiers and `maxSessionRotations` existed to work around that.
 
 In v4, a session carries its proxy, cookies, and fingerprint, and when it gets blocked all three are retired together. Every crawler uses a session pool. Session errors no longer have a retry budget of their own. They count toward `maxRequestRetries`.
 
@@ -154,7 +154,7 @@ router.addHandler('DETAIL', async ({ page, extendTimeout }) => {
 
 ## Polite crawling
 
-Crawlee could already skip what a site's robots.txt disallows. v4 adds the other half of being a well-behaved visitor, which is slowing down when a site asks you to. In v3 a robots.txt `Crawl-delay` wasn't enforced at all, and an HTTP 429 only retired the session and retried right away.
+Crawlee could already skip what a site's robots.txt disallows. v4 adds the other half of being a well-behaved visitor: slowing down when a site asks you to. In v3 a robots.txt `Crawl-delay` wasn't enforced at all, and an HTTP 429 only retired the session and retried right away.
 
 The new `ThrottlingRequestManager` paces each domain separately:
 
@@ -234,7 +234,7 @@ If you maintain a custom backend, the contract is four classes now, down from se
 Crawlee v3 had its own answer to several questions the JavaScript ecosystem has since settled. v4 uses the common answer wherever there is one:
 
 - **Fetch API.** Responses are native `Response` objects, and a custom HTTP client implements a single `fetch()`-shaped method, as described above.
-- **Zod for validation.** Crawlee checks its own options with [Zod](https://zod.dev), and reports every problem at once instead of the first one.
+- **Zod for validation.** Crawlee checks its own options with [Zod](https://zod.dev) and reports every problem at once instead of the first one.
 - **Standard Schema.** Wherever you hand Crawlee a schema, such as for a route's `userData`, it accepts anything that implements [Standard Schema](https://standardschema.dev).
 - **Globs and regular expressions.** The `include` option of `enqueueLinks()` replaces `globs`, `regexps`, and Crawlee's own pseudo-URL syntax.
 - **Explicit resource management.** Crawlers, pools, and the concurrency system implement `Symbol.asyncDispose`, so `await using` shuts them down.
@@ -255,7 +255,7 @@ In v4 you pass the structure in:
 | `log` | `logger: CrawleeLogger` |
 | `httpClient` shaped after got-scraping | `httpClient: IHttpClient` |
 
-Leave an option out and the crawler builds the default, and tears it down when the crawler is destroyed. Pass your own and the crawler uses it as it is, but you're responsible for tearing it down at the end.
+Leave an option out and the crawler builds the default, and tears it down when the crawler is destroyed. Pass your own and the crawler uses it as is, but you're responsible for tearing it down at the end.
 
 The crawling context follows the same idea. `extendContext` adds members to it, and they are typed in every hook and handler:
 
@@ -268,7 +268,7 @@ const crawler = new CheerioCrawler({
 });
 ```
 
-This is also why v4 has so many breaking changes. The number of `protected` members in the public API went down by roughly two thirds, and members that start with an underscore went from 160 to 21.
+The move to interfaces is also why v4 has so many breaking changes. The number of `protected` members in the public API went down by roughly two-thirds, and members that start with an underscore went from 160 to 21.
 
 ## Smaller improvements
 
@@ -280,23 +280,23 @@ This is also why v4 has so many breaking changes. The number of `protected` memb
 
 ## In case you skipped a few 3.x releases
 
-A lot shipped in minor releases since 3.0. All of it is in v4, some under a new name:
+A lot has shipped in minor releases since 3.0. All of it is in v4, some under a new name:
 
 - `AdaptivePlaywrightCrawler`, which decides per page whether it needs a browser (3.8)
 - `StagehandCrawler` for AI-driven browser automation (3.16)
-- pluggable HTTP clients (3.12), which made `impit` possible
-- type-safe router labels and schema validation of `userData` (3.18)
+- Pluggable HTTP clients (3.12), which made `impit` possible
+- Type-safe router labels and schema validation of `userData` (3.18)
 - robots.txt and sitemap support: parsing utilities (3.7), a sitemap-backed request source (3.11), `discoverValidSitemaps()` (3.16)
 - `handleCloudflareChallenge()` (3.13)
-- shadow DOM and iframe expansion in `parseWithCheerio()` (3.9, 3.11)
+- Shadow DOM and iframe expansion in `parseWithCheerio()` (3.9, 3.11)
 - `FileDownload` and error snapshots (3.10)
 - `maxCrawlDepth` (3.14) and `sameDomainDelaySecs` (3.5)
-- async iterators for `Dataset` and `KeyValueStore` (3.16)
-- custom load signals for autoscaling (3.17)
+- Async iterators for `Dataset` and `KeyValueStore` (3.16)
+- Custom load signals for autoscaling (3.17)
 
 ## Upgrading
 
-The [upgrading guide](https://crawlee.dev/js/docs/upgrading/upgrading-to-v4) starts with a cheat sheet of renames and the changes most projects will hit. The rest is split into sections that only apply if you use what their title names.
+The [upgrading guide](https://crawlee.dev/js/docs/upgrading/upgrading-to-v4) starts with a cheat sheet of renames and the changes most projects will hit. The rest is split into sections that apply only if you use the feature in their title.
 
 If you work with a coding agent, let it do the first pass. This prints a migration prompt to hand over:
 
@@ -304,12 +304,12 @@ If you work with a coding agent, let it do the first pass. This prints a migrati
 npx @crawlee/upgrade@latest
 ```
 
-A passing type check isn't the end, though. These changes compile and behave differently:
+A passing type check isn't the end, though. These changes compile but behave differently:
 
 - HTTP crawlers verify TLS certificates. Set `ignoreTlsErrors: true` to get the v3 behavior back.
 - Blocked requests share the retry budget with every other failure. Raise `maxRequestRetries` if you relied on session rotations.
 - Navigation hooks count against `navigationTimeoutSecs`, which is 30 seconds for HTTP crawlers.
-- The default HTTP client is a different one, so compare block rates on your target site.
+- The default HTTP client has changed, so compare block rates on your target site.
 - `npm install --omit=optional` skips the native binaries of `impit` and the file system storage. Remove the flag from your Dockerfile.
 
 If your project runs on Apify, upgrade the `apify` package to v4 in the same step. It has an [upgrading guide](https://docs.apify.com/sdk/js/docs/upgrading/upgrading-to-v4) of its own.
