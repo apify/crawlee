@@ -496,16 +496,16 @@ importers:
         specifier: ^3.2.2
         version: 3.2.2
       '@crawlee/core':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../core
       '@crawlee/http-client':
-        specifier: workspace:^
+        specifier: 4.0.0
         version: link:../http-client
       '@crawlee/types':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../types
       '@crawlee/utils':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../utils
       '@sapphire/async-queue':
         specifier: ^1.5.5
@@ -536,7 +536,7 @@ importers:
         version: 4.6.7
     optionalDependencies:
       '@crawlee/impit-client':
-        specifier: workspace:^
+        specifier: 4.0.0
         version: link:../impit-client
 
   packages/browser-crawler:
@@ -545,16 +545,16 @@ importers:
         specifier: ^1.1.0
         version: 1.1.0
       '@crawlee/basic':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../basic-crawler
       '@crawlee/browser-pool':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../browser-pool
       '@crawlee/types':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../types
       '@crawlee/utils':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../utils
       playwright:
         specifier: 1.65.2
@@ -575,13 +575,13 @@ importers:
         specifier: ^1.1.0
         version: 1.1.0
       '@crawlee/core':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../core
       '@crawlee/types':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../types
       '@crawlee/utils':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../utils
       fingerprint-generator:
         specifier: ^3.0.0
@@ -623,13 +623,13 @@ importers:
   packages/cheerio-crawler:
     dependencies:
       '@crawlee/http':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../http-crawler
       '@crawlee/types':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../types
       '@crawlee/utils':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../utils
       cheerio:
         specifier: ^1.2.0
@@ -647,10 +647,10 @@ importers:
   packages/cli:
     dependencies:
       '@crawlee/templates':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../templates
       '@crawlee/upgrade':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../upgrade
       '@inquirer/prompts':
         specifier: ^8.8.1
@@ -683,16 +683,16 @@ importers:
         specifier: ^3.2.2
         version: 3.2.2
       '@crawlee/fs-storage':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../fs-storage
       '@crawlee/http-client':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../http-client
       '@crawlee/types':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../types
       '@crawlee/utils':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../utils
       '@sapphire/async-queue':
         specifier: ^1.5.5
@@ -731,37 +731,37 @@ importers:
   packages/crawlee:
     dependencies:
       '@crawlee/basic':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../basic-crawler
       '@crawlee/browser':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../browser-crawler
       '@crawlee/cheerio':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../cheerio-crawler
       '@crawlee/cli':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../cli
       '@crawlee/core':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../core
       '@crawlee/fs-storage':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../fs-storage
       '@crawlee/http':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../http-crawler
       '@crawlee/impit-client':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../impit-client
       '@crawlee/playwright':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../playwright-crawler
       '@crawlee/puppeteer':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../puppeteer-crawler
       '@crawlee/utils':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../utils
       import-local:
         specifier: ^3.2.0
@@ -782,10 +782,10 @@ importers:
         specifier: '>=0.2.2 <0.3'
         version: 0.2.2
       '@crawlee/types':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../types
       '@crawlee/utils':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../utils
       zod:
         specifier: 'catalog:'
@@ -794,7 +794,7 @@ importers:
   packages/http-client:
     dependencies:
       '@crawlee/types':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../types
       tough-cookie:
         specifier: ^6.1.0
@@ -806,16 +806,16 @@ importers:
         specifier: ^1.1.0
         version: 1.1.0
       '@crawlee/basic':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../basic-crawler
       '@crawlee/http-client':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../http-client
       '@crawlee/types':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../types
       '@crawlee/utils':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../utils
       cheerio:
         specifier: ^1.2.0
@@ -848,13 +848,13 @@ importers:
         specifier: ^3.0.1
         version: 3.0.1
       '@crawlee/core':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../core
       '@crawlee/http-client':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../http-client
       '@crawlee/types':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../types
       impit:
         specifier: ^0.14.9
@@ -891,28 +891,28 @@ importers:
         specifier: ^1.1.0
         version: 1.1.0
       '@crawlee/basic':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../basic-crawler
       '@crawlee/browser':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../browser-crawler
       '@crawlee/browser-pool':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../browser-pool
       '@crawlee/cheerio':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../cheerio-crawler
       '@crawlee/core':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../core
       '@crawlee/http-client':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../http-client
       '@crawlee/types':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../types
       '@crawlee/utils':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../utils
       cheerio:
         specifier: ^1.2.0
@@ -948,19 +948,19 @@ importers:
         specifier: ^3.0.1
         version: 3.0.1
       '@crawlee/browser':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../browser-crawler
       '@crawlee/browser-pool':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../browser-pool
       '@crawlee/core':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../core
       '@crawlee/types':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../types
       '@crawlee/utils':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../utils
       cheerio:
         specifier: ^1.2.0
@@ -987,19 +987,19 @@ importers:
   packages/stagehand-crawler:
     dependencies:
       '@crawlee/browser':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../browser-crawler
       '@crawlee/browser-pool':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../browser-pool
       '@crawlee/core':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../core
       '@crawlee/types':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../types
       '@crawlee/utils':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../utils
       tslib:
         specifier: ^2.9.1
@@ -1042,10 +1042,10 @@ importers:
         specifier: ^1.1.4
         version: 1.1.4
       '@crawlee/http-client':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../http-client
       '@crawlee/types':
-        specifier: workspace:*
+        specifier: 4.0.0
         version: link:../types
       '@types/sax':
         specifier: ^1.2.7

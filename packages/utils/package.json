@@ -43,8 +43,8 @@
     },
     "dependencies": {
         "@apify/validations": "^1.1.4",
-        "@crawlee/http-client": "workspace:*",
-        "@crawlee/types": "workspace:*",
+        "@crawlee/http-client": "4.0.0",
+        "@crawlee/types": "4.0.0",
         "@types/sax": "^1.2.7",
         "cheerio": "^1.2.0",
         "domhandler": "^6.0.1",

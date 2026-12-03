@@ -48,10 +48,10 @@
     },
     "dependencies": {
         "@apify/timeout": "^1.1.0",
-        "@crawlee/basic": "workspace:*",
-        "@crawlee/browser-pool": "workspace:*",
-        "@crawlee/types": "workspace:*",
-        "@crawlee/utils": "workspace:*",
+        "@crawlee/basic": "4.0.0",
+        "@crawlee/browser-pool": "4.0.0",
+        "@crawlee/types": "4.0.0",
+        "@crawlee/utils": "4.0.0",
         "tslib": "^2.9.1",
         "zod": "catalog:"
     },

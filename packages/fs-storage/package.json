@@ -43,8 +43,8 @@
     },
     "dependencies": {
         "@crawlee/fs-storage-native": ">=0.2.2 <0.3",
-        "@crawlee/types": "workspace:*",
-        "@crawlee/utils": "workspace:*",
+        "@crawlee/types": "4.0.0",
+        "@crawlee/utils": "4.0.0",
         "zod": "catalog:"
     }
 }

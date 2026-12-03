@@ -48,9 +48,9 @@
     },
     "dependencies": {
         "@apify/datastructures": "^3.0.1",
-        "@crawlee/core": "workspace:*",
-        "@crawlee/http-client": "workspace:*",
-        "@crawlee/types": "workspace:*",
+        "@crawlee/core": "4.0.0",
+        "@crawlee/http-client": "4.0.0",
+        "@crawlee/types": "4.0.0",
         "impit": "^0.14.9",
         "tough-cookie": "^6.1.0"
     }
