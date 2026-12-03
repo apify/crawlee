@@ -82,7 +82,7 @@ jobs:
             - name: Bump canary versions
               if: inputs.dist-tag != 'prod'
               run: |
-                    pnpm turbo copy --force -- --canary=major --preid=${{ inputs.dist-tag == 'rc' && 'rc' || 'beta' }}
+                    pnpm turbo copy --force -- --canary=patch --preid=${{ inputs.dist-tag == 'rc' && 'rc' || 'beta' }}
 
             - name: Commit changes
               if: inputs.dist-tag != 'prod'
