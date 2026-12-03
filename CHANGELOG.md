@@ -1677,7 +1677,7 @@ const crawler = new BasicCrawler({
 
 #### How to use `sendRequest()`?
 
-See [the Got Scraping guide](https://crawlee.dev/js/docs/guides/got-scraping).
+See [the Got Scraping guide](https://crawlee.dev/js/docs/3.18/guides/got-scraping).
 
 #### Removed options
 
