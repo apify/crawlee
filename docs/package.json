@@ -11,7 +11,6 @@
   "dependencies": {
     "@crawlee/browser-pool": "workspace:*",
     "@crawlee/core": "workspace:*",
-    "@crawlee/got-scraping-client": "^4.0.0-rc.3",
     "@crawlee/http-client": "workspace:*",
     "@crawlee/impit-client": "workspace:*",
     "@crawlee/otel": "workspace:*",
