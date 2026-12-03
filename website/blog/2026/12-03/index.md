@@ -1,11 +1,11 @@
 ---
 slug: crawlee-v4
 title: "Crawlee v4: Untangled"
-description: "Crawlee v4 is out. Storage writes are transactional, a session carries its proxy, cookies and fingerprint, timeouts are separate, and most crawler internals can be swapped through interfaces."
+description: "Crawlee v4 is out. Storage writes are transactional, a session carries its proxy, cookies, and fingerprint, timeouts are separate, and most crawler internals can be swapped through interfaces."
 authors: [JanB]
 ---
 
-Crawlee v4 is out. It is the first major release since July 2022, and most of the work went into the public contract: fewer internals to reach into, objects you pass in where there used to be option bags, and standard types where we had our own. This post covers what you get. The [upgrading guide](https://crawlee.dev/js/docs/upgrading/upgrading-to-v4) covers what changed.
+Crawlee v4 is out. It's the first major release since July 2022, and most of the work went into the public contract: fewer internals to reach into, objects you pass in where there used to be option bags, and standard types where Crawlee had its own. This post covers what you get. The [upgrading guide](https://crawlee.dev/js/docs/upgrading/upgrading-to-v4) covers what changed.
 
 - [Installing and upgrading](/blog/crawlee-v4#installing-and-upgrading)
 - [Remote browsers](/blog/crawlee-v4#remote-browsers)
@@ -45,7 +45,7 @@ Crawlee v4 needs Node.js 22.15 or newer and is published as native ESM. A Common
 
 ## Remote browsers
 
-`PlaywrightCrawler` and `PuppeteerCrawler` can connect to a browser running somewhere else, on any service that exposes a WebSocket or CDP endpoint. The crawler keeps managing sessions, retries and the request lifecycle.
+`PlaywrightCrawler` and `PuppeteerCrawler` can connect to a browser running somewhere else, on any service that exposes a WebSocket or CDP endpoint. The crawler keeps managing sessions, retries, and the request lifecycle.
 
 ```typescript
 const crawler = new PlaywrightCrawler({
@@ -62,7 +62,7 @@ The [remote browser guide](https://crawlee.dev/js/docs/guides/remote-browser) co
 
 ## Timeouts that mean what they say
 
-In v3, navigation ran inside the request handler's time window and the two limits were added up, plus a ten second buffer. Set `requestHandlerTimeoutSecs: 60` on a `PlaywrightCrawler`, let a navigation hook hang, and the request failed after 130 seconds with a message that blamed the request handler.
+In v3, navigation ran inside the request handler's time window and the two limits were added up, plus a ten-second buffer. Set `requestHandlerTimeoutSecs: 60` on a `PlaywrightCrawler`, let a navigation hook hang, and the request failed after 130 seconds with a message that blamed the request handler.
 
 In v4 the two phases are timed separately. `requestHandlerTimeoutSecs` covers your handler and nothing else. `navigationTimeoutSecs` covers the navigation together with its hooks. A route can have its own limit, and a handler can ask for more time once it knows how much work it has:
 
@@ -109,7 +109,7 @@ Requests you enqueue are still added right away and deduplicated by `uniqueKey`.
 
 In v3, the three things that make up a scraper's identity were configured in three places: the proxy in `proxyConfiguration`, the fingerprint in `browserPoolOptions`, the cookies in the session. They had separate lifecycles, and proxy tiers and `maxSessionRotations` existed to work around that.
 
-In v4, a session carries its proxy, cookies and fingerprint, and when it gets blocked all three are retired together. Every crawler uses a session pool. Session errors no longer have a retry budget of their own. They count toward `maxRequestRetries`.
+In v4, a session carries its proxy, cookies, and fingerprint, and when it gets blocked all three are retired together. Every crawler uses a session pool. Session errors no longer have a retry budget of their own. They count toward `maxRequestRetries`.
 
 For most projects, passing `proxyConfiguration` to the crawler is still all there is to it. When you want to decide what a fresh identity looks like, build the pool yourself:
 
@@ -130,9 +130,9 @@ const crawler = new CheerioCrawler({ sessionPool, requestHandler });
 
 ## impit is the default HTTP client
 
-`HttpCrawler`, `CheerioCrawler` and `sendRequest()` now send their requests with [`impit`](https://github.com/apify/impit) instead of `got-scraping`. `impit` is an HTTP client written in Rust that impersonates a browser: its TLS handshake and headers match a real browser's, over HTTP/1.1, HTTP/2 or HTTP/3. In Crawlee, the session's fingerprint decides which browser it imitates, so a new session is a new, consistent identity.
+`HttpCrawler`, `CheerioCrawler`, and `sendRequest()` now send their requests with [`impit`](https://github.com/apify/impit) instead of `got-scraping`. `impit` is an HTTP client written in Rust that impersonates a browser. Its TLS handshake and headers match a real browser's, over HTTP/1.1, HTTP/2, or HTTP/3. In Crawlee, the session's fingerprint decides which browser it imitates, so a new session is a new, consistent identity.
 
-It also speaks the Fetch API. `context.response` and the result of `sendRequest()` are native [`Response`](https://developer.mozilla.org/en-US/docs/Web/API/Response) objects:
+It also uses the Fetch API. `context.response` and the result of `sendRequest()` are native [`Response`](https://developer.mozilla.org/en-US/docs/Web/API/Response) objects:
 
 ```typescript
 const crawler = new CheerioCrawler({
@@ -150,7 +150,7 @@ const crawler = new CheerioCrawler({
 
 `sendRequest()` sends the session's cookies for you and respects a `Cookie` header you set yourself.
 
-`got-scraping` has reached its end of life and will not receive further updates. If you cannot switch yet, the opt-in `@crawlee/got-scraping-client` package keeps it working in v4. Please move to `impit` when you can, and [tell us](https://github.com/apify/impit/issues) where it falls short. Any other client works too as long as it implements a single `fetch()`-shaped method.
+`got-scraping` has reached its end of life and won't receive further updates. If you can't switch yet, the opt-in `@crawlee/got-scraping-client` package keeps it working in v4. Move to `impit` when you can, and [tell us](https://github.com/apify/impit/issues) where it falls short. Any other client works too as long as it implements a single `fetch()`-shaped method.
 
 ## Interfaces instead of options
 
@@ -168,7 +168,7 @@ In v4 you pass the structure in:
 | `log` | `logger: CrawleeLogger` |
 | `httpClient` shaped after got-scraping | `httpClient: IHttpClient` |
 
-Leave an option out and the crawler builds the default, and tears it down when the crawler is destroyed. Pass your own and the crawler uses it as it is, but you are responsible for tearing it down at the end.
+Leave an option out and the crawler builds the default, and tears it down when the crawler is destroyed. Pass your own and the crawler uses it as it is, but you're responsible for tearing it down at the end.
 
 The crawling context follows the same idea. `extendContext` adds members to it, and they are typed in every hook and handler:
 
@@ -209,13 +209,13 @@ Crawlee v3 had its own answer to several questions the JavaScript ecosystem has 
 - **Fetch API.** Responses are native `Response` objects, and a custom HTTP client implements a single `fetch()`-shaped method, as described above.
 - **Zod for validation.** Crawlee checks its own options with [Zod](https://zod.dev), and reports every problem at once instead of the first one.
 - **Standard Schema.** Wherever you hand Crawlee a schema, such as for a route's `userData`, it accepts anything that implements [Standard Schema](https://standardschema.dev).
-- **Globs and regular expressions.** The `include` option of `enqueueLinks()` replaces `globs`, `regexps` and our own pseudo-URL syntax.
-- **Types from their source.** `CheerioAPI` is imported from `cheerio`, not re-exported under a name of ours.
-- **Explicit resource management.** Crawlers, pools and the concurrency system implement `Symbol.asyncDispose`, so `await using` shuts them down.
+- **Globs and regular expressions.** The `include` option of `enqueueLinks()` replaces `globs`, `regexps`, and Crawlee's own pseudo-URL syntax.
+- **Types from their source.** `CheerioAPI` is imported from `cheerio`, not re-exported under a Crawlee name.
+- **Explicit resource management.** Crawlers, pools, and the concurrency system implement `Symbol.asyncDispose`, so `await using` shuts them down.
 
 ## Storage backends
 
-The v3 `MemoryStorage` was the default file system storage that could also be told to stay in memory. v4 has two classes: `FileSystemStorageBackend`, the default, that always persists, and `MemoryStorageBackend` that never touches the disk. A crawler can be given a backend of its own, which then holds its request queue, datasets and key-value stores:
+The v3 `MemoryStorage` was the default file system storage that could also be told to stay in memory. v4 splits it in two. `FileSystemStorageBackend` is the default and always persists. `MemoryStorageBackend` never touches the disk. A crawler can be given a backend of its own, which then holds its request queue, datasets, and key-value stores:
 
 ```typescript
 import { CheerioCrawler, MemoryStorageBackend } from 'crawlee';
@@ -232,7 +232,7 @@ If you maintain a custom backend, the contract is four classes now, down from se
 
 Two crawlers in one v3 process shared the default request queue unless you gave each its own, so an HTTP crawler and a browser crawler could consume each other's requests. In v4 the first crawler you create gets the default queue and every other one gets a queue of its own.
 
-Calling `run()` a second time was already possible in v3, but what it did depended on where you ran it. With local storage it emptied the default queue first and crawled the same URLs again. With any other storage it kept the queue and crawled nothing. In v4 it does the same thing everywhere: nothing is purged between runs, a request that was already handled is not crawled again, and requests you add are.
+Calling `run()` a second time was already possible in v3, but what it did depended on where you ran it. With local storage it emptied the default queue first and crawled the same URLs again. With any other storage it kept the queue and crawled nothing. In v4 it does the same thing everywhere: nothing is purged between runs, a request that was already handled isn't crawled again, and requests you add are.
 
 ```typescript
 {
@@ -249,7 +249,7 @@ The crawler also keeps its browser pool between runs now and releases it when yo
 
 ## Polite crawling
 
-Crawlee could already skip what a site's robots.txt disallows. v4 adds the other half of being a well-behaved visitor, which is slowing down when a site asks you to. In v3 a robots.txt `Crawl-delay` was not enforced at all, and an HTTP 429 only retired the session and retried right away.
+Crawlee could already skip what a site's robots.txt disallows. v4 adds the other half of being a well-behaved visitor, which is slowing down when a site asks you to. In v3 a robots.txt `Crawl-delay` wasn't enforced at all, and an HTTP 429 only retired the session and retried right away.
 
 The new `ThrottlingRequestManager` paces each domain separately:
 
@@ -259,17 +259,17 @@ import { CheerioCrawler, ThrottlingRequestManager } from 'crawlee';
 const crawler = new CheerioCrawler({
     respectRobotsTxtFile: true,
     // Needed for `Crawl-delay` and 429 backoff. Without it, the crawler
-    // does not pace the domain and logs a warning that says so.
+    // doesn't pace the domain and logs a warning that says so.
     requestManager: new ThrottlingRequestManager({ domains: 'all' }),
     requestHandler,
 });
 ```
 
 - **`Crawl-delay` is honored.** With `respectRobotsTxtFile` on, requests to a domain are spaced by the delay its robots.txt asks for.
-- **A 429 is treated as a rate limit.** The crawler waits for the time given in `Retry-After`, or backs off exponentially when there is none. The retry does not count against `maxRequestRetries`, and the session is left alone.
+- **A 429 is treated as a rate limit.** The crawler waits for the time given in `Retry-After`, or backs off exponentially when there is none. The retry doesn't count against `maxRequestRetries`, and the session is left alone.
 - **Only that domain waits.** Requests to every other domain keep going at full speed.
 
-You can list specific domains instead of `'all'`. Setting `sameDomainDelaySecs` also works: the crawler then creates the manager itself, with that delay as the minimum.
+You can list specific domains instead of `'all'`. Setting `sameDomainDelaySecs` also works. The crawler then creates the manager itself, with that delay as the minimum.
 
 ## Smaller improvements
 
@@ -305,7 +305,7 @@ If you work with a coding agent, let it do the first pass. This prints a migrati
 npx @crawlee/upgrade@latest
 ```
 
-A passing type check is not the end, though. These changes compile and behave differently:
+A passing type check isn't the end, though. These changes compile and behave differently:
 
 - HTTP crawlers verify TLS certificates. Set `ignoreTlsErrors: true` to get the v3 behavior back.
 - Blocked requests share the retry budget with every other failure. Raise `maxRequestRetries` if you relied on session rotations.
@@ -315,8 +315,8 @@ A passing type check is not the end, though. These changes compile and behave di
 
 If your project runs on Apify, upgrade the `apify` package to v4 in the same step. It has an [upgrading guide](https://docs.apify.com/sdk/js/docs/upgrading/upgrading-to-v4) of its own.
 
-Crawlee v3 keeps receiving fixes for high and critical severity vulnerabilities for twelve months. New features and other fixes land in v4.
+Crawlee v3 keeps receiving fixes for high- and critical-severity vulnerabilities for twelve months. New features and other fixes land in v4.
 
 ---
 
-That's it for v4. It took a little over 500 commits, and more than 30 people from the community contributed to it. Thank you. The full list of changes is in the [changelog on GitHub](https://github.com/apify/crawlee/blob/master/CHANGELOG.md). If you run into problems or have questions, [open a GitHub discussion](https://github.com/apify/crawlee/discussions) or [join our Discord](https://apify.com/discord).
+That's it for v4. It took a little over 500 commits, and more than 30 people from the community contributed to it. Thank you. The full list of changes is in the [changelog on GitHub](https://github.com/apify/crawlee/blob/master/CHANGELOG.md). If you run into problems or have questions, [open a GitHub discussion](https://github.com/apify/crawlee/discussions) or [join the Crawlee Discord](https://apify.com/discord).
