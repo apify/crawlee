@@ -1296,7 +1296,7 @@ See [Upgrading to v4: crawler statistics](./statistics.md) for the details.
 
 ## Only if you wrote a custom HTTP client or used `got-scraping` directly
 
-Applies when you implemented `BaseHttpClient` yourself, or imported `gotScraping` from `@crawlee/utils`. `BaseHttpClient` moved to `@crawlee/http-client` and is built around a single `fetch()` method returning a native `Response`. The `got-scraping` client lives in the opt-in `@crawlee/got-scraping-client` package, and `gotScraping` is no longer exported from `@crawlee/utils`.
+Applies when you implemented `BaseHttpClient` yourself, or imported `gotScraping` from `@crawlee/utils`. `BaseHttpClient` moved to `@crawlee/http-client` and is built around a single `fetch()` method returning a native `Response`. The `got-scraping` client lives in the opt-in `@crawlee/got-scraping-client` package, which is [released from its own repository](#packages-released-from-their-own-repositories), and `gotScraping` is no longer exported from `@crawlee/utils`.
 
 See [Upgrading to v4: HTTP clients](./http-clients.md) for the details.
 
@@ -1345,6 +1345,10 @@ npm install @crawlee/jsdom @crawlee/linkedom
 ```
 
 The `crawlee` meta-package no longer re-exports them.
+
+### Packages released from their own repositories
+
+`@crawlee/jsdom`, `@crawlee/linkedom` and `@crawlee/got-scraping-client` are released from their own repositories ([apify/crawlee-jsdom](https://github.com/apify/crawlee-jsdom), [apify/crawlee-linkedom](https://github.com/apify/crawlee-linkedom) and [apify/crawlee-got-scraping-client](https://github.com/apify/crawlee-got-scraping-client)). Unlike the other `@crawlee/*` packages, their versions don't move in lockstep with `crawlee`. All three start at 4.0.0, but each gets new versions only when it changes, so `@crawlee/jsdom@4.0.2` can be the newest release next to `crawlee@4.3.0`. They depend on the Crawlee packages they build on with a `^4.0.0` range, so they work with any Crawlee 4.x. Depend on them with a range like `^4.0.0` too, instead of pinning them to the version of `crawlee` you use.
 
 ## Only if you import from `@crawlee/core` directly
 

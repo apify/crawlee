@@ -7,8 +7,8 @@ import RunnableCodeBlock from '@site/src/components/RunnableCodeBlock';
 import ApiLink from '@site/src/components/ApiLink';
 import CrawlSource from '!!raw-loader!roa-loader!./crawl-single-url.ts';
 
-This example uses the [`got-scraping`](https://github.com/apify/got-scraping) npm package
-to grab the HTML of a web page.
+This example uses the [`impit`](https://github.com/apify/impit) npm package, the HTTP client behind Crawlee's default `ImpitHttpClient`,
+to grab the HTML of a web page while impersonating a browser.
 
 <RunnableCodeBlock className="language-js" type="cheerio">
 	{CrawlSource}
