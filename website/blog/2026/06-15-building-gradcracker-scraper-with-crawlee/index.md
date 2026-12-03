@@ -58,7 +58,7 @@ const gradcrackerUrls = locations.flatMap((location) => {
 });
 ```
 
-Each one gets labeled as a `gradcracker-list-page` and fed into the crawler. From there, the router takes over – list pages [enqueue](https://crawlee.dev/js/api/core/function/enqueueLinks) individual job pages, job pages scrape content and handle the apply button. Clean handoffs, no manual state management. This is the part where Crawlee genuinely earns its keep.
+Each one gets labeled as a `gradcracker-list-page` and fed into the crawler. From there, the router takes over – list pages [enqueue](https://crawlee.dev/js/api/3.18/core/function/enqueueLinks) individual job pages, job pages scrape content and handle the apply button. Clean handoffs, no manual state management. This is the part where Crawlee genuinely earns its keep.
 
 It worked. The first run pulled real data. I was happy.
 
