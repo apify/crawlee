@@ -1,5 +1,6 @@
 import type { Dictionary, IHttpClient } from '@crawlee/types';
 import { downloadListOfUrls } from '@crawlee/utils';
+import { isAllowedUrlScheme } from '@crawlee/utils/internal';
 import { z } from 'zod';
 
 import type { Configuration } from '../configuration.js';
@@ -753,6 +754,11 @@ export class RequestList implements IRequestLoader {
             request = source as RequestOptions;
         } else {
             throw new Error(`Cannot create Request from type: ${type}`);
+        }
+
+        if (!isAllowedUrlScheme(request.url)) {
+            this.#log.warning(`Invalid request encountered in the request list: ${request.url}`);
+            return;
         }
 
         const hasUniqueKey = Reflect.has(Object(source), 'uniqueKey');

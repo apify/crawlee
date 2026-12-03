@@ -228,6 +228,31 @@ describe('RequestList', () => {
         expect(mockHttpClient.sendRequest.mock.calls[0][0].url).toBe('http://example.com/list-1');
     });
 
+    test('skips sources with a non-http(s) URL', async () => {
+        const requestList = await RequestList.open(null, [
+            'file:///etc/passwd',
+            { url: 'javascript:alert(1)' },
+            { url: 'ftp://example.com/file.txt' },
+            { url: 'not a url' },
+            { url: 'https://example.com/ok' },
+        ]);
+
+        await expect(requestList.getTotalCount()).resolves.toBe(1);
+        expect(await requestList.fetchNextRequest()).toMatchObject({ url: 'https://example.com/ok' });
+        expect(await requestList.fetchNextRequest()).toBe(null);
+    });
+
+    test('rejects a non-http(s) `requestsFromUrl`', async () => {
+        await expect(
+            RequestList.open({
+                sources: [{ requestsFromUrl: 'file:///etc/passwd' }],
+                httpClient: mockHttpClient,
+            }),
+        ).rejects.toThrow(/Cannot fetch a request list from file:\/\/\/etc\/passwd/);
+
+        expect(mockHttpClient.sendRequest).not.toBeCalled();
+    });
+
     test('should use the defined proxy server when using `requestsFromUrl`', async () => {
         const proxyUrls = ['http://proxyurl.usedforthe.download', 'http://another.proxy.url'];
 
@@ -743,6 +768,23 @@ describe('Request', () => {
 
         expect(request).toMatchObject({ errorMessages: [null], handledAt: '2026-01-01T00:00:00.000Z' });
         expect(request.payload).toBeInstanceOf(Uint8Array);
+    });
+
+    test.each([
+        'file:///etc/passwd',
+        'javascript:alert(1)',
+        'data:text/html,<h1>hi</h1>',
+        'ftp://example.com/file.txt',
+        'about:blank',
+        'example.com',
+    ])('rejects the non-http(s) URL %s', (url) => {
+        expect(() => new Request({ url })).toThrow(/unsupported URL scheme/);
+    });
+
+    test('fromSchema rejects a stored request with a non-http(s) URL', () => {
+        expect(() => Request.fromSchema({ url: 'file:///etc/passwd', uniqueKey: 'file:///etc/passwd' })).toThrow(
+            /unsupported URL scheme/,
+        );
     });
 
     test('useExtendedUniqueKey tells apart requests to the same URL with different payloads', () => {

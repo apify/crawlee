@@ -7,7 +7,7 @@ import { httpClient as httpClientSchema } from './schemas.js';
 import { parseArgument } from './validation.js';
 
 const downloadListOfUrlsOptionsSchema = z.strictObject({
-    url: z.url(),
+    url: z.url({ protocol: /^https?$/ }),
     encoding: z.string().default('utf8'),
     urlRegExp: z.instanceof(RegExp).default(URL_NO_COMMAS_REGEX),
     proxyUrl: z.string().optional(),

@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 
 import type { AllowedHttpMethods, Dictionary, RequestSchema } from '@crawlee/types';
 import type { EnqueueStrategy } from '@crawlee/utils';
+import { isAllowedUrlScheme, UNSUPPORTED_SCHEME_MESSAGE } from '@crawlee/utils/internal';
 import type { IsEqual } from 'type-fest';
 import { z } from 'zod';
 
@@ -196,6 +197,10 @@ class CrawleeRequest<UserData extends Dictionary = Dictionary> {
             enqueueStrategy,
             crawlDepth,
         } = options;
+
+        if (!isAllowedUrlScheme(url)) {
+            throw new TypeError(`Invalid request URL '${url}': ${UNSUPPORTED_SCHEME_MESSAGE}.`);
+        }
 
         let { method = 'GET' } = options;
 

@@ -59,7 +59,8 @@ export enum EnqueueStrategy {
 /** Reusable suffix for log messages explaining why a non-`http(s)` URL was rejected. */
 export const UNSUPPORTED_SCHEME_MESSAGE = 'unsupported URL scheme (only http and https are allowed)';
 
-const ALLOWED_SCHEMES = new Set(['http:', 'https:']);
+/** URL schemes Crawlee accepts for fetching and enqueuing. */
+export const ALLOWED_SCHEMES: ReadonlySet<string> = new Set(['http:', 'https:']);
 
 function toUrl(value: string | URL): URL | null {
     if (value instanceof URL) {
@@ -71,6 +72,12 @@ function toUrl(value: string | URL): URL | null {
     } catch {
         return null;
     }
+}
+
+/** Return whether `url` is a parseable URL with a scheme Crawlee accepts (`http` or `https`). */
+export function isAllowedUrlScheme(url: string | URL): boolean {
+    const parsed = toUrl(url);
+    return parsed !== null && ALLOWED_SCHEMES.has(parsed.protocol);
 }
 
 /** Strip a trailing dot so `example.com.` equals `example.com`. */
@@ -126,7 +133,7 @@ export function filterUrl(
 ): { allowed: boolean; reason?: string } {
     const targetUrl = toUrl(target);
 
-    if (targetUrl === null || !ALLOWED_SCHEMES.has(targetUrl.protocol)) {
+    if (targetUrl === null || !isAllowedUrlScheme(targetUrl)) {
         return { allowed: false, reason: UNSUPPORTED_SCHEME_MESSAGE };
     }
 
