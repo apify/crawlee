@@ -12,6 +12,10 @@ Applies when you use `RequestList` or `SitemapRequestList`, pass `requestList` /
 
 The request loader/manager interfaces have been reworked. See the new [Request loaders](../../guides/request-loaders.mdx) guide for the full picture.
 
+### Only `http` and `https` URLs are accepted
+
+`new Request()` and `Request.fromSchema()` throw for a URL whose scheme is not `http:` or `https:`, including a URL without a scheme (`example.com`) and `about:blank`. `RequestList` skips such sources with a warning, `requestsFromUrl` and `downloadListOfUrls()` reject such a list URL, and the HTTP clients refuse to fetch or follow a redirect to one. `enqueueLinks()` drops links such as `mailto:` or `javascript:` with a single warning per call and no longer reports them to `onSkippedRequest`.
+
 ### `RequestQueue.addRequestsBatched` no longer retries rejected requests
 
 Requests that the storage backend reports as unprocessed are now warned about and skipped after the first attempt, instead of being retried a bounded number of times. What a backend reports as unprocessed is a semantic rejection (typically malformed request data) that re-sending cannot fix — retrying transient failures is the storage backend's own responsibility.

@@ -1,6 +1,6 @@
 import type { Dictionary, IHttpClient } from '@crawlee/types';
 import { downloadListOfUrls } from '@crawlee/utils';
-import { isAllowedUrlScheme } from '@crawlee/utils/internal';
+import { isAllowedUrlScheme, UNSUPPORTED_SCHEME_MESSAGE } from '@crawlee/utils/internal';
 import { z } from 'zod';
 
 import type { Configuration } from '../configuration.js';
@@ -757,7 +757,7 @@ export class RequestList implements IRequestLoader {
         }
 
         if (!isAllowedUrlScheme(request.url)) {
-            this.#log.warning(`Invalid request encountered in the request list: ${request.url}`);
+            this.#log.warning(`Skipping request list source '${request.url}': ${UNSUPPORTED_SCHEME_MESSAGE}.`);
             return;
         }
 

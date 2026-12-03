@@ -851,6 +851,21 @@ describe('BasicCrawler', () => {
 
             expect(robotsTxtLookups).toEqual(['https://example.com/1/']);
         });
+
+        it('drops non-http(s) links without reporting them to onSkippedRequest, warning once', async () => {
+            const warning = vi.spyOn(crawler.log, 'warning');
+
+            await crawler.addRequests(
+                ['mailto:foo@example.com', 'javascript:alert(1)', 'tel:+123', 'https://example.com/1/'],
+                { ...options, baseUrl: 'https://example.com/', strategy: 'same-hostname' },
+            );
+
+            expect(drainedRequests.map((r) => r.url)).toEqual(['https://example.com/1/']);
+            expect(onSkippedRequestMock).not.toBeCalled();
+
+            const schemeWarnings = warning.mock.calls.filter(([message]) => message.includes('unsupported URL scheme'));
+            expect(schemeWarnings).toHaveLength(1);
+        });
     });
 
     describe('addRequests() background skip reporting', () => {
