@@ -51,6 +51,27 @@ describe('explicit crawler IDs', () => {
 
         expect(() => new BasicCrawler({ id: 'listing' })).toThrow('Crawler ID "listing" is already in use');
     });
+
+    test('rejects an ID generated for a crawler without one', async () => {
+        const { BasicCrawler } = await importFresh();
+
+        new BasicCrawler();
+
+        expect(() => new BasicCrawler({ id: '0' })).toThrow(
+            'Crawler ID "0" is already in use by a crawler created without an `id`',
+        );
+    });
+
+    test('does not generate an ID that is already in use', async () => {
+        const { BasicCrawler, EventType, serviceLocator } = await importFresh();
+        const listener = vitest.fn();
+        serviceLocator.getEventManager().on(EventType.STATUS_MESSAGE, listener);
+
+        new BasicCrawler({ id: '1' });
+        new BasicCrawler().setStatusMessage('hello');
+
+        expect(listener).toBeCalledWith(expect.objectContaining({ crawlerId: '2' }));
+    });
 });
 
 describe('components built by a crawler without an id', () => {

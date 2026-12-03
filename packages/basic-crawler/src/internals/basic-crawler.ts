@@ -596,7 +596,7 @@ export interface BasicCrawlerOptions<
      * own state. To make sure a crawler finds its state again after a script restart (e.g., during Apify
      * migrations), provide a stable, unique ID for each crawler instance. A warning is logged when more than one
      * crawler without an `id` uses `useState()`.
-     * Two live crawler instances in the same process cannot use the same explicit ID; the ID is freed by
+     * Two live crawler instances in the same process cannot use the same ID; the ID is freed by
      * {@apilink BasicCrawler.destroy|`destroy()`} (or `await using`).
      * Explicit IDs share one namespace with the generated ones, so avoid explicit IDs like `'0'` or `'1'`.
      *
@@ -738,8 +738,11 @@ export class BasicCrawler<
      */
     static #instanceCount = 0;
 
-    /** Explicit IDs of live crawlers, mapped to the crawler holding each. */
-    static readonly #explicitIds = new Map<string, object>();
+    /**
+     * IDs of live crawlers, mapped to the identity of the crawler holding each. Explicit and generated IDs share
+     * this namespace.
+     */
+    static readonly #idsInUse = new Map<string, CrawlerIdentity>();
 
     /**
      * Tracks crawler instances that accessed their state without having an explicit id.
@@ -1088,13 +1091,7 @@ export class BasicCrawler<
             serviceLocatorScope = bindMethodsToServiceLocator(scopedServiceLocator, this);
         }
 
-        if (id !== undefined) {
-            if (BasicCrawler.#explicitIds.has(id)) {
-                throw new Error(`Crawler ID "${id}" is already in use`);
-            }
-
-            BasicCrawler.#explicitIds.set(id, this);
-        }
+        this.#identity = BasicCrawler.#claimIdentity(id);
 
         try {
             serviceLocatorScope.enterScope();
@@ -1107,9 +1104,6 @@ export class BasicCrawler<
 
             // Initialize the Configuration instance to avoid lazy loading in the components
             serviceLocator.getConfiguration();
-
-            const instanceIndex = BasicCrawler.#instanceCount++;
-            this.#identity = { instanceIndex, hasExplicitId: id !== undefined, id: id ?? String(instanceIndex) };
 
             if (requestManager !== undefined && (requestList !== undefined || requestQueue !== undefined)) {
                 throw new Error(
@@ -1397,12 +1391,48 @@ export class BasicCrawler<
                     }),
                 );
         } catch (error) {
-            if (id !== undefined) {
-                BasicCrawler.#explicitIds.delete(id);
-            }
+            BasicCrawler.#releaseIdentity(this.#identity);
             throw error;
         } finally {
             serviceLocatorScope.exitScope();
+        }
+    }
+
+    /**
+     * Reserves the ID of a new crawler until {@apilink BasicCrawler.destroy|`destroy()`}. An explicit ID must not be
+     * in use yet, and a generated one skips the creation indices that explicit IDs already took.
+     */
+    static #claimIdentity(id: string | undefined): CrawlerIdentity {
+        const holder = id === undefined ? undefined : BasicCrawler.#idsInUse.get(id);
+
+        if (holder !== undefined) {
+            const otherCrawler = holder.hasExplicitId
+                ? 'another crawler instance'
+                : 'a crawler created without an `id`, which uses its creation index as its ID';
+            const remedy = holder.hasExplicitId ? 'a different `id`' : 'an `id` that is not a plain number';
+
+            throw new Error(
+                `Crawler ID "${id}" is already in use by ${otherCrawler}. A crawler keeps its persisted state ` +
+                    `under its ID (e.g. the "CRAWLEE_STATE_${id}" record of \`useState()\`), so two crawlers ` +
+                    `cannot share one. Pass ${remedy}, or call \`destroy()\` on the other crawler first.`,
+            );
+        }
+
+        const instanceIndex = BasicCrawler.#instanceCount++;
+        let generatedId = instanceIndex;
+        while (id === undefined && BasicCrawler.#idsInUse.has(String(generatedId))) {
+            generatedId++;
+        }
+
+        const identity = { instanceIndex, hasExplicitId: id !== undefined, id: id ?? String(generatedId) };
+        BasicCrawler.#idsInUse.set(identity.id, identity);
+        return identity;
+    }
+
+    /** Frees a crawler's ID, unless a newer crawler has taken it since - after a repeated `destroy()`, say. */
+    static #releaseIdentity(identity: CrawlerIdentity) {
+        if (BasicCrawler.#idsInUse.get(identity.id) === identity) {
+            BasicCrawler.#idsInUse.delete(identity.id);
         }
     }
 
@@ -3089,11 +3119,7 @@ export class BasicCrawler<
             // An abandoned run - one whose `run()` never returned - would otherwise keep dispatching requests.
             await this.#run?.end();
         } finally {
-            const { id, hasExplicitId } = this.#identity;
-            // Checked, so that a repeated `destroy()` doesn't free an ID a newer crawler has taken since.
-            if (hasExplicitId && BasicCrawler.#explicitIds.get(id) === this) {
-                BasicCrawler.#explicitIds.delete(id);
-            }
+            BasicCrawler.#releaseIdentity(this.#identity);
         }
     }
 
