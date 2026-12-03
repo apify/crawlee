@@ -17,23 +17,23 @@ This page summarizes the breaking changes in Crawlee v4. There are many, so the 
 
 ## Upgrade with an AI coding tool
 
-The v4 CLI prints a migration prompt for an AI coding tool. Run the latest CLI (a pinned `crawlee@4` works too) from the directory of the project you are migrating, then paste the output into a tool that can read your project:
+The `@crawlee/upgrade` package prints a migration prompt for an AI coding tool. Run it from the directory of the project you are migrating, then paste the output into a tool that can read your project:
 
 ```sh
-npx crawlee@latest upgrade
+npx @crawlee/upgrade@latest
 ```
 
-The command works both before and after you bump the Crawlee dependencies. Once they are on v4, the project's own CLI has the command too, so `npx crawlee upgrade` is enough.
+The command works both before and after you bump the Crawlee dependencies. The v4 CLI exposes it as `crawlee upgrade` too, so `npx crawlee@latest upgrade` prints the same prompt. Keep the `@latest`: without it, npx can reuse an older copy from its cache or from the project's `node_modules`, which only knows the migrations that existed when it was released.
 
 The prompt only contains instructions. They ask the tool to inspect the project, plan, migrate and verify, and to ask once before creating a Git branch and making incremental commits.
 
 Adjust the command to your situation:
 
-- **Your tool can only read files inside the project.** The prompt links guides in the npx cache. Run `npx crawlee@latest upgrade --export <dir>` to copy them into a directory of your choice and have the prompt link that copy.
+- **Your tool can only read files inside the project.** The prompt links guides in the npx cache. Run `npx @crawlee/upgrade@latest --export <dir>` to copy them into a directory of your choice and have the prompt link that copy.
 - **The project is a package in a workspace.** Run the command from that package's directory, not the workspace root.
-- **The command cannot tell which major you are on.** It reads the Crawlee runtime dependencies from the nearest `package.json`, preferring installed versions that match the declared ranges. When that is ambiguous, name the starting major: `npx crawlee@latest upgrade --from 3`.
+- **The command cannot tell which major you are on.** It reads the Crawlee runtime dependencies from the nearest `package.json`, preferring installed versions that match the declared ranges. When that is ambiguous, name the starting major: `npx @crawlee/upgrade@latest --from 3`.
 - **The dependencies are already on v4.** The command cannot tell whether the code was migrated too, so it prints the v3 to v4 prompt anyway and the tool addresses whatever is left.
-- **A bare `npx crawlee upgrade` says the command does not exist.** A v3 project runs its local v3 CLI, which has no `upgrade`. Ask for the latest one: `npx crawlee@latest upgrade`.
+- **A bare `npx crawlee upgrade` says the command does not exist.** A v3 project runs its local v3 CLI, which has no `upgrade`. Use `npx @crawlee/upgrade@latest`.
 
 `--to` defaults to the newest bundled migration, and only v3 to v4 is bundled for now. As guides for later majors are added, the command completes and verifies each major before starting the next, and rejects a path with a missing guide rather than skipping a major.
 
@@ -98,7 +98,7 @@ Environment requirements, renamed options and behavior changes that nearly every
 
 Crawlee v4 is a native ESM package now. It can be still consumed from a CJS project, as long as you use TypeScript and Node.js version that supports `require(esm)`.
 
-### Node 22.13+ required
+### Node 22.15+ required
 
 Support for older node versions was dropped.
 
@@ -119,9 +119,9 @@ await Promise.all([a.run(), b.run()]);
 
 The hook calls the same `stop()` / `teardown()` / `destroy()` method as before, and those stay — untranspiled `await using` needs Node.js 24, and v4 supports Node.js 22.
 
-### TypeScript 5.8+ required
+### TypeScript 5.9+ required
 
-Support for older TypeScript versions was dropped. Crawlee ships compiled JavaScript, so this only affects type-checking against its type declaration files — plain JavaScript projects are unaffected. In particular, a CJS TypeScript project needs TypeScript 5.8+ to type-check a `require()` of an ESM package like Crawlee; older versions might still work if your project is also ESM.
+Support for older TypeScript versions was dropped. Crawlee ships compiled JavaScript, so this only affects type-checking against its type declaration files — plain JavaScript projects are unaffected. In particular, a CJS TypeScript project needs TypeScript 5.9+ to type-check a `require()` of an ESM package like Crawlee; older versions might still work if your project is also ESM.
 
 ### `CheerioRoot`, `CheerioAPI` and `Dictionary` are no longer exported from `crawlee`
 
@@ -872,7 +872,7 @@ const { productUrls } = await getSharedState();
 await productCrawler.run(productUrls);
 ```
 
-Don't give two crawlers the same `id` to share state. They would get the same `useState()` object, but the `id` also names their statistics and session pool records, so the two crawlers would overwrite each other's.
+Two crawlers can't share an `id`: the `id` also names their statistics and session pool records, so creating a crawler with the `id` of a live one throws. A finished `run()` doesn't free the `id`; `crawler.destroy()` (or `await using`) does.
 
 A crawler without an `id` finds its state after a restart or an Actor migration only when the script creates its crawlers in the same order every time. If it runs more than one crawler, give each a stable `id`. Crawlee logs a warning when more than one crawler without an `id` calls `useState()`.
 
@@ -1266,7 +1266,7 @@ Crawlee keeps its internal state in the default key-value store. These records n
 
 The `{id}` of `crawler.useState()` is the crawler's `id` option, or its creation index without one - see [Multiple crawler instances no longer share `useState()` state](#multiple-crawler-instances-no-longer-share-usestate-state).
 
-A `persistStateKey` or `persistRequestsKey` you pass to `RequestList` is used as it is, without the `SDK_` prefix v3 added, so a v4 run doesn't find the v3 record under `SDK_{key}`. The `{id}` of the statistics, the session pool, the rendering type predictor and the `ThrottlingRequestManager` comes from their `id` option. Without one, each class numbers its instances in creation order. The ones a crawler creates take the crawler's `id` option when it is set. Adaptive crawlers no longer share one rendering type model. The `ThrottlingRequestManager` stores its domain list under `CRAWLEE_THROTTLED_DOMAINS_{id}` and opens its per-domain queues under the alias `throttled-{id}-{domain}`.
+A `persistStateKey` or `persistRequestsKey` you pass to `RequestList` is used as it is, without the `SDK_` prefix v3 added, so a v4 run doesn't find the v3 record under `SDK_{key}`. The `{id}` of the statistics, the session pool, the rendering type predictor and the `ThrottlingRequestManager` comes from their `id` option. Without one, each class numbers its instances in creation order. The ones a crawler creates take the crawler's `id` option when it is set. The numbers don't follow the crawler's own creation order: a crawler without an `id` created after one with an explicit `id` persists its statistics under `CRAWLEE_CRAWLER_STATISTICS_0`, and a standalone `Statistics` created before it takes `_0` and pushes the crawler to `_1`. Adaptive crawlers no longer share one rendering type model. The `ThrottlingRequestManager` stores its domain list under `CRAWLEE_THROTTLED_DOMAINS_{id}` and opens its per-domain queues under the alias `throttled-{id}-{domain}`.
 
 v4 doesn't read the v3 keys. Resuming a v3 crawl on v4 is not supported, so finish or discard in-flight crawls before upgrading.
 
@@ -1296,7 +1296,7 @@ See [Upgrading to v4: crawler statistics](./statistics.md) for the details.
 
 ## Only if you wrote a custom HTTP client or used `got-scraping` directly
 
-Applies when you implemented `BaseHttpClient` yourself, or imported `gotScraping` from `@crawlee/utils`. `BaseHttpClient` moved to `@crawlee/http-client` and is built around a single `fetch()` method returning a native `Response`. The `got-scraping` client lives in the opt-in `@crawlee/got-scraping-client` package, and `gotScraping` is no longer exported from `@crawlee/utils`.
+Applies when you implemented `BaseHttpClient` yourself, or imported `gotScraping` from `@crawlee/utils`. `BaseHttpClient` moved to `@crawlee/http-client` and is built around a single `fetch()` method returning a native `Response`, or you can implement the `IHttpClient` interface from `@crawlee/types` directly. The `got-scraping` client lives in the opt-in `@crawlee/got-scraping-client` package, which is [released from its own repository](#packages-released-from-their-own-repositories), and `gotScraping` is no longer exported from `@crawlee/utils`.
 
 See [Upgrading to v4: HTTP clients](./http-clients.md) for the details.
 
@@ -1345,6 +1345,10 @@ npm install @crawlee/jsdom @crawlee/linkedom
 ```
 
 The `crawlee` meta-package no longer re-exports them.
+
+### Packages released from their own repositories
+
+`@crawlee/jsdom`, `@crawlee/linkedom` and `@crawlee/got-scraping-client` are released from their own repositories ([apify/crawlee-jsdom](https://github.com/apify/crawlee-jsdom), [apify/crawlee-linkedom](https://github.com/apify/crawlee-linkedom) and [apify/crawlee-got-scraping-client](https://github.com/apify/crawlee-got-scraping-client)). Unlike the other `@crawlee/*` packages, their versions don't move in lockstep with `crawlee`. All three start at 4.0.0, but each gets new versions only when it changes, so `@crawlee/jsdom@4.0.2` can be the newest release next to `crawlee@4.3.0`. They depend on the Crawlee packages they build on with a `^4.0.0` range, so they work with any Crawlee 4.x. Depend on them with a range like `^4.0.0` too, instead of pinning them to the version of `crawlee` you use.
 
 ## Only if you import from `@crawlee/core` directly
 

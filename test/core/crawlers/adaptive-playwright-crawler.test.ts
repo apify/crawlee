@@ -181,13 +181,19 @@ describe('AdaptivePlaywrightCrawler', () => {
         lastDynamicRequestUserAgent = undefined;
     });
 
+    // Frees the fixed `id` of the crawlers built by `makeOneshotCrawler` for the next test.
+    const crawlersToDestroy: AdaptivePlaywrightCrawler[] = [];
+    afterEach(async () => {
+        await Promise.all(crawlersToDestroy.splice(0).map(async (crawler) => crawler.destroy()));
+    });
+
     // Test setup helpers
     const makeOneshotCrawler = async (
         options: Required<Pick<AdaptivePlaywrightCrawlerOptions, 'requestHandler' | 'renderingTypePredictor'>> &
             Partial<AdaptivePlaywrightCrawlerOptions>,
         sources: string[],
-    ) =>
-        new AdaptivePlaywrightCrawler({
+    ) => {
+        const crawler = new AdaptivePlaywrightCrawler({
             id: 'adaptive-crawler',
             renderingTypeDetectionRatio: 0.1,
             maxConcurrency: 1,
@@ -196,6 +202,9 @@ describe('AdaptivePlaywrightCrawler', () => {
             requestList: await RequestList.open({ sources }),
             ...options,
         });
+        crawlersToDestroy.push(crawler);
+        return crawler;
+    };
 
     const makeRiggedRenderingTypePredictor = (prediction: {
         detectionProbabilityRecommendation: number;
