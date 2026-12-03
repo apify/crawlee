@@ -1,10 +1,14 @@
+import { createRequire } from 'node:module';
+
 import type { Dictionary } from '@crawlee/types';
 import { isTypeValid, parse as parseContentType } from 'content-type';
-import JSON5 from 'json5';
+import type JSON5 from 'json5';
 
 import { jsonStringifyExtended } from '@apify/utilities';
 
 import { isBuffer, isStream } from '../byte-utils.js';
+
+const require = createRequire(import.meta.url);
 
 const CONTENT_TYPE_JSON = 'application/json';
 const STRINGIFIABLE_CONTENT_TYPE_RXS = [new RegExp(`^${CONTENT_TYPE_JSON}$`, 'i'), /^application\/.*xml$/i, /^text\//i];
@@ -102,7 +106,15 @@ export function parseValue(
     // may hand us one directly), avoiding a needless re-encode round-trip.
     const dataString = typeof body === 'string' ? body : isomorphicBufferToString(body, charset);
 
-    return contentType === CONTENT_TYPE_JSON ? JSON5.parse(dataString) : dataString;
+    if (contentType !== CONTENT_TYPE_JSON) return dataString;
+
+    // Stored records are plain JSON; JSON5 is only for hand-written files (comments, trailing commas,
+    // a BOM). It is slow and `console.warn`s on U+2028/U+2029, so it must not be the first choice.
+    try {
+        return JSON.parse(dataString);
+    } catch {
+        return (require('json5') as typeof JSON5).parse(dataString);
+    }
 }
 
 function isomorphicBufferToString(buffer: Buffer | ArrayBuffer, encoding: BufferEncoding): string {

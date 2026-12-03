@@ -146,10 +146,14 @@ export class KeyValueStoreBackend extends CachedIdClient implements storage.KeyV
         // byte transport and does not infer content types.
         const contentType = record.contentType ?? 'application/octet-stream';
 
-        // Stream the value straight to disk without buffering it all into memory. The native client
-        // consumes a Web `ReadableStream`, so convert the Node `Readable` we get from the frontend.
+        // Stream the value straight to disk; the native client consumes a Web `ReadableStream`.
         if (isStream(value)) {
-            const webStream = Readable.toWeb(value as Readable) as ReadableStream<Uint8Array>;
+            // Non-object mode turns string chunks into bytes, which the native client's size count relies on.
+            const readable =
+                value instanceof Readable && !value.readableObjectMode && !value.readableEncoding
+                    ? value
+                    : Readable.from(value as AsyncIterable<Uint8Array | string>, { objectMode: false });
+            const webStream = Readable.toWeb(readable) as ReadableStream<Uint8Array>;
             await this.#nativeBackend.setValueStream(key, webStream, contentType);
             return;
         }

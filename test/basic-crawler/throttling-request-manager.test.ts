@@ -9,13 +9,13 @@ import { vi } from 'vitest';
 import {
     KeyValueStore,
     MemoryStorageBackend,
+    Request,
     RequestQueue,
     serviceLocator,
     withStorageTransaction,
 } from '@crawlee/core';
 import { sleep } from '@crawlee/utils';
 import { FileSystemStorageBackend } from '@crawlee/fs-storage';
-import { BaseHttpClient } from '@crawlee/http-client';
 
 describe('ThrottlingRequestManager', () => {
     beforeEach(() => {
@@ -142,7 +142,11 @@ describe('ThrottlingRequestManager', () => {
             }
         }
 
-        const result = await manager.addRequestsBatched(urls(), { batchSize: 2, maxNewRequests: 4 });
+        const result = await manager.addRequestsBatched(urls(), {
+            batchSize: 2,
+            maxNewRequests: 4,
+            waitForAllRequestsToBeAdded: true,
+        });
 
         expect(await manager.getTotalCount()).toBe(4);
         expect(result.requestsOverLimit).toHaveLength(6);
@@ -247,10 +251,10 @@ describe('ThrottlingRequestManager', () => {
 
         // The inner queue downloads the lists, so serve them locally: whatever a live host returns (an empty
         // list, an error) would be logged through the same spied logger.
-        const httpClient = Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+        const httpClient = {
             sendRequest: vitest.fn(async () => new Response('https://example.com/1\nhttps://example.com/2')),
             stream: vitest.fn(async () => new Response()),
-        });
+        };
 
         const manager = new ThrottlingRequestManager({
             inner: await RequestQueue.open({ name: 'inner-queue' }, { httpClient }),
@@ -414,25 +418,23 @@ describe('ThrottlingRequestManager', () => {
             expect(factory).toHaveBeenCalledTimes(1);
         });
 
-        test('is not forced by bookkeeping', async () => {
-            const factory = vitest.fn(async () => createQueue());
-            const manager = new ThrottlingRequestManager({ ...throttling, inner: factory });
-
-            await manager.purge();
-            await manager.setExpectedRequestProcessingTimeSecs(600);
-            await manager.drop();
-
-            expect(factory).not.toHaveBeenCalled();
-            expect(manager.innerManager).toBeUndefined();
-        });
-
-        test('receives an expected-processing-time hint given before it was resolved', async () => {
+        test.each(['purge', 'drop'] as const)('is opened and reached by %s()', async (method) => {
             const inner = await createQueue();
-            const setHint = vitest.spyOn(inner, 'setExpectedRequestProcessingTimeSecs');
+            const spy = vitest.spyOn(inner, method);
             const manager = new ThrottlingRequestManager({ ...throttling, inner: () => inner });
 
-            await manager.setExpectedRequestProcessingTimeSecs(600);
-            expect(setHint).not.toHaveBeenCalled();
+            await manager[method]();
+
+            expect(spy).toHaveBeenCalledTimes(1);
+        });
+
+        test('receives an expected-processing-time hint given before it was resolved, without being opened by it', async () => {
+            const inner = await createQueue();
+            const setHint = vitest.spyOn(inner, 'setExpectedRequestProcessingTime');
+            const manager = new ThrottlingRequestManager({ ...throttling, inner: () => inner });
+
+            await manager.setExpectedRequestProcessingTime(600);
+            expect(manager.innerManager).toBeUndefined();
 
             await manager.fetchNextRequest();
 
@@ -513,7 +515,7 @@ describe('ThrottlingRequestManager', () => {
         });
     });
 
-    test('extendRequestProcessingTimeSecs reaches the manager holding the request without disturbing its routing', async () => {
+    test('extendRequestProcessingTime reaches the manager holding the request without disturbing its routing', async () => {
         // The file-system backend actually locks fetched requests, so the spies observe
         // the real forwarding without replacing it.
         const tmpLocation = resolve(import.meta.dirname, './tmp/extend-routing');
@@ -542,15 +544,18 @@ describe('ThrottlingRequestManager', () => {
             expect(fromInner.url).toBe('https://example.com/inner');
 
             // Re-opening the deterministic alias yields the same cached frontend the manager routes to.
-            const subQueue = await RequestQueue.open({ alias: 'throttled-example.com' }, { storageBackend });
-            const innerSpy = vi.spyOn(inner.backend, 'extendRequestProcessingTimeSecs');
-            const subSpy = vi.spyOn(subQueue.backend, 'extendRequestProcessingTimeSecs');
+            const subQueue = await RequestQueue.open(
+                { alias: `throttled-${manager.id}-example.com` },
+                { storageBackend },
+            );
+            const innerSpy = vi.spyOn(inner.backend, 'extendRequestProcessingTime');
+            const subSpy = vi.spyOn(subQueue.backend, 'extendRequestProcessingTime');
 
-            await expect(manager.extendRequestProcessingTimeSecs(routed, 30)).resolves.toBe(true);
+            await expect(manager.extendRequestProcessingTime(routed, 30)).resolves.toBe(true);
             expect(subSpy).toHaveBeenCalledExactlyOnceWith(routed.id, 30);
             expect(innerSpy).not.toHaveBeenCalled();
 
-            await expect(manager.extendRequestProcessingTimeSecs(fromInner, 30)).resolves.toBe(true);
+            await expect(manager.extendRequestProcessingTime(fromInner, 30)).resolves.toBe(true);
             expect(innerSpy).toHaveBeenCalledExactlyOnceWith(fromInner.id, 30);
             expect(subSpy).toHaveBeenCalledTimes(1);
 
@@ -631,6 +636,27 @@ describe('ThrottlingRequestManager', () => {
         expect(await readyAt(manager)).toBe(Date.now() + 10_000);
     });
 
+    test('a request getting through restarts the backoff exponent', async () => {
+        const manager = new ThrottlingRequestManager({
+            inner: await createQueue(),
+            domains: ['example.com'],
+            baseDelaySecs: 10,
+        });
+        await manager.addRequest({ url: 'https://example.com/1' });
+        await manager.addRequest({ url: 'https://example.com/2' });
+        const request = await pollForNextRequest(manager);
+        freezeClock();
+
+        // Part of a burst comes back 429 while the rest is still being served; once that lands, the next
+        // burst's 429 is a fresh one - concurrency over the domain's rate must not double the delay forever.
+        manager.recordPacingSignal({ url: 'https://example.com/2', reason: 'rateLimited' });
+        advanceClock(11_000);
+        await manager.markRequestAsHandled(request);
+        manager.recordPacingSignal({ url: 'https://example.com/2', reason: 'rateLimited' });
+
+        expect(await readyAt(manager)).toBe(Date.now() + 10_000);
+    });
+
     test('caps the delay at maxDelaySecs', async () => {
         const manager = new ThrottlingRequestManager({
             inner: await createQueue(),
@@ -660,15 +686,158 @@ describe('ThrottlingRequestManager', () => {
         expect(Date.now() - start).toBeLessThan(1000);
     });
 
+    describe('AIMD concurrency cap', () => {
+        beforeEach(() => {
+            freezeClock();
+        });
+
+        test('halves the cap once per unsuppressed 429, ignores pre-backoff stragglers, and regrows on success', async () => {
+            const manager = new ThrottlingRequestManager({
+                inner: await createQueue(),
+                domains: ['example.com'],
+                baseDelaySecs: 2,
+            });
+
+            for (let i = 0; i < 15; i++) {
+                await manager.addRequest({ url: `https://example.com/${i}` });
+            }
+
+            // Seven requests are in flight when the domain starts answering 429 -> cap = max(1, floor(7 / 2)) = 3.
+            const initialBurst = await Promise.all(Array.from({ length: 7 }, async () => manager.fetchNextRequest()));
+            const inFlight = initialBurst.filter((req): req is Request => req !== null);
+            expect(inFlight).toHaveLength(7);
+
+            // Four of the seven come back 429, but they describe one rate-limit event, so only the first halves the cap.
+            for (const req of inFlight.slice(3)) {
+                manager.recordPacingSignal({ url: req.url, reason: 'rateLimited' });
+                // Pass a cloned instance (as BasicCrawler does) and call reclaim twice (as its safety net can).
+                const copy = Request.fromSchema(req);
+                await manager.reclaimRequest(copy, { forefront: true });
+                await manager.reclaimRequest(copy, { forefront: true });
+            }
+
+            // The three pre-backoff requests that made it through finish during the backoff without raising the new cap.
+            advanceClock(500);
+            for (const req of inFlight.slice(0, 3)) {
+                await manager.markRequestAsHandled(Request.fromSchema(req));
+            }
+
+            advanceClock(1_500);
+            const postBackoff = await Promise.all(Array.from({ length: 5 }, async () => manager.fetchNextRequest()));
+            const wave = postBackoff.filter((req): req is Request => req !== null);
+            expect(wave).toHaveLength(3);
+
+            for (const req of wave) {
+                await manager.markRequestAsHandled(req);
+            }
+            await manager.markRequestAsHandled((await manager.fetchNextRequest())!);
+
+            const nextWave = await Promise.all(Array.from({ length: 5 }, async () => manager.fetchNextRequest()));
+            expect(nextWave.filter(Boolean).length).toBeGreaterThan(wave.length);
+        });
+
+        /** Runs `beforeFetch` ahead of every sub-queue read. */
+        async function managerWithFetchHook(beforeFetch: () => Promise<void>) {
+            return new ThrottlingRequestManager({
+                inner: await createQueue(),
+                requestManagerOpener: async (identifier, options) => {
+                    const queue = await RequestQueue.open(identifier, options);
+                    const fetch = queue.fetchNextRequest.bind(queue);
+                    queue.fetchNextRequest = async (...args) => {
+                        await beforeFetch();
+                        return fetch(...args);
+                    };
+                    return queue;
+                },
+                domains: ['example.com'],
+                baseDelaySecs: 4,
+            });
+        }
+
+        test('caps concurrent fetches after a 429 backoff ends', async () => {
+            // The delay keeps every fetch suspended at once, so the slot has to be reserved before the `await`.
+            const manager = await managerWithFetchHook(async () => sleep(20));
+            for (let i = 0; i < 5; i++) {
+                await manager.addRequest({ url: `https://example.com/${i}` });
+            }
+
+            // Nothing in flight, so the cap drops to 1.
+            manager.recordPacingSignal({ url: 'https://example.com/0', reason: 'rateLimited' });
+            advanceClock(4_000);
+
+            const fetched = await Promise.all(Array.from({ length: 5 }, async () => manager.fetchNextRequest()));
+
+            expect(fetched.filter(Boolean)).toHaveLength(1);
+            expect(await manager.checkReadiness()).toEqual({ status: 'waiting' });
+        });
+
+        test('a failed fetch gives its slot back', async () => {
+            let fail = true;
+            const manager = await managerWithFetchHook(async () => {
+                if (fail) {
+                    fail = false;
+                    throw new Error('transient read error');
+                }
+            });
+            await manager.addRequest({ url: 'https://example.com/0' });
+
+            // Nothing in flight, so the cap drops to 1.
+            manager.recordPacingSignal({ url: 'https://example.com/0', reason: 'rateLimited' });
+            advanceClock(4_000);
+
+            await expect(manager.fetchNextRequest()).rejects.toThrow('transient read error');
+            // Straight away, with no clock advance - a slot kept by the failed read would hold the domain at its cap.
+            expect(await manager.fetchNextRequest()).not.toBeNull();
+        });
+
+        test('caps requests the inner manager holds for the domain too', async () => {
+            const inner = await createQueue();
+            const manager = new ThrottlingRequestManager({ inner, domains: ['example.com'], baseDelaySecs: 1 });
+
+            // Bypasses routing, as a `RequestList` transfer does.
+            for (let i = 0; i < 4; i++) {
+                await inner.addRequest({ url: `https://example.com/${i}` });
+            }
+
+            // Nothing in flight, so the cap drops to 1.
+            manager.recordPacingSignal({ url: 'https://example.com/0', reason: 'rateLimited' });
+            advanceClock(1_000);
+
+            const fetched = await Promise.all(Array.from({ length: 3 }, async () => manager.fetchNextRequest()));
+            expect(fetched.filter(Boolean)).toHaveLength(1);
+        });
+
+        test('a capped domain does not hide the wake-up of a cooling one', async () => {
+            const manager = new ThrottlingRequestManager({
+                inner: await createQueue(),
+                domains: ['capped.com', 'cooling.com'],
+                baseDelaySecs: 4,
+            });
+
+            await manager.addRequestsBatched([
+                { url: 'https://capped.com/1' },
+                { url: 'https://capped.com/2' },
+                { url: 'https://cooling.com/1' },
+            ]);
+
+            manager.recordPacingSignal({ url: 'https://capped.com/1', reason: 'rateLimited' });
+            advanceClock(4_000);
+            manager.recordPacingSignal({ url: 'https://cooling.com/1', reason: 'rateLimited' });
+
+            expect((await manager.fetchNextRequest())!.url).toBe('https://capped.com/1');
+            expect(await manager.checkReadiness()).toEqual({ status: 'waiting', readyAt: Date.now() + 4_000 });
+        });
+    });
+
     test('picks up requests left in per-domain sub-queues by a previous run (if purgeOnStart is not enabled)', async () => {
         const domains = ['example.com'];
 
-        const firstRun = new ThrottlingRequestManager({ inner: await createQueue(), domains });
+        const firstRun = new ThrottlingRequestManager({ id: 'restart', inner: await createQueue(), domains });
         await firstRun.addRequest({ url: 'https://example.com/left-behind' });
         expect(await firstRun.getPendingCount()).toBe(1);
 
-        // A restart builds a brand new manager over the same storage backend.
-        const secondRun = new ThrottlingRequestManager({ inner: await createQueue(), domains });
+        // A restart builds a brand new manager with the same ID over the same storage backend.
+        const secondRun = new ThrottlingRequestManager({ id: 'restart', inner: await createQueue(), domains });
 
         expect((await secondRun.checkReadiness()).status).toBe('ready');
         expect(await secondRun.getPendingCount()).toBe(1);
@@ -678,13 +847,13 @@ describe('ThrottlingRequestManager', () => {
     test('purge empties per-domain sub-queues it has not touched yet', async () => {
         const domains = ['example.com'];
 
-        const firstRun = new ThrottlingRequestManager({ inner: await createQueue(), domains });
+        const firstRun = new ThrottlingRequestManager({ id: 'purge', inner: await createQueue(), domains });
         await firstRun.addRequest({ url: 'https://example.com/stale' });
 
-        const subQueue = await RequestQueue.open({ alias: 'throttled-example.com' });
+        const subQueue = await RequestQueue.open({ alias: 'throttled-purge-example.com' });
         expect(await subQueue.getPendingCount()).toBe(1);
 
-        const secondRun = new ThrottlingRequestManager({ inner: await createQueue(), domains });
+        const secondRun = new ThrottlingRequestManager({ id: 'purge', inner: await createQueue(), domains });
         await secondRun.purge();
 
         expect(await subQueue.getPendingCount()).toBe(0);
@@ -696,13 +865,63 @@ describe('ThrottlingRequestManager', () => {
         const manager = new ThrottlingRequestManager({ inner, domains: ['example.com'] });
         await manager.addRequest({ url: 'https://example.com/stale' });
 
-        const subQueue = await RequestQueue.open({ alias: 'throttled-example.com' });
+        const subQueue = await RequestQueue.open({ alias: `throttled-${manager.id}-example.com` });
         expect(await subQueue.getPendingCount()).toBe(1);
 
         vitest.spyOn(inner, 'purge').mockRejectedValue(new Error('cannot empty a request queue in place'));
 
         await expect(manager.purge()).rejects.toThrow('cannot empty a request queue in place');
         expect(await subQueue.getPendingCount()).toBe(0);
+    });
+
+    describe('readiness during cooldown', () => {
+        beforeEach(() => {
+            freezeClock();
+        });
+
+        test('finishes as soon as the last request is handled', async () => {
+            const manager = new ThrottlingRequestManager({
+                inner: await createQueue(),
+                domains: ['example.com'],
+                minCrawlDelaySecs: 60,
+            });
+            await manager.addRequest({ url: 'https://example.com/1' });
+            await manager.markRequestAsHandled(await pollForNextRequest(manager));
+
+            expect(await manager.checkReadiness()).toEqual({ status: 'finished' });
+        });
+
+        test('waits while a domain has in-flight work', async () => {
+            const manager = new ThrottlingRequestManager({
+                inner: await createQueue(),
+                domains: ['example.com'],
+                minCrawlDelaySecs: 60,
+            });
+            await manager.addRequest({ url: 'https://example.com/1' });
+            await pollForNextRequest(manager);
+
+            expect(await manager.checkReadiness()).toEqual({ status: 'waiting', readyAt: Date.now() + 60_000 });
+        });
+
+        test('a finished domain does not set the wake-up time ahead of one with work left', async () => {
+            const manager = new ThrottlingRequestManager({ inner: await createQueue(), domains: 'all' });
+            for (const [domain, intervalMs] of [
+                ['finished.com', 10_000],
+                ['busy.com', 20_000],
+            ] as const) {
+                manager.recordPacingSignal({
+                    url: `https://${domain}/1`,
+                    reason: 'minInterval',
+                    intervalMs,
+                    scope: 'hostname',
+                });
+                await manager.addRequest({ url: `https://${domain}/1` });
+                await manager.markRequestAsHandled(await pollForNextRequest(manager));
+            }
+            await manager.addRequest({ url: 'https://busy.com/2' });
+
+            expect(await manager.checkReadiness()).toEqual({ status: 'waiting', readyAt: Date.now() + 20_000 });
+        });
     });
 
     describe('stall detection', () => {
@@ -748,7 +967,7 @@ describe('ThrottlingRequestManager', () => {
 
             // Its backoff has run out, so its own queue would happily hand the request over.
             advanceClock(1_000);
-            const subQueue = await RequestQueue.open({ alias: 'throttled-example.com' });
+            const subQueue = await RequestQueue.open({ alias: `throttled-${manager.id}-example.com` });
             await expect(subQueue.checkReadiness()).resolves.toEqual({ status: 'ready' });
 
             expect((await manager.checkReadiness()).status).toBe('stalled');
@@ -765,14 +984,69 @@ describe('ThrottlingRequestManager', () => {
             expect((await manager.checkReadiness()).status).toBe('ready');
         });
 
+        test('a domain cooling down with requests left holds off a stalling domain until its cooldown ends', async () => {
+            const manager = new ThrottlingRequestManager({
+                inner: await createQueue(),
+                domains: ['blocked.com', 'slow.com'],
+                baseDelaySecs: 10,
+                maxDomainStallSecs: 30,
+            });
+            await manager.addRequest({ url: 'https://blocked.com/1' });
+            manager.recordPacingSignal({ url: 'https://blocked.com/1', reason: 'rateLimited' });
+            await manager.addRequest({ url: 'https://slow.com/1' });
+
+            // `slow.com` starts its first backoff, then `blocked.com` refuses again past its stall window.
+            advanceClock(31_000);
+            manager.recordPacingSignal({ url: 'https://slow.com/1', reason: 'rateLimited' });
+            advanceClock(5_000);
+            manager.recordPacingSignal({ url: 'https://blocked.com/1', reason: 'rateLimited' });
+
+            const cooling = await manager.checkReadiness();
+            expect(cooling).toMatchObject({ status: 'waiting', readyAt: expect.any(Number) });
+
+            // Once `slow.com` can be dispatched again, the crawl has work to do.
+            advanceClock((cooling as { readyAt: number }).readyAt - Date.now());
+            expect((await manager.checkReadiness()).status).toBe('ready');
+
+            // With that request handled, only the stalling domain is left to report.
+            const request = (await manager.fetchNextRequest())!;
+            expect(request.url).toBe('https://slow.com/1');
+            await manager.markRequestAsHandled(request);
+            expect((await manager.checkReadiness()).status).toBe('stalled');
+        });
+
+        test('a stalling domain is not dispatched to while work elsewhere keeps the crawl alive', async () => {
+            const manager = await stallingManager();
+            await manager.addRequest({ url: 'https://example.com/1' });
+            manager.recordPacingSignal({ url: 'https://example.com/1', reason: 'rateLimited' });
+            stallFor(manager, 'https://example.com/1');
+            await manager.addRequest({ url: 'https://slow.com/1' });
+
+            // Its backoff lapsed long ago, but the crawl is not going to keep hammering a domain it has given up on.
+            advanceClock(1_000);
+            const slow = (await manager.fetchNextRequest())!;
+            expect(slow.url).toBe('https://slow.com/1');
+            expect(await manager.fetchNextRequest()).toBeNull();
+            await manager.markRequestAsHandled(slow);
+
+            // One window without a 429 earns it a single burst - which it refuses, so it is stalled again at once.
+            advanceClock(30_000);
+            const probe = (await manager.fetchNextRequest())!;
+            expect(probe.url).toBe('https://example.com/1');
+            manager.recordPacingSignal({ url: probe.url, reason: 'rateLimited' });
+            await manager.reclaimRequest(probe, { forefront: true });
+            expect((await manager.checkReadiness()).status).toBe('stalled');
+        });
+
         test('a handled request resets the clock', async () => {
             const manager = await stallingManager();
             await manager.addRequest({ url: 'https://example.com/1' });
             await manager.addRequest({ url: 'https://example.com/2' });
             manager.recordPacingSignal({ url: 'https://example.com/1', reason: 'rateLimited' });
             stallFor(manager, 'https://example.com/1');
-            advanceClock(1_000);
 
+            // The one burst it is granted per window lets a request through this time.
+            advanceClock(31_000);
             await manager.markRequestAsHandled((await manager.fetchNextRequest())!);
 
             expect((await manager.checkReadiness()).status).not.toBe('stalled');
@@ -1067,15 +1341,56 @@ describe('ThrottlingRequestManager', () => {
         });
 
         test('a restart reopens the queues of domains the previous run discovered', async () => {
-            const firstRun = new ThrottlingRequestManager({ inner: await createQueue(), domains: 'all' });
+            const firstRun = new ThrottlingRequestManager({
+                id: 'restart',
+                inner: await createQueue(),
+                domains: 'all',
+            });
             await firstRun.addRequest({ url: 'https://example.com/left-behind' });
 
             // A restart builds a brand new manager over the same storage backend, with nothing but the
             // persisted domain list to tell it that queue exists.
-            const secondRun = new ThrottlingRequestManager({ inner: await createQueue(), domains: 'all' });
+            const secondRun = new ThrottlingRequestManager({
+                id: 'restart',
+                inner: await createQueue(),
+                domains: 'all',
+            });
 
             expect(await secondRun.getPendingCount()).toBe(1);
             expect((await pollForNextRequest(secondRun)).url).toBe('https://example.com/left-behind');
+        });
+
+        test('the domain list is persisted under a key derived from the manager ID', async () => {
+            const named = new ThrottlingRequestManager({
+                id: 'my-manager',
+                inner: await createQueue(),
+                domains: 'all',
+            });
+            const generated = new ThrottlingRequestManager({ inner: await createQueue(), domains: 'all' });
+            await named.addRequest({ url: 'https://example.com/1' });
+            await generated.addRequest({ url: 'https://example.org/1' });
+
+            const store = await KeyValueStore.open();
+            expect(await store.getValue('CRAWLEE_THROTTLED_DOMAINS_my-manager')).toEqual(['example.com']);
+            expect(await store.getValue(`CRAWLEE_THROTTLED_DOMAINS_${generated.id}`)).toEqual(['example.org']);
+        });
+
+        test('managers with different IDs keep separate per-domain queues', async () => {
+            const domains = ['example.com'];
+            const first = new ThrottlingRequestManager({ id: 'first', inner: await createQueue(), domains });
+            const second = new ThrottlingRequestManager({ id: 'second', inner: await createQueue(), domains });
+            await first.addRequest({ url: 'https://example.com/first' });
+
+            expect(await second.getPendingCount()).toBe(0);
+            expect((await pollForNextRequest(first)).url).toBe('https://example.com/first');
+        });
+
+        test('a `-` in the manager ID does not make two queue aliases equal', async () => {
+            const first = new ThrottlingRequestManager({ id: 'a', inner: await createQueue(), domains: ['b-c.com'] });
+            const second = new ThrottlingRequestManager({ id: 'a-b', inner: await createQueue(), domains: ['c.com'] });
+            await first.addRequest({ url: 'https://b-c.com/first' });
+
+            expect(await second.getPendingCount()).toBe(0);
         });
 
         test('a domain is recorded before its first request lands in the sub-queue', async () => {
@@ -1132,6 +1447,184 @@ describe('ThrottlingRequestManager', () => {
 
         expect(Date.now() - start).toBeGreaterThanOrEqual(150);
         expect(req2.url).toBe('https://example.com/2');
+    });
+
+    describe('several robots.txt files pacing one domain', () => {
+        const crawlDelay = (origin: string, intervalMs: number) =>
+            ({ url: `${origin}/robots.txt`, reason: 'minInterval', intervalMs, scope: 'hostname' }) as const;
+
+        /** Sub-queue fetches wait on these, in order, so a test can hold one in flight. */
+        let gates: (() => Promise<void>)[];
+
+        function holdNextFetch() {
+            const entered = Promise.withResolvers<void>();
+            const released = Promise.withResolvers<void>();
+            gates.push(async () => {
+                entered.resolve();
+                return released.promise;
+            });
+            return { entered: entered.promise, release: released.resolve };
+        }
+
+        async function createManager(options: Partial<ThrottlingRequestManagerOptions<RequestQueue>> = {}) {
+            return new ThrottlingRequestManager({
+                inner: await createQueue(),
+                domains: 'all',
+                throttleBy: 'registrableDomain',
+                requestManagerOpener: async (identifier, openOptions) => {
+                    const queue = await RequestQueue.open(identifier, openOptions);
+                    const fetch = queue.fetchNextRequest.bind(queue);
+                    queue.fetchNextRequest = async (...args) => {
+                        await gates.shift()?.();
+                        return fetch(...args);
+                    };
+                    return queue;
+                },
+                ...options,
+            });
+        }
+
+        beforeEach(() => {
+            gates = [];
+            freezeClock();
+        });
+
+        test.each([
+            ['registrableDomain', 'https://www.example.com', 5_000, 'https://api.example.com', 9_000],
+            ['registrableDomain', 'https://api.example.com', 9_000, 'https://www.example.com', 5_000],
+            ['hostname', 'http://example.com', 5_000, 'https://example.com:8443', 9_000],
+            ['hostname', 'https://example.com:8443', 9_000, 'http://example.com', 5_000],
+        ] as const)(
+            'throttleBy: %s, %s (%ims) read before %s (%ims)',
+            async (throttleBy, first, firstMs, second, secondMs) => {
+                const manager = await createManager({ throttleBy });
+                manager.recordPacingSignal(crawlDelay(first, firstMs));
+                manager.recordPacingSignal(crawlDelay(second, secondMs));
+                await manager.addRequest({ url: `${first}/1` });
+                await manager.addRequest({ url: `${second}/1` });
+
+                await manager.fetchNextRequest();
+                expect(await readyAt(manager)).toBe(Date.now() + 9_000);
+            },
+        );
+
+        test.each([5_000, null])(
+            'a longer delay arriving after a dispatch paces from it (earlier: %s)',
+            async (earlier) => {
+                const manager = await createManager();
+                if (earlier) {
+                    manager.recordPacingSignal(crawlDelay('https://www.example.com', earlier));
+                }
+                await manager.addRequest({ url: 'https://www.example.com/1' });
+                await manager.addRequest({ url: 'https://api.example.com/1' });
+                const dispatchedAt = Date.now();
+                await manager.fetchNextRequest();
+
+                advanceClock(1_000);
+                manager.recordPacingSignal(crawlDelay('https://api.example.com', 9_000));
+
+                expect(await readyAt(manager)).toBe(dispatchedAt + 9_000);
+            },
+        );
+
+        test('a delay arriving while a dispatch is in flight paces from it', async () => {
+            const manager = await createManager();
+            await manager.addRequest({ url: 'https://www.example.com/1' });
+            await manager.addRequest({ url: 'https://api.example.com/1' });
+
+            const held = holdNextFetch();
+            const fetching = manager.fetchNextRequest();
+            await held.entered;
+            manager.recordPacingSignal(crawlDelay('https://api.example.com', 9_000));
+            held.release();
+            await fetching;
+
+            expect(await readyAt(manager)).toBe(Date.now() + 9_000);
+        });
+
+        test('an empty fetch is not a dispatch, even when it overlaps a real one', async () => {
+            const manager = await createManager();
+            await manager.addRequest({ url: 'https://www.example.com/1' });
+
+            const held = holdNextFetch();
+            const emptyFetch = manager.fetchNextRequest();
+            await held.entered;
+
+            advanceClock(1_000);
+            const dispatchedAt = Date.now();
+            await manager.fetchNextRequest();
+            held.release();
+            expect(await emptyFetch).toBeNull();
+
+            manager.recordPacingSignal(crawlDelay('https://api.example.com', 9_000));
+            await manager.addRequest({ url: 'https://api.example.com/1' });
+
+            expect(await readyAt(manager)).toBe(dispatchedAt + 9_000);
+        });
+
+        test('an empty fetch releases its slot but keeps an extension that arrived meanwhile', async () => {
+            const manager = await createManager();
+            manager.recordPacingSignal(crawlDelay('https://www.example.com', 5_000));
+            await manager.addRequest({ url: 'https://www.example.com/1' });
+            const dispatchedAt = Date.now();
+            await manager.fetchNextRequest();
+
+            advanceClock(6_000);
+            const held = holdNextFetch();
+            const emptyFetch = manager.fetchNextRequest();
+            await held.entered;
+            manager.recordPacingSignal(crawlDelay('https://api.example.com', 9_000));
+            held.release();
+            expect(await emptyFetch).toBeNull();
+
+            await manager.addRequest({ url: 'https://api.example.com/1' });
+            expect(await readyAt(manager)).toBe(dispatchedAt + 9_000);
+        });
+
+        test('an empty fetch does not release a slot a newer fetch reserved', async () => {
+            const manager = await createManager({ domains: ['example.com'], minCrawlDelaySecs: 5 });
+
+            const older = holdNextFetch();
+            const olderFetch = manager.fetchNextRequest();
+            await older.entered;
+
+            // Outlasting its own reservation is what lets a second fetch in while the first is still out.
+            advanceClock(6_000);
+            const newer = holdNextFetch();
+            const newerFetch = manager.fetchNextRequest();
+            await newer.entered;
+
+            older.release();
+            await olderFetch;
+            await manager.addRequest({ url: 'https://example.com/2' });
+            expect(await manager.fetchNextRequest()).toBeNull();
+
+            newer.release();
+            await newerFetch;
+        });
+
+        test('a fetch that throws does not spend the slot', async () => {
+            const manager = await createManager({ domains: ['example.com'], minCrawlDelaySecs: 5 });
+            await manager.addRequest({ url: 'https://example.com/1' });
+            gates.push(async () => {
+                throw new Error('sub-queue unavailable');
+            });
+
+            await expect(manager.fetchNextRequest()).rejects.toThrow('sub-queue unavailable');
+            expect(await manager.fetchNextRequest()).not.toBeNull();
+        });
+
+        test('purge forgets the last dispatch', async () => {
+            const manager = await createManager();
+            await manager.addRequest({ url: 'https://www.example.com/1' });
+            await manager.fetchNextRequest();
+            await manager.purge();
+
+            manager.recordPacingSignal(crawlDelay('https://api.example.com', 9_000));
+            await manager.addRequest({ url: 'https://api.example.com/1' });
+
+            expect(await manager.fetchNextRequest()).not.toBeNull();
+        });
     });
 
     describe('pacing signal scope', () => {

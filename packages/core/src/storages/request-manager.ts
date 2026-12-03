@@ -1,3 +1,4 @@
+import type { AbortableOptions } from '@crawlee/types';
 import type { LiteralUnion } from 'type-fest';
 
 import type { Request, Source } from '../request.js';
@@ -19,8 +20,13 @@ export interface IRequestManager extends IRequestLoader {
     /**
      * Reclaims request to the provider if its processing failed.
      * The request will be returned by some subsequent `fetchNextRequest()` call.
+     *
+     * @param options.signal Aborts when the caller stops waiting; the manager should stop the work in flight.
      */
-    reclaimRequest(request: Request, options?: RequestQueueOperationOptions): Promise<RequestQueueOperationInfo | null>;
+    reclaimRequest(
+        request: Request,
+        options?: RequestQueueOperationOptions & AbortableOptions,
+    ): Promise<RequestQueueOperationInfo | null>;
 
     addRequest(requestLike: Source, options?: RequestQueueOperationOptions): Promise<RequestQueueOperationInfo>;
 
@@ -42,7 +48,7 @@ export interface IRequestManager extends IRequestLoader {
      * the same request out again while it is still being processed. Implementations that do not need
      * this hint may leave it `undefined`.
      */
-    setExpectedRequestProcessingTimeSecs?(secs: number): Promise<void>;
+    setExpectedRequestProcessingTime?(processingTimeSecs: number): Promise<void>;
 
     /**
      * Records something said about the pace requests should go out at, so that a manager which paces its own
@@ -64,7 +70,7 @@ export interface IRequestManager extends IRequestLoader {
      * requests or no longer holds this one; non-locking implementations may leave it `undefined`,
      * which callers treat as `false`.
      */
-    extendRequestProcessingTimeSecs?(request: Request, secs: number): Promise<boolean>;
+    extendRequestProcessingTime?(request: Request, extensionSecs: number): Promise<boolean>;
 }
 
 /**

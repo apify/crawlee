@@ -1,65 +1,69 @@
+import type { RequestListener } from 'node:http';
+import type { Server } from 'node:https';
+import type { AddressInfo } from 'node:net';
+
 import { testActor } from 'apify-test-tools';
 
-import { eachRuntime, getStats, scenario, validateDataset } from './harness.js';
+import { eachRuntime, getStats, scenario } from './harness.js';
 
 export const main = async () => {
+    const { EventEmitter } = await import('node:events');
+    const { createServer: createHttpsServer } = await import('node:https');
     const { Actor } = await import('apify');
     const { Dataset, PuppeteerCrawler } = await import('@crawlee/puppeteer');
+    const { generate } = await import('selfsigned');
 
-    // The "bad" links from the badssl.com index page, listed here because that page itself is flaky.
-    const badSslUrls = [
-        'https://expired.badssl.com/',
-        'https://wrong.host.badssl.com/',
-        'https://self-signed.badssl.com/',
-        'https://untrusted-root.badssl.com/',
-        'https://revoked.badssl.com/',
-        'https://pinning-test.badssl.com/',
-        'https://client-cert-missing.badssl.com/',
-        'https://mixed-script.badssl.com/',
-        'https://very.badssl.com/',
-        'https://rc4-md5.badssl.com/',
-        'https://rc4.badssl.com/',
-        'https://3des.badssl.com/',
-        'https://null.badssl.com/',
-        'https://mozilla-old.badssl.com/',
-        'https://dh480.badssl.com/',
-        'https://dh512.badssl.com/',
-        'https://dh1024.badssl.com/',
-        'https://dh-small-subgroup.badssl.com/',
-        'https://dh-composite.badssl.com/',
-        'https://no-sct.badssl.com/',
-        'https://subdomain.preloaded-hsts.badssl.com/',
-        'https://superfish.badssl.com/',
-        'https://edellroot.badssl.com/',
-        'https://dsdtestprovider.badssl.com/',
-        'https://preact-cli.badssl.com/',
-        'https://webpack-dev-server.badssl.com/',
-        'https://captive-portal.badssl.com/',
-        'https://mitm-software.badssl.com/',
-        'https://sha1-2017.badssl.com/',
-        'https://sha1-intermediate.badssl.com/',
-        'https://invalid-expected-sct.badssl.com/',
-    ];
+    // Generated on the fly and served locally so the test doesn't depend on badssl.com.
+    const localhost = [{ name: 'commonName', value: 'localhost' }];
+    const day = 24 * 60 * 60 * 1000;
+    const badCerts = {
+        'self-signed': await generate(localhost, { keyType: 'ec' }),
+        'expired': await generate(localhost, {
+            keyType: 'ec',
+            notBeforeDate: new Date(Date.now() - 2 * day),
+            notAfterDate: new Date(Date.now() - day),
+        }),
+        'wrong-host': await generate([{ name: 'commonName', value: 'wrong.host.test' }], { keyType: 'ec' }),
+    };
+
+    const page =
+        (title: string): RequestListener =>
+        (_req, res) => {
+            res.setHeader('content-type', 'text/html');
+            res.end(`<html><head><title>${title}</title></head><body></body></html>`);
+        };
+
+    const servers: Server[] = [];
+    const badSslUrls: string[] = [];
+    for (const [name, pems] of Object.entries(badCerts)) {
+        const server = createHttpsServer({ key: pems.private, cert: pems.cert }, page(name));
+        server.listen(0, '127.0.0.1');
+        await EventEmitter.once(server, 'listening');
+        servers.push(server);
+        badSslUrls.push(`https://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+    }
 
     await Actor.main(async () => {
         const crawler = new PuppeteerCrawler({
-            // Keep concurrency low so the burst of requests to badssl.com doesn't trip its
-            // rate limiting, which surfaces as ERR_CONNECTION_RESET and makes the test flaky.
-            maxConcurrency: 2,
             launchContext: { launchOptions: { acceptInsecureCerts: true } },
             preNavigationHooks: [
                 ({ gotoOptions }) => {
                     gotoOptions.waitUntil = ['networkidle2'];
                 },
             ],
-            async requestHandler({ page, request, log }) {
+            async requestHandler({ page: browserPage, request, log }) {
                 log.info(`Scraping ${request.url}`);
-                const title = await page.title();
+                const title = await browserPage.title();
                 await Dataset.pushData({ url: request.url, title });
             },
         });
 
         await crawler.run(badSslUrls);
+
+        for (const server of servers) {
+            server.close();
+            server.closeAllConnections();
+        }
     });
 };
 
@@ -72,14 +76,10 @@ eachRuntime((runtime) => {
     testActor(actor, 'crawls sites with bad certificates', async ({ expect, run }) => {
         const result = await run({ runtime });
         const stats = await getStats(result);
-        const { items } = await result.getDataset<any>();
+        const { items } = await result.getDataset<{ title: string }>();
 
         expect(result.status).toBe('SUCCEEDED');
-        // Of badssl.com's ~31 "bad" links, ~10 use ciphers/protocols modern Chrome removed
-        // (3des, rc4, dh*, null, …) and can never load regardless of acceptInsecureCerts, so the
-        // ceiling is ~20. Assert a comfortable floor that still proves cert errors are bypassed.
-        expect(stats.requestsSucceeded).toBeGreaterThan(10);
-        expect(items.length).toBeGreaterThan(10);
-        expect(validateDataset(items, ['url', 'title'])).toBe(true);
+        expect(stats.requestsSucceeded).toBe(3);
+        expect(items.map((item) => item.title).sort()).toEqual(['expired', 'self-signed', 'wrong-host']);
     });
 });

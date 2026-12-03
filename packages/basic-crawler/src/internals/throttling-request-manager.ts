@@ -1,5 +1,5 @@
 import { URL } from 'node:url';
-import type { Dictionary } from '@crawlee/types';
+import type { AbortableOptions, Dictionary } from '@crawlee/types';
 import { getDomain } from 'tldts';
 import { z } from 'zod';
 
@@ -29,6 +29,7 @@ import {
 import { parseArgument, schemas } from '@crawlee/utils/internal';
 
 const throttlingRequestManagerOptionsSchema = z.strictObject({
+    id: z.union([schemas.anyNumber, z.string()]).optional(),
     inner: z.union([schemas.anyObject, schemas.anyFunction]).optional(),
     domains: z.union([schemas.arrayOf(z.string().nonempty(), 'non-empty strings'), z.literal('all')]),
     requestManagerOpener: schemas.anyFunction.optional(),
@@ -117,17 +118,22 @@ export interface ThrottlingRequestManagerOptions<T extends IRequestManager = IRe
     maxThrottledDomains?: number;
 
     /**
+     * Unique identifier for this manager instance. Used in the aliases of the per-domain queues, and in the
+     * persistence key when `persistStateKey` is not provided. If not provided, an auto-incrementing ID is used.
+     * Explicit IDs share one namespace with the generated ones, so avoid explicit IDs like `'0'` or `'1'`.
+     */
+    id?: string | number;
+
+    /**
      * The key under which the discovered domain list is kept in the default key-value store, so that a restart
      * with `purgeOnStart` disabled reopens their queues instead of stranding whatever they still hold. Only
      * written under `domains: 'all'`.
-     *
-     * Give each manager its own key when running several of them against the same storage.
-     * @default 'CRAWLEE_THROTTLED_DOMAINS'
+     * @default CRAWLEE_THROTTLED_DOMAINS_{id}
      */
     persistStateKey?: string;
 
     /**
-     * Opens the per-domain queues, one per throttled domain, each under the alias `throttled-<domain>`.
+     * Opens the per-domain queues, one per throttled domain, each under the alias `throttled-<id>-<domain>`.
      * @default RequestQueue.open
      * @internal
      */
@@ -171,11 +177,18 @@ interface DomainState {
     backoffUntil: number;
     /** Earliest dispatch time imposed by the domain's crawl delay, as a `Date.now()` timestamp. */
     crawlDelayUntil: number;
+    /**
+     * Monotonic token incremented whenever a fetch arms a `crawlDelayUntil` reservation or `purge()` resets it,
+     * so an empty or failed fetch only rolls back its own reservation and never clobbers a newer one.
+     */
+    crawlDelayReservation: number;
     /** Time after which an incoming 429 is treated as a fresh burst rather than a continuation. */
     backoffDecaysAt: number;
     consecutive429Count: number;
-    /** The `Crawl-delay` this domain's robots.txt asked for, if any - a floor, not the whole story. */
+    /** The longest `Crawl-delay` this domain's robots.txt asked for, if any - a floor, not the whole story. */
     declaredCrawlDelayMs: number | null;
+    /** When the domain last dispatched a request, as a `Date.now()` timestamp, or `null` if it never has. */
+    lastDispatchedAt: number | null;
     /**
      * When the current unbroken run of 429s began, as a `Date.now()` timestamp, or `0` if the domain is not
      * currently rate-limiting us. Cleared the moment a request gets through, so it measures how long we have
@@ -187,6 +200,18 @@ interface DomainState {
      * `rateLimitedSince` to tell a domain that is still turning us away from one that is merely being waited out.
      */
     lastRateLimitedAt: number;
+    /**
+     * Requests currently handed out (or being fetched) for this domain and not yet settled. A bare count, because
+     * it only feeds the rate-limit concurrency cap.
+     */
+    inFlight: number;
+    /**
+     * Upper bound on concurrent in-flight requests to this domain, adjusted additive-increase /
+     * multiplicative-decrease once a 429 has been seen, or `null` before the first 429.
+     */
+    concurrencyCap: number | null;
+    /** Incremented on each unsuppressed 429 so stragglers from an earlier burst do not raise a newly halved cap. */
+    rateLimitEpoch: number;
 }
 
 /** The moment a domain may be dispatched to again - whichever of its two independent clocks runs longer. */
@@ -194,9 +219,25 @@ function throttledUntil(state: DomainState): number {
     return Math.max(state.backoffUntil, state.crawlDelayUntil);
 }
 
+/**
+ * Still refusing, and has been for longer than the window. Not dispatched to, so this lapses a window after the
+ * last 429 and the domain gets one burst to prove itself with.
+ */
+function isStalling(state: DomainState, now: number, maxStallMs: number): boolean {
+    return (
+        state.rateLimitedSince !== 0 &&
+        now - state.lastRateLimitedAt <= maxStallMs &&
+        now - state.rateLimitedSince > maxStallMs
+    );
+}
+
 /** How long a domain must be left alone after a dispatch: what it asked for, or our floor, whichever is longer. */
 function crawlDelayMs(state: DomainState, minCrawlDelayMs: number): number {
     return Math.max(state.declaredCrawlDelayMs ?? 0, minCrawlDelayMs);
+}
+
+function isAtConcurrencyCap(state: DomainState): boolean {
+    return state.concurrencyCap !== null && state.inFlight >= Math.floor(state.concurrencyCap);
 }
 
 function newDomainState(domain: string): DomainState {
@@ -204,15 +245,20 @@ function newDomainState(domain: string): DomainState {
         domain,
         backoffUntil: 0,
         crawlDelayUntil: 0,
+        crawlDelayReservation: 0,
         backoffDecaysAt: 0,
         consecutive429Count: 0,
         declaredCrawlDelayMs: null,
+        lastDispatchedAt: null,
         rateLimitedSince: 0,
         lastRateLimitedAt: 0,
+        inFlight: 0,
+        concurrencyCap: null,
+        rateLimitEpoch: 0,
     };
 }
 
-const DEFAULT_PERSIST_STATE_KEY = 'CRAWLEE_THROTTLED_DOMAINS';
+const PERSIST_STATE_KEY = 'CRAWLEE_THROTTLED_DOMAINS';
 
 /**
  * How many requests one fetch may move out of the wrapped manager before giving up on finding a dispatchable
@@ -232,9 +278,11 @@ const MAX_INNER_MIGRATIONS = 1000;
  * {@apilink ThrottlingRequestManager.checkReadiness|`checkReadiness()`} reports `waiting` with the moment the
  * earliest of them comes due, so the crawler idles instead of holding a concurrency slot open.
  *
- * Each throttled domain runs two independent clocks, and may be dispatched to once **both** have run out:
+ * Each throttled domain runs two independent clocks, and may be dispatched to once **both** have run out and it is
+ * below any concurrency cap learned from prior 429s:
  * - **Backoff**, set by HTTP 429 responses - honouring `Retry-After`, and otherwise doubling from `baseDelaySecs`.
- *   Reactive and temporary: it decays once the domain stops turning us away. The crawlers report the 429s
+ *   Reactive and temporary: it decays once the domain stops turning us away, while the concurrency cap keeps
+ *   idle slots from bursting back in at once when the backoff ends. The crawlers report the 429s
  *   themselves; a request held back this way is retried later without counting against `maxRequestRetries` and
  *   without penalising its session.
  * - **Crawl delay**, the minimum interval between two dispatches to the domain, armed after each one. Proactive
@@ -267,6 +315,10 @@ const MAX_INNER_MIGRATIONS = 1000;
  * @category Sources
  */
 export class ThrottlingRequestManager<T extends IRequestManager = IRequestManager> implements IRequestManager {
+    static #nextId = 0;
+
+    /** The identifier used in the per-domain queue aliases and the default `persistStateKey`. */
+    readonly id: string;
     readonly #innerFactory: () => T | Promise<T>;
     #innerPromise?: Promise<T>;
     #resolvedInner?: T;
@@ -279,7 +331,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
     readonly #throttleBy: 'hostname' | 'registrableDomain';
     readonly #maxThrottledDomains: number;
     readonly #persistStateKey: string;
-    readonly #config: Configuration;
+    readonly #configuration: Configuration;
 
     readonly #subManagers = new Map<string, Promise<T>>();
 
@@ -302,6 +354,12 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
      * that has never heard of them, leaving the wrapped manager to hand them out over and over.
      */
     readonly #inFlightFromInner = new Set<string>();
+
+    /**
+     * Maps each in-flight throttled-domain request (`id ?? uniqueKey`) to its domain state and dispatch epoch,
+     * keeping `reclaimRequest` and `markRequestAsHandled` idempotent on `inFlight` and `concurrencyCap`.
+     */
+    readonly #inFlightByRequest = new Map<string, { state: DomainState; epoch: number }>();
     #domainListStore?: KeyValueStore;
     #lastDomainListWrite: Promise<unknown> = Promise.resolve();
     #queuedDomainListWrite?: Promise<void>;
@@ -319,7 +377,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
     /** Requests moved into a sub-queue, which both managers count. Subtracted below; not persisted. */
     #migratedFromInner = 0;
 
-    /** The latest {@link setExpectedRequestProcessingTimeSecs} hint, kept for a wrapped manager resolved later. */
+    /** The latest {@link setExpectedRequestProcessingTime} hint, kept for a wrapped manager resolved later. */
     #expectedRequestProcessingSecs?: number;
 
     readonly #warnedAbout = new Set<string>();
@@ -331,15 +389,15 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
 
     constructor(
         options: ThrottlingRequestManagerOptions<T>,
-        config: Configuration = serviceLocator.getConfiguration(),
+        configuration: Configuration = serviceLocator.getConfiguration(),
     ) {
-        this.#config = config;
+        this.#configuration = configuration;
         parseArgument(options, throttlingRequestManagerOptionsSchema, 'ThrottlingRequestManagerOptions');
 
         if (options.inner === undefined) {
             // Deferred like any other factory, so a manager nobody fetches from opens no storage. The opener is
             // assigned below and read only when this runs.
-            this.#innerFactory = () => this.#requestManagerOpener(null, { configuration: this.#config });
+            this.#innerFactory = () => this.#requestManagerOpener(null, { configuration: this.#configuration });
         } else if (typeof options.inner === 'function') {
             this.#innerFactory = options.inner;
         } else {
@@ -358,7 +416,8 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
         this.#throttlesEveryDomain = options.domains === 'all';
         this.#throttleBy = options.throttleBy ?? 'hostname';
         this.#maxThrottledDomains = options.maxThrottledDomains ?? 100;
-        this.#persistStateKey = options.persistStateKey ?? DEFAULT_PERSIST_STATE_KEY;
+        this.id = options.id != null ? String(options.id) : String(ThrottlingRequestManager.#nextId++);
+        this.#persistStateKey = options.persistStateKey ?? `${PERSIST_STATE_KEY}_${this.id}`;
         this.#log = serviceLocator.getLogger().child({ prefix: 'ThrottlingRequestManager' });
 
         for (const domain of Array.isArray(options.domains) ? options.domains : []) {
@@ -420,7 +479,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
             this.#resolvedInner = await this.#innerPromise;
 
             if (this.#expectedRequestProcessingSecs !== undefined) {
-                await this.#resolvedInner.setExpectedRequestProcessingTimeSecs?.(this.#expectedRequestProcessingSecs);
+                await this.#resolvedInner.setExpectedRequestProcessingTime?.(this.#expectedRequestProcessingSecs);
             }
         }
 
@@ -523,9 +582,12 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
         if (!subManager) {
             subManager = this.#requestManagerOpener(
                 // Backends use the alias as a directory name, and an IPv6 literal is full of characters
-                // Windows will not accept. Ordinary hostnames survive this untouched.
-                { alias: `throttled-${encodeURIComponent(domain)}` },
-                { configuration: this.#config },
+                // Windows will not accept. Ordinary hostnames survive this untouched. The manager ID keeps
+                // the queues of two managers apart, with its `-` escaped so the first `-` after it ends it.
+                {
+                    alias: `throttled-${encodeURIComponent(this.id).replaceAll('-', '%2D')}-${encodeURIComponent(domain)}`,
+                },
+                { configuration: this.#configuration },
             );
             this.#subManagers.set(domain, subManager);
             this.#ensureDomainState(domain);
@@ -565,7 +627,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
     async #ensureSubManagers(): Promise<void> {
         this.#subManagersReady ??= (async () => {
             if (this.#throttlesEveryDomain) {
-                this.#domainListStore = await KeyValueStore.open(null, { configuration: this.#config });
+                this.#domainListStore = await KeyValueStore.open(null, { configuration: this.#configuration });
 
                 for (const domain of (await this.#domainListStore.getValue<string[]>(this.#persistStateKey)) ?? []) {
                     this.#discoveredDomains.add(domain);
@@ -596,9 +658,17 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
     #fetchableDomains(): string[] {
         const now = Date.now();
         return Array.from(this.#domainStates.values())
-            .filter((state) => now >= throttledUntil(state) && this.#subManagers.has(state.domain))
+            .filter((state) => this.#isDispatchable(state, now) && this.#subManagers.has(state.domain))
             .sort((a, b) => throttledUntil(a) - throttledUntil(b))
             .map((state) => state.domain);
+    }
+
+    #isDispatchable(state: DomainState, now: number): boolean {
+        return (
+            now >= throttledUntil(state) &&
+            !isStalling(state, now, this.#maxDomainStallMs) &&
+            !isAtConcurrencyCap(state)
+        );
     }
 
     /**
@@ -735,6 +805,8 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
 
         state.backoffUntil = now + delayMs;
         state.backoffDecaysAt = state.backoffUntil + delayMs;
+        state.rateLimitEpoch += 1;
+        state.concurrencyCap = Math.max(1, Math.floor(state.inFlight / 2));
 
         this.#log.info(
             `Rate limit (429) detected for domain "${state.domain}" ` +
@@ -748,7 +820,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
      * Records a declared minimum interval for a domain, which becomes its crawl delay unless
      * {@apilink ThrottlingRequestManagerOptions.minCrawlDelaySecs|`minCrawlDelaySecs`} asks for longer.
      *
-     * The first value wins, so a robots.txt re-fetch cannot change the cadence mid-crawl.
+     * The longest value wins, and an active cooldown is extended from the last dispatch to match.
      *
      * @returns `false` if the domain is not throttled, in which case this is a no-op.
      */
@@ -763,20 +835,57 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
         // the sub-queue it will end up pacing.
         const state = this.#ensureDomainState(domain);
 
-        if (state.declaredCrawlDelayMs === null) {
+        if (state.declaredCrawlDelayMs === null || intervalMs > state.declaredCrawlDelayMs) {
+            const verb = state.declaredCrawlDelayMs === null ? 'Set' : 'Raised';
             state.declaredCrawlDelayMs = intervalMs;
-            this.#log.debug(`Set crawl-delay for domain "${state.domain}" to ${(intervalMs / 1000).toFixed(1)}s`);
+            this.#log.debug(`${verb} crawl-delay for domain "${state.domain}" to ${(intervalMs / 1000).toFixed(1)}s`);
+
+            if (state.lastDispatchedAt !== null) {
+                const effectiveDelayMs = crawlDelayMs(state, this.#minCrawlDelayMs);
+                if (effectiveDelayMs > 0) {
+                    state.crawlDelayUntil = Math.max(state.crawlDelayUntil, state.lastDispatchedAt + effectiveDelayMs);
+                }
+            }
         }
 
         return true;
     }
 
-    /** Records that a domain let a request through, which ends any rate-limit run stall detection was timing. */
-    #recordProgress(url: string): void {
-        const state = this.#getDomainState(url);
-        if (state) {
-            state.rateLimitedSince = 0;
+    /**
+     * Records that a domain let a request through, which ends any rate-limit run stall detection was timing,
+     * restarts the backoff exponent, and raises any AIMD concurrency cap by `1 / cap`.
+     */
+    #recordProgress(url: string, released?: { state: DomainState; epoch: number }): void {
+        const state = released?.state ?? this.#getDomainState(url);
+        if (!state) {
+            return;
         }
+
+        state.rateLimitedSince = 0;
+        state.consecutive429Count = 0;
+
+        if (state.concurrencyCap !== null && released !== undefined && released.epoch === state.rateLimitEpoch) {
+            state.concurrencyCap += 1 / state.concurrencyCap;
+        }
+    }
+
+    #trackInFlight(request: Request, state: DomainState): void {
+        const key = request.id ?? request.uniqueKey;
+        const previous = this.#inFlightByRequest.get(key);
+        if (previous !== undefined) {
+            previous.state.inFlight -= 1;
+        }
+        this.#inFlightByRequest.set(key, { state, epoch: state.rateLimitEpoch });
+    }
+
+    #releaseInFlight(request: Request): { state: DomainState; epoch: number } | undefined {
+        const key = request.id ?? request.uniqueKey;
+        const entry = this.#inFlightByRequest.get(key);
+        if (entry !== undefined) {
+            this.#inFlightByRequest.delete(key);
+            entry.state.inFlight -= 1;
+        }
+        return entry;
     }
 
     // --- IRequestManager Implementation ---
@@ -873,18 +982,23 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
 
     async reclaimRequest(
         request: Request,
-        options?: RequestQueueOperationOptions,
+        options?: RequestQueueOperationOptions & AbortableOptions,
     ): Promise<RequestQueueOperationInfo | null> {
         const manager = await this.#managerHolding(request);
+        this.#releaseInFlight(request);
 
         return manager.reclaimRequest(request, options);
     }
 
-    async markRequestAsHandled(request: Request): Promise<RequestQueueOperationInfo | void | null> {
+    async markRequestAsHandled(
+        request: Request,
+        options?: AbortableOptions,
+    ): Promise<RequestQueueOperationInfo | void | null> {
         const manager = await this.#managerHolding(request);
+        const released = this.#releaseInFlight(request);
         // Reached whether the request succeeded or ran out of retries; either way the domain answered us.
-        this.#recordProgress(request.url);
-        return manager.markRequestAsHandled(request);
+        this.#recordProgress(request.url, released);
+        return manager.markRequestAsHandled(request, options);
     }
 
     /**
@@ -917,48 +1031,44 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
     /**
      * Reports whether anything can be dispatched right now, and if not, when — or why never.
      *
-     * One traversal of the domain clocks answers all of it: only domains whose delays have run out are probed,
-     * the rest merely contribute the moment they come due. Throttled requests count as outstanding work, so a
-     * crawler gated on this idles for the backoff instead of concluding it is done.
+     * Dispatchable domains are probed first. When nothing can be dispatched, cooling domains contribute their
+     * deadlines only while they still have outstanding work, so a finished crawl does not wait out a cooldown.
      *
      * `ready` from anywhere else outranks a stalling domain and is returned without looking at the stall clocks,
      * so one hopeless domain never ends a crawl making progress elsewhere. It cannot outrank itself, though -
-     * see the traversal.
+     * see the traversal. A domain that is only cooling down holds off a stalling one the same way, because the
+     * crawl can continue once its cooldown ends.
      */
     async checkReadiness(): Promise<RequestSourceStatus> {
         await this.#ensureSubManagers();
 
         const now = Date.now();
         const dispatchable: Promise<T>[] = [];
-        let readyAt: number | undefined;
+        const cooling: { subManager: Promise<T>; readyAt: number }[] = [];
+        let hasCappedDomain = false;
         let stallCandidates: DomainState[] | undefined;
 
         for (const state of this.#domainStates.values()) {
             // A `Crawl-delay` can give a domain a clock before its first request gives it a queue - nothing
             // to fetch from and nothing to wait for until then.
-            if (!this.#subManagers.has(state.domain)) {
+            const subManager = this.#subManagers.get(state.domain);
+            if (!subManager) {
                 continue;
             }
 
-            if (
-                // Together: still turning us away, and has been without a break for longer than the window - a
-                // domain that has merely been idle starts this clock at its first 429, not with idle time on it.
-                state.rateLimitedSince !== 0 &&
-                now - state.lastRateLimitedAt <= this.#maxDomainStallMs &&
-                now - state.rateLimitedSince > this.#maxDomainStallMs
-            ) {
-                // Deliberately not dispatchable: a domain that has refused every request for the whole window
-                // is not progress just because its backoff momentarily lapsed - that is what it does between 429s.
+            if (isStalling(state, now, this.#maxDomainStallMs)) {
                 (stallCandidates ??= []).push(state);
                 continue;
             }
 
-            const until = throttledUntil(state);
+            const readyAt = throttledUntil(state);
 
-            if (now >= until) {
-                dispatchable.push(this.#subManagers.get(state.domain)!);
-            } else if (readyAt === undefined || until < readyAt) {
-                readyAt = until;
+            if (now < readyAt) {
+                cooling.push({ subManager, readyAt });
+            } else if (isAtConcurrencyCap(state)) {
+                hasCappedDomain = true;
+            } else {
+                dispatchable.push(subManager);
             }
         }
 
@@ -968,12 +1078,28 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
             await Promise.all([
                 inner.checkReadiness(),
                 ...dispatchable.map(async (subManager) => (await subManager).checkReadiness()),
+                ...(hasCappedDomain ? [Promise.resolve({ status: 'waiting' } as const)] : []),
             ])
         ).reduce(joinRequestSourceStatuses);
 
         // Anything dispatchable outranks a stalled or throttled domain, so we stop here without touching them.
         if (probed.status === 'ready') {
             return probed;
+        }
+
+        // A cooling domain with nothing left to dispatch is nothing to wait for; in deadline order, the first
+        // with work left is the earliest wake-up.
+        cooling.sort((a, b) => a.readyAt - b.readyAt);
+        for (const { subManager, readyAt } of cooling) {
+            const { status } = await (await subManager).checkReadiness();
+            if (status !== 'finished') {
+                return joinRequestSourceStatuses(probed, { status: 'waiting', readyAt });
+            }
+        }
+
+        // Batches still landing in the background are work nobody can see in a queue yet.
+        if (this.#inProgressBatchCount > 0 && probed.status === 'finished') {
+            return { status: 'waiting' };
         }
 
         if (stallCandidates !== undefined) {
@@ -992,24 +1118,15 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
                     .map((state) => `"${state.domain}" (${((now - state.rateLimitedSince) / 1000).toFixed(0)}s)`)
                     .join(', ');
 
-                return {
+                return joinRequestSourceStatuses(probed, {
                     status: 'stalled',
                     reason:
                         `${summary} rate-limited every request for longer than maxDomainStallSecs ` +
                         `(${(this.#maxDomainStallMs / 1000).toFixed(0)}s). Waiting longer will not help - lower the ` +
                         `crawler's concurrency, or drop these domains. Their requests are still queued, so ` +
                         `re-running with \`purgeOnStart\` disabled will resume them if the rate limit lifts.`,
-                };
+                });
             }
-        }
-
-        if (readyAt !== undefined) {
-            return joinRequestSourceStatuses(probed, { status: 'waiting', readyAt });
-        }
-
-        // Batches still landing in the background are work nobody can see in a queue yet.
-        if (this.#inProgressBatchCount > 0 && probed.status === 'finished') {
-            return { status: 'waiting' };
         }
 
         return probed;
@@ -1018,10 +1135,11 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
     /**
      * Empties every manager and clears the accumulated backoff. A robots.txt `Crawl-delay` is a property of the
      * site rather than of the run, so it survives.
+     * Opens a lazily-opened `inner` first: without `purgeOnStart`, it may still hold a previous run's requests.
      */
     async purge(): Promise<void> {
         await this.#purgeDomainQueues();
-        await this.#resolvedInner?.purge?.();
+        await (await this.#getInner()).purge?.();
     }
 
     /**
@@ -1033,21 +1151,27 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
         await Promise.all(subManagers.map(async (manager) => manager.purge?.()));
 
         this.#migratedFromInner = 0;
+        this.#inFlightByRequest.clear();
 
         for (const state of this.#domainStates.values()) {
             state.consecutive429Count = 0;
             state.backoffUntil = 0;
             state.crawlDelayUntil = 0;
+            state.crawlDelayReservation += 1;
+            state.lastDispatchedAt = null;
             state.backoffDecaysAt = 0;
             state.rateLimitedSince = 0;
             state.lastRateLimitedAt = 0;
+            state.inFlight = 0;
+            state.concurrencyCap = null;
+            state.rateLimitEpoch = 0;
         }
     }
 
-    async setExpectedRequestProcessingTimeSecs(secs: number): Promise<void> {
+    async setExpectedRequestProcessingTime(processingTimeSecs: number): Promise<void> {
         // Remembered so a manager opened later still gets the hint, without opening one now just to pass it along.
-        this.#expectedRequestProcessingSecs = secs;
-        await this.#forEachManager((manager) => manager.setExpectedRequestProcessingTimeSecs?.(secs));
+        this.#expectedRequestProcessingSecs = processingTimeSecs;
+        await this.#forEachManager((manager) => manager.setExpectedRequestProcessingTime?.(processingTimeSecs));
     }
 
     /**
@@ -1055,14 +1179,14 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
      * Extending a lock must not consume the in-flight marker that later routes
      * {@link ThrottlingRequestManager.markRequestAsHandled} / {@link ThrottlingRequestManager.reclaimRequest}.
      */
-    async extendRequestProcessingTimeSecs(request: Request, secs: number): Promise<boolean> {
+    async extendRequestProcessingTime(request: Request, extensionSecs: number): Promise<boolean> {
         const key = request.id ?? request.uniqueKey;
 
         const manager = this.#inFlightFromInner.has(key)
             ? this.#resolvedInner!
             : await this.#selectManagerOrThrow(request.url);
 
-        return (await manager.extendRequestProcessingTimeSecs?.(request, secs)) ?? false;
+        return (await manager.extendRequestProcessingTime?.(request, extensionSecs)) ?? false;
     }
 
     /**
@@ -1095,31 +1219,61 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
      * {@apilink ThrottlingRequestManager.checkReadiness|`checkReadiness()`} reports `waiting` meanwhile so the
      * crawler's task loop idles rather than spins.
      */
-    async fetchNextRequest<R extends Dictionary = Dictionary>(): Promise<Request<R> | null> {
+    async fetchNextRequest<R extends Dictionary = Dictionary>(options?: AbortableOptions): Promise<Request<R> | null> {
         await this.#ensureSubManagers();
 
         for (const domain of this.#fetchableDomains()) {
             const state = this.#domainStates.get(domain)!;
-
-            // Armed while the fetch below is still suspended, so that a concurrent `fetchNextRequest` cannot
-            // find the domain fetchable and dispatch into the same window - which would pace each task
-            // rather than the domain.
-            const crawlDelayUntilBefore = state.crawlDelayUntil;
-            const delayMs = crawlDelayMs(state, this.#minCrawlDelayMs);
-            if (delayMs > 0) {
-                state.crawlDelayUntil = Date.now() + delayMs;
+            const now = Date.now();
+            if (!this.#isDispatchable(state, now)) {
+                continue;
             }
 
-            const request = await (await this.#subManagers.get(domain)!).fetchNextRequest<R>();
+            // Armed while the fetch below is still suspended, so that a concurrent `fetchNextRequest` cannot
+            // find the domain fetchable and dispatch into the same window or past its concurrency cap.
+            // `lastDispatchedAt` is only set once a request is actually dequeued.
+            const crawlDelayUntilBefore = state.crawlDelayUntil;
+            const delayMs = crawlDelayMs(state, this.#minCrawlDelayMs);
+            let reservation: number | undefined;
+            if (delayMs > 0) {
+                state.crawlDelayReservation += 1;
+                reservation = state.crawlDelayReservation;
+                state.crawlDelayUntil = now + delayMs;
+            }
+
+            state.inFlight += 1;
+            let request: Request<R> | null = null;
+            try {
+                request = await (await this.#subManagers.get(domain)!).fetchNextRequest<R>(options);
+            } finally {
+                if (request) {
+                    this.#trackInFlight(request, state);
+                    state.lastDispatchedAt = Math.max(state.lastDispatchedAt ?? 0, now);
+                    const currentDelayMs = crawlDelayMs(state, this.#minCrawlDelayMs);
+                    if (currentDelayMs > 0) {
+                        state.crawlDelayUntil = Math.max(state.crawlDelayUntil, now + currentDelayMs);
+                    }
+                } else {
+                    state.inFlight -= 1;
+                    if (reservation !== undefined && state.crawlDelayReservation === reservation) {
+                        // Release our reservation unless a newer one or a purge replaced it, keeping any
+                        // extension anchored to the last real dispatch.
+                        const currentDelayMs = crawlDelayMs(state, this.#minCrawlDelayMs);
+                        const lastDispatchFloor =
+                            state.lastDispatchedAt !== null && currentDelayMs > 0
+                                ? state.lastDispatchedAt + currentDelayMs
+                                : 0;
+                        state.crawlDelayUntil = Math.max(crawlDelayUntilBefore, lastDispatchFloor);
+                    }
+                }
+            }
+
             if (request) {
                 return request;
             }
-
-            // No dispatch to pace, so the domain keeps its slot.
-            state.crawlDelayUntil = crawlDelayUntilBefore;
         }
 
-        const request = await this.#fetchFromInner<R>();
+        const request = await this.#fetchFromInner<R>(options);
 
         if (request !== null) {
             this.#inFlightFromInner.add(request.id ?? request.uniqueKey);
@@ -1145,24 +1299,30 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
      * The next request the wrapped manager can offer whose domain is not being held back.
      *
      * Its requests are not stored per domain, so they cannot be skipped the way a sub-queue can - the only
-     * way to find out which domain one belongs to is to take it out. One that turns out to be backing off is
-     * moved into its domain's sub-queue, where that domain's clocks hold it back like any other: dispatching
-     * it would have the crawler hammer the domain that just told us to wait, and putting it back would have
-     * every later fetch walk past it again.
+     * way to find out which domain one belongs to is to take it out. One that turns out to be backing off or
+     * at its concurrency cap is moved into its domain's sub-queue, where that domain's pacing holds it back
+     * like any other: dispatching it would have the crawler hammer the domain that just told us to wait, and
+     * putting it back would have every later fetch walk past it again.
      */
-    async #fetchFromInner<R extends Dictionary = Dictionary>(): Promise<Request<R> | null> {
+    async #fetchFromInner<R extends Dictionary = Dictionary>(options?: AbortableOptions): Promise<Request<R> | null> {
         const inner = await this.#getInner();
 
         for (let migrated = 0; migrated < MAX_INNER_MIGRATIONS; migrated++) {
-            const request = await inner.fetchNextRequest<R>();
+            const request = await inner.fetchNextRequest<R>(options);
 
             if (request === null) {
                 return null;
             }
 
             const state = this.#getDomainState(request.url);
+            if (state === null) {
+                return request;
+            }
 
-            if (state === null || Date.now() >= throttledUntil(state)) {
+            const now = Date.now();
+            if (this.#isDispatchable(state, now)) {
+                state.inFlight += 1;
+                this.#trackInFlight(request, state);
                 return request;
             }
 
@@ -1203,10 +1363,12 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
     }
 
     /**
-     * Drops every managed storage - the wrapped manager and each per-domain queue.
+     * Drops every managed storage - the wrapped manager and each per-domain queue. Opens `inner` first, like
+     * {@link purge}.
      * @internal
      */
     async drop(): Promise<void> {
+        await this.#getInner();
         await this.#forEachManager((manager) => (manager as { drop?(): Promise<void> }).drop?.());
         this.#subManagers.clear();
         this.#subManagersReady = undefined;

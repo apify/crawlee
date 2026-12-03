@@ -27,6 +27,7 @@ export const scenario = (
         )
             .with(inlineMain(filename, main))
             .pin(inject('packs')),
+        token: process.env.TESTER_APIFY_TOKEN,
         ...options,
         syncDelayMs: 0,
     });
@@ -38,11 +39,16 @@ export const scenario = (
 export const eachRuntime = (fn: (runtime: 'platform' | 'local') => void): void =>
     describe.each(['platform', 'local'] as const)('on %s', fn);
 
-/** The crawler's persisted statistics; throws if the crawler never wrote them. */
+/**
+ * The crawler's persisted statistics record; throws if the crawler never wrote one. Read raw: the summed statistics
+ * of `getStatistics()` lack Crawlee 4's own fields, like `requestsSucceeded`. With several records, e.g. from an
+ * adaptive crawler, it's the last one.
+ */
 export const getStats = async (result: RunOutcome) => {
-    const stats = (await result.getStatistics()) as StatisticPersistedState | undefined;
-    if (!stats) throw new Error('crawler statistics record is missing');
-    return stats;
+    const key = (await result.getStatistics())?.keys.at(-1);
+    const record = key === undefined ? undefined : await result.getRecord<StatisticPersistedState>(key);
+    if (!record) throw new Error('crawler statistics record is missing');
+    return record.value;
 };
 
 /** Keys in the run's default store other than Crawlee's own state records. */

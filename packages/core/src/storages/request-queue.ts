@@ -1,10 +1,11 @@
 import { inspect } from 'node:util';
 
-import type { BaseHttpClient } from '@crawlee/http-client';
 import type {
+    AbortableOptions,
     BatchAddRequestsResult,
     Constructor,
     Dictionary,
+    IHttpClient,
     ProcessedRequest,
     QueueOperationInfo,
     RequestQueueBackend,
@@ -54,6 +55,7 @@ const iterableSchema = z.custom((value) => isIterable(value) || isAsyncIterable(
 const operationOptionsSchema = z.strictObject({
     forefront: z.boolean().default(false),
 });
+const reclaimOptionsSchema = operationOptionsSchema.extend({ signal: z.instanceof(AbortSignal).optional() });
 const addRequestsOptionsSchema = z.strictObject({
     forefront: z.boolean().default(false),
     cache: z.boolean().default(true),
@@ -150,12 +152,12 @@ export class RequestQueue implements IStorage, IRequestManager {
 
     /**
      * The largest expected request-processing time (in seconds) seen so far via
-     * {@link setExpectedRequestProcessingTimeSecs}. Used to ensure that value is only ever raised, never
+     * {@link setExpectedRequestProcessingTime}. Used to ensure that value is only ever raised, never
      * lowered, before being forwarded to the storage backend.
      */
     #expectedRequestProcessingSecs = 0;
 
-    #httpClient?: BaseHttpClient;
+    #httpClient?: IHttpClient;
 
     readonly #events: EventManager;
 
@@ -714,7 +716,9 @@ export class RequestQueue implements IStorage, IRequestManager {
      * @returns
      *   Returns the request object or `null` if there are no more pending requests.
      */
-    async fetchNextRequest<T extends Dictionary = Dictionary>(): Promise<Request<T> | null> {
+    async fetchNextRequest<T extends Dictionary = Dictionary>(
+        options: AbortableOptions = {},
+    ): Promise<Request<T> | null> {
         rejectOperationInTransaction(
             'RequestQueue.fetchNextRequest()',
             'it is part of the crawler request-processing bookkeeping, which a transaction must not affect.',
@@ -725,10 +729,22 @@ export class RequestQueue implements IStorage, IRequestManager {
         }
 
         this.#statsTracker.add('headItemReadCount');
-        const schema = await this.backend.fetchNextRequest();
+        const schema = await this.backend.fetchNextRequest({ signal: options.signal });
         if (!schema) return null;
 
-        return Request.fromSchema<T>(schema);
+        try {
+            return Request.fromSchema<T>(schema);
+        } catch (error) {
+            // The backend already handed the request out, so it would stay in progress forever.
+            const message = (error as Error).message;
+            this.log.error(`Request ${schema.url} could not be loaded and is marked as handled: ${message}`);
+            await this.backend.markRequestAsHandled({
+                ...schema,
+                errorMessages: [...(schema.errorMessages ?? []), message],
+                handledAt: new Date().toISOString(),
+            });
+            return null;
+        }
     }
 
     /**
@@ -737,7 +753,10 @@ export class RequestQueue implements IStorage, IRequestManager {
      * function as handled after successful processing.
      * Handled requests will never again be returned by the `fetchNextRequest` function.
      */
-    async markRequestAsHandled(request: Request): Promise<RequestQueueOperationInfo | null> {
+    async markRequestAsHandled(
+        request: Request,
+        options: AbortableOptions = {},
+    ): Promise<RequestQueueOperationInfo | null> {
         rejectOperationInTransaction(
             'RequestQueue.markRequestAsHandled()',
             'it is part of the crawler request-processing bookkeeping, which a transaction must not affect.',
@@ -749,10 +768,10 @@ export class RequestQueue implements IStorage, IRequestManager {
 
         const handledAt = request.handledAt ?? new Date().toISOString();
         this.#statsTracker.add('writeCount');
-        const processedRequest = await this.backend.markRequestAsHandled({
-            ...(request as Request & { id: string }),
-            handledAt,
-        });
+        const processedRequest = await this.backend.markRequestAsHandled(
+            { ...(request as Request & { id: string }), handledAt },
+            { signal: options.signal },
+        );
 
         // The request was not in progress (e.g. already handled) — nothing to do.
         if (!processedRequest) {
@@ -780,7 +799,7 @@ export class RequestQueue implements IStorage, IRequestManager {
      */
     async reclaimRequest(
         request: Request,
-        options: RequestQueueOperationOptions = {},
+        options: RequestQueueOperationOptions & AbortableOptions = {},
     ): Promise<RequestQueueOperationInfo | null> {
         rejectOperationInTransaction(
             'RequestQueue.reclaimRequest()',
@@ -788,11 +807,12 @@ export class RequestQueue implements IStorage, IRequestManager {
         );
 
         parseArgument(request, reclaimedRequestSchema);
-        const { forefront } = parseArgument(options, operationOptionsSchema);
+        const { forefront, signal } = parseArgument(options, reclaimOptionsSchema);
 
         this.#statsTracker.add('writeCount');
         const processedRequest = await this.backend.reclaimRequest(request as Request & { id: string }, {
             forefront,
+            signal,
         });
 
         // The request was not in progress — nothing to reclaim.
@@ -859,26 +879,26 @@ export class RequestQueue implements IStorage, IRequestManager {
      * ever raise the reservation duration, never lower it — otherwise a short-lived consumer could cut
      * short the reservation of a long-lived one and have its in-flight request stolen.
      */
-    async setExpectedRequestProcessingTimeSecs(secs: number): Promise<void> {
-        if (secs <= this.#expectedRequestProcessingSecs) {
+    async setExpectedRequestProcessingTime(processingTimeSecs: number): Promise<void> {
+        if (processingTimeSecs <= this.#expectedRequestProcessingSecs) {
             return;
         }
 
-        this.#expectedRequestProcessingSecs = secs;
-        await this.backend.setExpectedRequestProcessingTimeSecs?.(secs);
+        this.#expectedRequestProcessingSecs = processingTimeSecs;
+        await this.backend.setExpectedRequestProcessingTime?.(processingTimeSecs);
     }
 
     /**
      * @inheritdoc
-     * Unlike {@link RequestQueue.setExpectedRequestProcessingTimeSecs}, which sizes every future lock,
+     * Unlike {@link RequestQueue.setExpectedRequestProcessingTime}, which sizes every future lock,
      * this only touches the one request it is given.
      */
-    async extendRequestProcessingTimeSecs(request: Request, secs: number): Promise<boolean> {
+    async extendRequestProcessingTime(request: Request, extensionSecs: number): Promise<boolean> {
         if (!request.id) {
             return false;
         }
 
-        return (await this.backend.extendRequestProcessingTimeSecs?.(request.id, secs)) ?? false;
+        return (await this.backend.extendRequestProcessingTime?.(request.id, extensionSecs)) ?? false;
     }
 
     /**
@@ -923,7 +943,7 @@ export class RequestQueue implements IStorage, IRequestManager {
         this.#inProgressRequestBatchCount = 0;
 
         // Reset the expected-processing-time high-water mark too, otherwise the monotonic-raise guard
-        // in `setExpectedRequestProcessingTimeSecs` would let a value raised in an earlier run leak into a
+        // in `setExpectedRequestProcessingTime` would let a value raised in an earlier run leak into a
         // later one and silently swallow a lower hint (the queue is meant to be reusable across runs).
         this.#expectedRequestProcessingSecs = 0;
     }
@@ -1166,13 +1186,11 @@ export interface AddRequestsBatchedOptions extends RequestQueueOperationOptions 
 
     /**
      * If set, only this many *actually new* requests (i.e. not already present in the queue) will be added.
-     * Once the budget is reached, remaining requests from the iterable will be collected in
-     * {@apilink AddRequestsBatchedResult.requestsOverLimit|`requestsOverLimit`} instead.
+     * Once the budget is reached, remaining requests from the iterable are left unconsumed, or collected in
+     * {@apilink AddRequestsBatchedResult.requestsOverLimit|`requestsOverLimit`} if
+     * {@apilink AddRequestsBatchedOptions.waitForAllRequestsToBeAdded|`waitForAllRequestsToBeAdded`} is set.
      *
      * This is useful in combination with `maxRequestsPerCrawl` to avoid duplicate URLs consuming the budget.
-     *
-     * **Note:** Setting this option implicitly enables {@apilink AddRequestsBatchedOptions.waitForAllRequestsToBeAdded|`waitForAllRequestsToBeAdded`},
-     * since all batches must complete before leftover requests can be accurately reported.
      */
     maxNewRequests?: number;
 }
@@ -1200,7 +1218,8 @@ export interface AddRequestsBatchedResult {
     /**
      * Requests from the input that were not added to the queue because the
      * {@apilink AddRequestsBatchedOptions.maxNewRequests|`maxNewRequests`} budget was reached.
-     * Empty when `maxNewRequests` is not set.
+     * `undefined` unless both `maxNewRequests` and
+     * {@apilink AddRequestsBatchedOptions.waitForAllRequestsToBeAdded|`waitForAllRequestsToBeAdded`} are set.
      */
     requestsOverLimit?: Source[];
 }

@@ -93,7 +93,9 @@ function buildSessionPoolStateCodec(pool: {
                     expiresAt: new Date(sessionState.expiresAt),
                 });
 
-                if (session.isUsable()) {
+                // A proxy password stripped by `Session.getState()` that the factory did not restore would fail auth.
+                const lostProxyPassword = session.proxyInfo && session.proxyInfo.password === undefined;
+                if (session.isUsable() && !lostProxyPassword) {
                     sessions.push(session);
                 }
             }
@@ -121,6 +123,7 @@ export interface SessionPoolOptions {
      * Unique identifier for this session pool instance. Used to generate a unique
      * persistence key when `persistStateKey` is not provided.
      * If not provided, an auto-incrementing ID is used.
+     * Explicit IDs share one namespace with the generated ones, so avoid explicit IDs like `'0'` or `'1'`.
      */
     id?: string | number;
 

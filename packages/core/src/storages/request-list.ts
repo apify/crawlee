@@ -1,5 +1,4 @@
-import type { BaseHttpClient } from '@crawlee/http-client';
-import type { Dictionary } from '@crawlee/types';
+import type { Dictionary, IHttpClient } from '@crawlee/types';
 import { downloadListOfUrls } from '@crawlee/utils';
 import { z } from 'zod';
 
@@ -17,10 +16,10 @@ import type { IRequestManager } from './request-manager.js';
 import { purgeDefaultStorages } from './utils.js';
 
 /** @internal */
-export const STATE_PERSISTENCE_KEY = 'REQUEST_LIST_STATE';
+export const STATE_PERSISTENCE_KEY = 'CRAWLEE_REQUEST_LIST_STATE';
 
 /** @internal */
-export const REQUESTS_PERSISTENCE_KEY = 'REQUEST_LIST_REQUESTS';
+export const REQUESTS_PERSISTENCE_KEY = 'CRAWLEE_REQUEST_LIST_REQUESTS';
 
 const CONTENT_TYPE_BINARY = 'application/octet-stream';
 
@@ -280,7 +279,7 @@ export interface RequestListOptions {
      *
      * If not specified the `RequestList` will use the default HTTP client.
      */
-    httpClient?: BaseHttpClient;
+    httpClient?: IHttpClient;
 }
 
 /**
@@ -394,7 +393,7 @@ export class RequestList implements IRequestLoader {
     #sources: RequestListSource[];
     #sourcesFunction?: RequestListSourcesFunction;
     #proxyConfiguration?: IProxyConfiguration;
-    #httpClient?: BaseHttpClient;
+    #httpClient?: IHttpClient;
 
     /**
      * To create new instance of `RequestList` we need to use `RequestList.open()` factory method.
@@ -417,8 +416,8 @@ export class RequestList implements IRequestLoader {
             throw new Error('At least one of "sources" or "sourcesFunction" must be provided.');
         }
 
-        this.#persistStateKey = persistStateKey ? `CRAWLEE_${persistStateKey}` : persistStateKey;
-        this.#persistRequestsKey = persistRequestsKey ? `CRAWLEE_${persistRequestsKey}` : persistRequestsKey;
+        this.#persistStateKey = persistStateKey;
+        this.#persistRequestsKey = persistRequestsKey;
         this.#httpClient = httpClient;
 
         this.#stateCodec = buildRequestListStateCodec({
@@ -877,8 +876,8 @@ export class RequestList implements IRequestLoader {
      *   is only stored in memory, a restart or migration wipes it clean. Setting a name will enable the `RequestList`'s
      *   state to survive those situations and continue where it left off.
      *
-     *   The name will be used as a prefix in key-value store, producing keys such as `NAME-REQUEST_LIST_STATE`
-     *   and `NAME-REQUEST_LIST_SOURCES`.
+     *   The name will be used as a suffix in key-value store, producing keys such as `CRAWLEE_REQUEST_LIST_STATE_NAME`
+     *   and `CRAWLEE_REQUEST_LIST_REQUESTS_NAME`.
      *
      *   If `null`, the list will not be persisted and will only be stored in memory. Process restart
      *   will then cause the list to be crawled again from the beginning. We suggest always using a name.
@@ -922,8 +921,8 @@ export class RequestList implements IRequestLoader {
 
         const rl = new RequestList({
             ...options,
-            persistStateKey: listName ? `${listName}-${STATE_PERSISTENCE_KEY}` : options.persistStateKey,
-            persistRequestsKey: listName ? `${listName}-${REQUESTS_PERSISTENCE_KEY}` : options.persistRequestsKey,
+            persistStateKey: listName ? `${STATE_PERSISTENCE_KEY}_${listName}` : options.persistStateKey,
+            persistRequestsKey: listName ? `${REQUESTS_PERSISTENCE_KEY}_${listName}` : options.persistRequestsKey,
             sources: sources ?? options.sources,
         });
         await rl.#initialize();

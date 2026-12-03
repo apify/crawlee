@@ -3,7 +3,7 @@
     "version": "4.0.0",
     "description": "The scalable web crawling and scraping library for JavaScript/Node.js. Enables development of data extraction and web automation jobs (not only) with headless Chrome and Puppeteer.",
     "engines": {
-        "node": ">=22.13.0"
+        "node": ">=22.15.0"
     },
     "type": "module",
     "exports": {
@@ -48,15 +48,15 @@
         "access": "public"
     },
     "dependencies": {
-        "@apify/consts": "^3.0.1",
+        "@apify/consts": "^3.2.0",
         "@apify/datastructures": "^3.0.1",
-        "@apify/log": "^3.0.1",
-        "@apify/timeout": "^1.0.1",
-        "@apify/utilities": "^3.1.0",
-        "@crawlee/fs-storage": "workspace:*",
-        "@crawlee/http-client": "workspace:*",
-        "@crawlee/types": "workspace:*",
-        "@crawlee/utils": "workspace:*",
+        "@apify/log": "^3.1.1",
+        "@apify/timeout": "^1.1.0",
+        "@apify/utilities": "^3.2.2",
+        "@crawlee/fs-storage": "4.0.0",
+        "@crawlee/http-client": "4.0.0",
+        "@crawlee/types": "4.0.0",
+        "@crawlee/utils": "4.0.0",
         "@sapphire/async-queue": "^1.5.5",
         "@standard-schema/spec": "^1.1.0",
         "@vladfrangu/async_event_emitter": "^2.4.7",
@@ -64,9 +64,9 @@
         "csv-stringify": "^6.9.0",
         "json5": "^2.2.3",
         "mime-types": "^3.0.2",
-        "stream-json": "^3.8.0",
+        "stream-json": "^3.9.0",
         "tslib": "^2.9.1",
-        "type-fest": "^4.41.0",
+        "type-fest": "^6.0.0",
         "zod": "catalog:"
     }
 }

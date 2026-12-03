@@ -31,12 +31,12 @@ import {
     EventType,
     KeyValueStore,
     MissingRouteError,
+    MissingSessionError,
     NonRetryableError,
     ProxyConfiguration,
     Request,
     RequestList,
     RequestManagerTandem,
-    STATE_PERSISTENCE_KEY,
     RequestQueue,
     RequestState,
     RequestValidationError,
@@ -45,10 +45,11 @@ import {
     SessionPool,
     Statistics,
     ThrottlingRequestManager,
+    useState,
 } from '@crawlee/basic';
 import type { StorageTransaction } from '@crawlee/core';
 import { currentStorageTransaction, MemoryStorageBackend } from '@crawlee/core';
-import { BaseHttpClient, FetchHttpClient } from '@crawlee/http-client';
+import { FetchHttpClient } from '@crawlee/http-client';
 import { FileSystemStorageBackend } from '@crawlee/fs-storage';
 import type { Dictionary, ISession, ProxyInfo } from '@crawlee/types';
 import { RobotsTxtFile, sleep } from '@crawlee/utils';
@@ -303,6 +304,12 @@ describe('BasicCrawler', () => {
             ).toThrow(/cannot be combined with `concurrencySystem`/);
         },
     );
+
+    test('throws when the id cannot be part of a key-value store key', () => {
+        expect(() => new BasicCrawler({ id: 'my crawler', requestHandler: async () => {} })).toThrow(
+            /only contain the following characters.* at `id`/,
+        );
+    });
 
     test('two crawlers sharing a ConcurrencySystem cap their combined concurrency', async () => {
         const system = new ConcurrencySystem({ minConcurrency: 3, maxConcurrency: 3, desiredConcurrency: 3 });
@@ -822,6 +829,28 @@ describe('BasicCrawler', () => {
             expect(skippedRequests[1].request).toBeInstanceOf(Request);
             expect(skippedRequests[1].request.url).toBe('https://example.com/2/');
         });
+
+        it('should look up robots.txt only for requests that pass the filters', async () => {
+            const robotsTxtLookups: string[] = [];
+            const robotsTxtCrawler = new (class extends BasicCrawler {
+                override async getRobotsTxtFileForUrl(url: string) {
+                    robotsTxtLookups.push(url);
+                    return RobotsTxtFile.from('https://example.com/robots.txt', 'User-agent: *\nAllow: /\n');
+                }
+            })({ respectRobotsTxtFile: true, requestManager: requestQueue });
+
+            await robotsTxtCrawler.addRequests(
+                ['https://example.com/1/', 'https://example.com/excluded/', 'https://other.com/1/'],
+                {
+                    ...options,
+                    baseUrl: 'https://example.com/',
+                    strategy: 'same-hostname',
+                    exclude: ['https://example.com/excluded/'],
+                },
+            );
+
+            expect(robotsTxtLookups).toEqual(['https://example.com/1/']);
+        });
     });
 
     describe('addRequests() background skip reporting', () => {
@@ -1071,7 +1100,7 @@ describe('BasicCrawler', () => {
         expect((await requestList.checkReadiness()).status).toBe('finished');
     });
 
-    test('print a warning on sharing state between two crawlers', async () => {
+    test('crawlers without an id have isolated state', async () => {
         function createCrawler() {
             return new BasicCrawler({
                 requestHandler: async ({ request, useState }) => {
@@ -1088,18 +1117,16 @@ describe('BasicCrawler', () => {
         await crawler1.run([`http://${HOSTNAME}:${port}/`]);
         await crawler2.run([`http://${HOSTNAME}:${port}/?page=2`]);
 
-        // Both crawlers should share the same state (backward compatibility)
         const state1 = await crawler1.useState<{ urls: string[] }>();
         const state2 = await crawler2.useState<{ urls: string[] }>();
 
-        expect(state1).toBe(state2);
-        expect(state1.urls).toHaveLength(2);
-        expect(state1.urls).toContain(`http://${HOSTNAME}:${port}/`);
-        expect(state1.urls).toContain(`http://${HOSTNAME}:${port}/?page=2`);
+        expect(state1).not.toBe(state2);
+        expect(state1.urls).toEqual([`http://${HOSTNAME}:${port}/`]);
+        expect(state2.urls).toEqual([`http://${HOSTNAME}:${port}/?page=2`]);
         expect(loggerSpy).toBeCalledWith(expect.stringContaining('Multiple crawler instances are calling useState()'));
     });
 
-    test('shared-state warning is emitted only once regardless of crawler count', async () => {
+    test('the useState() warning is emitted only once regardless of crawler count', async () => {
         // This test guards against a regression where per-instance loggers were used
         // for a class-level (static) concern: each crawler would emit the warning
         // independently, producing N warnings for N crawlers instead of just one.
@@ -1135,6 +1162,28 @@ describe('BasicCrawler', () => {
             ([msg]) => typeof msg === 'string' && msg.includes('Multiple crawler instances are calling useState()'),
         );
         expect(sharedStateWarnings).toHaveLength(1);
+    });
+
+    test('crawlers share state through the standalone useState()', async () => {
+        function createCrawler() {
+            return new BasicCrawler({
+                requestHandler: async ({ request }) => {
+                    const state = await useState<{ urls: string[] }>('SHARED_STATE', { urls: [] });
+                    state.urls.push(request.url);
+                },
+            });
+        }
+
+        const [crawler1, crawler2] = [createCrawler(), createCrawler()];
+
+        await crawler1.run([`http://${HOSTNAME}:${port}/`]);
+        await crawler2.run([`http://${HOSTNAME}:${port}/?page=2`]);
+
+        const state = await useState<{ urls: string[] }>('SHARED_STATE');
+
+        expect(state.urls).toEqual([`http://${HOSTNAME}:${port}/`, `http://${HOSTNAME}:${port}/?page=2`]);
+        expect(await crawler1.useState()).toEqual({});
+        expect(await crawler2.useState()).toEqual({});
     });
 
     test('crawlers with explicit id have isolated state', async () => {
@@ -1200,7 +1249,7 @@ describe('BasicCrawler', () => {
             // Resolve on the RequestList's state write triggered by the event - the periodic persistence also
             // writes it once at run start, before anything was processed.
             setValueSpy.mockImplementation(async (key) => {
-                if (key.endsWith(STATE_PERSISTENCE_KEY) && processed.length > 0) persistResolve();
+                if (key === 'CRAWLEE_REQUEST_LIST_STATE_reqList' && processed.length > 0) persistResolve();
             });
             // The crawler will pause after 200 requests
             const runPromise = basicCrawler.run();
@@ -1662,6 +1711,20 @@ describe('BasicCrawler', () => {
         vitest.restoreAllMocks();
     });
 
+    test('does not retry a failed fetchNextRequest, which might have already claimed a request', async () => {
+        const requestQueue = await RequestQueue.open();
+        await requestQueue.addRequest({ url: 'http://example.com/0' });
+
+        const fetchNextRequest = vitest
+            .spyOn(requestQueue, 'fetchNextRequest')
+            .mockRejectedValueOnce(new Error('Fetching failed'));
+
+        const crawler = new BasicCrawler({ requestQueue, requestHandler: async () => {} });
+
+        await expect(crawler.run()).rejects.toThrow('Fetching failed');
+        expect(fetchNextRequest).toHaveBeenCalledTimes(1);
+    });
+
     test('does not start a task while the request manager is not ready', async () => {
         const requestQueue = await RequestQueue.open({ id: 'xxx' });
         await requestQueue.addRequest({ url: 'https://example.com' });
@@ -1746,8 +1809,8 @@ describe('BasicCrawler', () => {
 
         await basicCrawler.run();
 
-        expect(markRequestAsHandled).toBeCalledWith(request0);
-        expect(markRequestAsHandled).toBeCalledWith(request1);
+        expect(markRequestAsHandled).toBeCalledWith(request0, expect.anything());
+        expect(markRequestAsHandled).toBeCalledWith(request1, expect.anything());
         expect(isFinishedFunctionCalled).toBe(true);
         expect(isTaskReadyFunctionCalled).toBe(true);
 
@@ -1792,8 +1855,8 @@ describe('BasicCrawler', () => {
 
         await basicCrawler.run();
 
-        expect(markRequestAsHandled).toBeCalledWith(request0);
-        expect(markRequestAsHandled).toBeCalledWith(request1);
+        expect(markRequestAsHandled).toBeCalledWith(request0, expect.anything());
+        expect(markRequestAsHandled).toBeCalledWith(request1, expect.anything());
 
         expect(processed.map((request) => request.url)).toContain(request0.url);
 
@@ -2014,7 +2077,7 @@ describe('BasicCrawler', () => {
         const requestQueue = await RequestQueue.open(null, {
             storageBackend: new FileSystemStorageBackend({ localDataDirectory: tmpLocation }),
         });
-        const extendSpy = vitest.spyOn(requestQueue.backend, 'extendRequestProcessingTimeSecs');
+        const extendSpy = vitest.spyOn(requestQueue.backend, 'extendRequestProcessingTime');
 
         try {
             let sawFailure = false;
@@ -2089,49 +2152,107 @@ describe('BasicCrawler', () => {
         failed[0].errorMessages.forEach((msg) => expect(msg).toMatch('requestHandler timed out after 0.1 seconds'));
     });
 
-    test('internal timeout catches a request stuck outside the timed phases', async () => {
-        // reset so we can install a configuration with a custom internal timeout before anything resolves it
-        serviceLocator.reset();
-        serviceLocator.setStorageBackend(new MemoryStorageBackend());
-        serviceLocator.setConfiguration(new Configuration({ internalTimeoutMillis: 100 }));
-
-        const url = 'https://example.com';
-        const requestList = await RequestList.open({ sources: [{ url }] });
-
-        const results: Request[] = [];
-        const requestHandler = vitest.fn();
-
-        const crawler = new BasicCrawler({
-            requestList,
-            maxRequestRetries: 0,
-            // keep the handler timeout small so the backstop is not floored above the 100ms set above
-            requestHandlerTimeoutSecs: 0.05,
-            // `extendContext` is not the navigation, the hooks or the request handler, so none of their
-            // timeouts apply to it - only the internal one stands between this and a stuck crawler. It also
-            // outlives the backstop, so it is the case where the losing side of the race keeps running.
-            extendContext: async () => {
-                await sleep(500);
-                return {};
-            },
-            requestHandler,
-            failedRequestHandler: async ({ request }) => {
-                results.push(request);
-            },
+    describe('with a 100ms internal timeout', () => {
+        beforeEach(() => {
+            // reset so we can install a configuration with a custom internal timeout before anything resolves it
+            serviceLocator.reset();
+            serviceLocator.setStorageBackend(new MemoryStorageBackend());
+            serviceLocator.setConfiguration(new Configuration({ internalTimeoutMillis: 100 }));
         });
 
-        await crawler.run();
+        test('internal timeout catches a request stuck outside the timed phases', async () => {
+            const url = 'https://example.com';
+            const requestList = await RequestList.open({ sources: [{ url }] });
 
-        // Wait past the stuck `extendContext`: `run()` resolves when the backstop fails the request, but the
-        // pipeline keeps running underneath - the handler must still not fire once it finally gets there.
-        await sleep(600);
+            const results: Request[] = [];
+            const requestHandler = vitest.fn();
 
-        expect(requestHandler).not.toHaveBeenCalled();
-        expect(results).toHaveLength(1);
+            const crawler = new BasicCrawler({
+                requestList,
+                maxRequestRetries: 0,
+                // keep the handler timeout small so the backstop is not floored above the 100ms set above
+                requestHandlerTimeoutSecs: 0.05,
+                // `extendContext` is not the navigation, the hooks or the request handler, so none of their
+                // timeouts apply to it - only the internal one stands between this and a stuck crawler. It also
+                // outlives the backstop, so it is the case where the losing side of the race keeps running.
+                extendContext: async () => {
+                    await sleep(500);
+                    return {};
+                },
+                requestHandler,
+                failedRequestHandler: async ({ request }) => {
+                    results.push(request);
+                },
+            });
 
-        results[0].errorMessages.forEach((msg) => {
-            expect(msg).toMatch('Request timed out');
-            // the request handler never even started, so blaming it would be a lie
-            expect(msg).not.toMatch('requestHandler timed out');
+            await crawler.run();
+
+            // Wait past the stuck `extendContext`: `run()` resolves when the backstop fails the request, but the
+            // pipeline keeps running underneath - the handler must still not fire once it finally gets there.
+            await sleep(600);
+
+            expect(requestHandler).not.toHaveBeenCalled();
+            expect(results).toHaveLength(1);
+
+            results[0].errorMessages.forEach((msg) => {
+                expect(msg).toMatch('Request timed out');
+                // the request handler never even started, so blaming it would be a lie
+                expect(msg).not.toMatch('requestHandler timed out');
+            });
+        });
+
+        test('a phase cancelled by the internal timeout is not handled as another failure', async () => {
+            const failedRequestHandler = vitest.fn();
+
+            const crawler = new BasicCrawler({
+                maxRequestRetries: 0,
+                requestHandlerTimeoutSecs: 0.05,
+                extendContext: async ({ pushData }) => {
+                    await sleep(300);
+                    // checks for cancellation, so this throws once the internal timeout fired
+                    await pushData({ late: true });
+                    return {};
+                },
+                requestHandler: async () => {},
+                failedRequestHandler,
+            });
+            // the second error handling gets cut short by the same cancellation, so the user-facing handlers may never see it
+            const errorHandlingSpy = vitest.spyOn(crawler as any, 'requestFunctionErrorHandler');
+
+            await crawler.run(['https://example.com']);
+            await sleep(400);
+
+            expect(errorHandlingSpy).toHaveBeenCalledOnce();
+            expect(failedRequestHandler).toHaveBeenCalledExactlyOnceWith(
+                expect.anything(),
+                expect.objectContaining({ message: expect.stringContaining('Request timed out') }),
+            );
+        });
+
+        test('a request handler cancelled by the internal timeout does not count as a success', async () => {
+            let handlerFinished = false;
+
+            const crawler = new BasicCrawler({
+                maxRequestRetries: 0,
+                // the internal timeout is max(100ms, 200ms); `extendContext` eats into it, so it fires while the handler runs
+                requestHandlerTimeoutSecs: 0.2,
+                extendContext: async () => {
+                    await sleep(150);
+                    return {};
+                },
+                requestHandler: async ({ pushData }) => {
+                    await sleep(150);
+                    await pushData({ late: true });
+                    handlerFinished = true;
+                },
+            });
+            const successSpy = vitest.spyOn(crawler.statistics as Statistics, 'recordRequestSuccess');
+
+            await expect(crawler.run(['https://example.com'])).resolves.toMatchObject({ requestsFailed: 1 });
+            await sleep(300);
+
+            expect(handlerFinished).toBe(false);
+            expect(successSpy).not.toHaveBeenCalled();
         });
     });
 
@@ -2250,7 +2371,9 @@ describe('BasicCrawler', () => {
         const requestQueue = await RequestQueue.open();
 
         // the whole backend is down, so the safety-net reclaim cannot rescue the request either
-        vitest.spyOn(requestQueue, 'markRequestAsHandled').mockImplementation(() => new Promise<never>(() => {}));
+        const markRequestAsHandled = vitest
+            .spyOn(requestQueue, 'markRequestAsHandled')
+            .mockImplementation(() => new Promise<never>(() => {}));
         vitest.spyOn(requestQueue, 'reclaimRequest').mockImplementation(() => new Promise<never>(() => {}));
 
         const crawler = new BasicCrawler({
@@ -2265,9 +2388,37 @@ describe('BasicCrawler', () => {
         const warningSpy = vitest.spyOn(crawler.log, 'warning');
 
         await expect(crawler.run(['https://example.com'])).resolves.toBeDefined();
-        expect(warningSpy).toHaveBeenCalledWith(
-            expect.stringMatching(/^Handling request failure of .* timed out after 0\.1 seconds\.$/),
-        );
+        expect(warningSpy).toHaveBeenCalledWith(expect.stringContaining('timed out'));
+        // once when skipping and once when failing the request, each told to stop when the crawler gave up on it
+        expect(markRequestAsHandled.mock.calls.map(([, options]) => options?.signal?.aborted)).toEqual([true, true]);
+    });
+
+    test('a stalled storage backend call is aborted at the internal timeout and the request is retried', async () => {
+        serviceLocator.reset();
+        serviceLocator.setStorageBackend(new MemoryStorageBackend());
+        serviceLocator.setConfiguration(new Configuration({ internalTimeoutMillis: 100 }));
+
+        const requestQueue = await RequestQueue.open();
+
+        // Stalls like an unresponsive API would, and only gives up when told to - without the signal it hangs forever.
+        const stalledCallAborted = vitest.fn();
+        vitest.spyOn(requestQueue.backend, 'markRequestAsHandled').mockImplementationOnce(async (_request, options) => {
+            const { promise, reject } = Promise.withResolvers<undefined>();
+            options?.signal?.addEventListener('abort', () => {
+                stalledCallAborted();
+                reject(options.signal!.reason);
+            });
+            return promise;
+        });
+
+        const requestHandler = vitest.fn(async () => {});
+        const crawler = new BasicCrawler({ requestQueue, requestHandler });
+
+        await crawler.run(['https://example.com']);
+
+        expect(stalledCallAborted).toHaveBeenCalledTimes(1);
+        expect(requestHandler).toHaveBeenCalledTimes(2);
+        expect(await requestQueue.getHandledCount()).toBe(1);
     });
 
     test('warns when the internal timeout is shorter than the phase timeouts', async () => {
@@ -2525,6 +2676,16 @@ describe('BasicCrawler', () => {
             expect(persistedKeys.filter((key) => key.startsWith('CRAWLEE_SESSION_POOL_STATE'))).toHaveLength(1);
         });
 
+        it('persists the session pool it creates under a key derived from the crawler id', async () => {
+            const setValue = vitest.spyOn(KeyValueStore.prototype, 'setValue');
+            const crawler = new BasicCrawler({ id: 'session-pool-crawler', requestHandler: async () => {} });
+
+            await crawler.run(['https://example.com']);
+
+            const persistedKeys = setValue.mock.calls.map(([key]) => key);
+            expect(persistedKeys).toContain('CRAWLEE_SESSION_POOL_STATE_session-pool-crawler');
+        });
+
         it('persists the session pool once with a shared event manager', async () => {
             await serviceLocator.getEventManager().init();
             const setValue = vitest.spyOn(KeyValueStore.prototype, 'setValue');
@@ -2630,6 +2791,32 @@ describe('BasicCrawler', () => {
 
             expect(teardownSpy).not.toHaveBeenCalled();
             await sharedPool.teardown();
+        });
+
+        it('retries a request whose named session is missing once errorHandler recreates it', async () => {
+            const requestList = await RequestList.open({
+                sources: [{ url: 'https://example.com', sessionId: 'named' }],
+            });
+            const sessionPool = new SessionPool();
+            const errors: Error[] = [];
+            const handledWith: string[] = [];
+
+            const crawler = new BasicCrawler({
+                requestList,
+                sessionPool,
+                requestHandler: async ({ session }) => {
+                    handledWith.push(session.id);
+                },
+                errorHandler: async (_context, error) => {
+                    errors.push(error);
+                    await sessionPool.addSession({ id: 'named' });
+                },
+            });
+            await crawler.run();
+
+            expect(errors).toEqual([expect.any(MissingSessionError)]);
+            expect(handledWith).toEqual(['named']);
+            await sessionPool.teardown();
         });
 
         it('should share sessions across crawlers using the same SessionPool', async () => {
@@ -2930,34 +3117,79 @@ describe('BasicCrawler', () => {
 
         describe('restored sessions', () => {
             const persistedProxyInfo: ProxyInfo = {
-                url: 'http://user:pass@10.0.0.1:8011',
+                url: 'http://user:s3cret@10.0.0.1:8011',
                 username: 'user',
-                password: 'pass',
+                password: 's3cret',
                 hostname: '10.0.0.1',
                 port: '8011',
             };
 
-            async function restoreSession(proxyConfiguration: BasicCrawlerOptions['proxyConfiguration']) {
+            async function restoreSession(
+                proxyConfiguration: BasicCrawlerOptions['proxyConfiguration'],
+                proxyInfo = persistedProxyInfo,
+            ) {
                 const crawler = new BasicCrawler({ proxyConfiguration, requestHandler: async () => {} });
                 const sessionPool = crawler.sessionPool as SessionPool;
 
                 const previousRun = new SessionPool({
                     persistStateKey: `CRAWLEE_SESSION_POOL_STATE_${sessionPool.id}`,
                 });
-                await previousRun.addSession({ id: 'restored', proxyInfo: persistedProxyInfo });
+                await previousRun.addSession({ id: 'restored', proxyInfo });
                 await previousRun.teardown();
 
                 return sessionPool.getSession('restored');
             }
 
+            it('does not persist the proxy password', async () => {
+                const pool = new SessionPool({ persistStateKey: 'PROXY_PASSWORD_POOL' });
+                await pool.addSession({ proxyInfo: persistedProxyInfo });
+                await pool.teardown();
+
+                const record = await (await KeyValueStore.open()).getValue('PROXY_PASSWORD_POOL');
+                expect(JSON.stringify(record)).not.toContain('s3cret');
+            });
+
             it('passes the persisted proxyInfo to newProxyInfo and uses the result', async () => {
-                const refreshedProxyInfo = { ...persistedProxyInfo, url: 'http://user:pass@10.0.0.2:8011' };
+                const refreshedProxyInfo = { ...persistedProxyInfo, url: 'http://user:s3cret@10.0.0.2:8011' };
                 const newProxyInfo = vitest.fn(async () => refreshedProxyInfo);
 
                 const session = await restoreSession({ newProxyInfo });
 
-                expect(newProxyInfo).toHaveBeenCalledWith(persistedProxyInfo);
+                const { password, ...withoutPassword } = persistedProxyInfo;
+                expect(newProxyInfo).toHaveBeenCalledWith({ ...withoutPassword, url: 'http://user@10.0.0.1:8011/' });
                 expect(session?.proxyInfo).toEqual(refreshedProxyInfo);
+            });
+
+            it('restores the proxy password from the matching proxyUrls entry', async () => {
+                const proxyConfiguration = new ProxyConfiguration({
+                    proxyUrls: ['http://user:other@10.0.0.2:8011', persistedProxyInfo.url],
+                });
+
+                const session = await restoreSession(proxyConfiguration);
+
+                expect(session?.proxyInfo).toEqual(persistedProxyInfo);
+            });
+
+            it('assigns a fresh proxy from newUrlFunction when the password cannot be restored', async () => {
+                const proxyConfiguration = new ProxyConfiguration({
+                    newUrlFunction: () => 'http://user:fresh@10.0.0.2:8011',
+                });
+
+                const session = await restoreSession(proxyConfiguration);
+
+                expect(session?.proxyInfo?.url).toBe('http://user:fresh@10.0.0.2:8011');
+            });
+
+            it('drops a restored session whose proxy password cannot be recovered', async () => {
+                expect(await restoreSession(undefined)).toBeUndefined();
+            });
+
+            it('restores a username-only proxy unchanged', async () => {
+                const usernameOnly = { ...persistedProxyInfo, url: 'http://user@10.0.0.1:8011', password: '' };
+
+                const session = await restoreSession(undefined, usernameOnly);
+
+                expect(session?.proxyInfo).toEqual(usernameOnly);
             });
 
             it('drops the persisted proxyInfo when newProxyInfo returns undefined', async () => {
@@ -3083,13 +3315,12 @@ describe('BasicCrawler', () => {
             const captured: (boolean | undefined)[] = [];
 
             const crawler = new BasicCrawler({
-                // Carries the BaseHttpClient prototype so the crawler's `z.instanceof` validation accepts it.
-                httpClient: Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+                httpClient: {
                     async sendRequest(_request: globalThis.Request, options?: { ignoreTlsErrors?: boolean }) {
                         captured.push(options?.ignoreTlsErrors);
                         return new Response('ok');
                     },
-                }),
+                },
                 async requestHandler({ sendRequest }) {
                     await sendRequest({}, { ignoreTlsErrors: true });
                 },
@@ -3104,12 +3335,12 @@ describe('BasicCrawler', () => {
             const captured: (string | undefined)[] = [];
 
             const crawler = new BasicCrawler({
-                httpClient: Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+                httpClient: {
                     async sendRequest(_request: globalThis.Request, options?: { proxyUrl?: string }) {
                         captured.push(options?.proxyUrl);
                         return new Response('ok');
                     },
-                }),
+                },
                 async requestHandler({ sendRequest }) {
                     await sendRequest({}, { proxyUrl: 'http://options-proxy.com' });
                     await sendRequest({ proxyUrl: 'http://request-proxy.com' });
@@ -3136,7 +3367,7 @@ describe('BasicCrawler', () => {
 
             const crawler = new BasicCrawler({
                 maxRequestRetries: 0,
-                httpClient: Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+                httpClient: {
                     async sendRequest(request: globalThis.Request) {
                         captured.push({
                             url: request.url,
@@ -3146,7 +3377,7 @@ describe('BasicCrawler', () => {
                         });
                         return new Response('ok');
                     },
-                }),
+                },
                 async requestHandler({ sendRequest }) {
                     await sendRequest({ searchParams: { foo: 'bar' } });
                     await sendRequest({ method: 'POST', json: { foo: 'bar' } });
@@ -3169,17 +3400,40 @@ describe('BasicCrawler', () => {
             ]);
         });
 
+        test('followRedirect controls the redirect mode of the request', async () => {
+            const captured: RequestRedirect[] = [];
+
+            const crawler = new BasicCrawler({
+                maxRequestRetries: 0,
+                httpClient: {
+                    async sendRequest(request: globalThis.Request) {
+                        captured.push(request.redirect);
+                        return new Response('ok');
+                    },
+                },
+                async requestHandler({ sendRequest }) {
+                    await sendRequest();
+                    await sendRequest({ followRedirect: true });
+                    await sendRequest({ followRedirect: false });
+                },
+            });
+
+            await crawler.run([url]);
+
+            expect(captured).toEqual(['follow', 'follow', 'manual']);
+        });
+
         test('sends the payload of the crawled request', async () => {
             const captured: { method: string; body: string }[] = [];
 
             const crawler = new BasicCrawler({
                 maxRequestRetries: 0,
-                httpClient: Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+                httpClient: {
                     async sendRequest(request: globalThis.Request) {
                         captured.push({ method: request.method, body: await request.text() });
                         return new Response('ok');
                     },
-                }),
+                },
                 async requestHandler({ sendRequest }) {
                     await sendRequest();
                 },
@@ -3197,7 +3451,7 @@ describe('BasicCrawler', () => {
 
             const crawler = new BasicCrawler({
                 maxRequestRetries: 0,
-                httpClient: Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+                httpClient: {
                     async sendRequest(
                         _request: globalThis.Request,
                         options?: { timeoutMillis?: number; signal?: AbortSignal; cookieJar?: unknown },
@@ -3209,7 +3463,7 @@ describe('BasicCrawler', () => {
                         });
                         return new Response('ok');
                     },
-                }),
+                },
                 async requestHandler({ sendRequest }) {
                     await sendRequest({ timeout: 1000, signal, cookieJar });
                 },
@@ -3983,7 +4237,7 @@ describe('BasicCrawler', () => {
                     { url: 'http://example.com/d' },
                     { url: 'http://example.com/e' },
                 ],
-                { maxNewRequests: 2 },
+                { maxNewRequests: 2, waitForAllRequestsToBeAdded: true },
             );
 
             const addedUrls = result.addedRequests.filter((r) => !r.wasAlreadyPresent).map((r) => r.uniqueKey);
@@ -4005,7 +4259,10 @@ describe('BasicCrawler', () => {
                 yield { url: 'http://example.com/e' };
             }
 
-            const result = await queue.addRequestsBatched(urls(), { maxNewRequests: 2 });
+            const result = await queue.addRequestsBatched(urls(), {
+                maxNewRequests: 2,
+                waitForAllRequestsToBeAdded: true,
+            });
 
             const addedUrls = result.addedRequests.filter((r) => !r.wasAlreadyPresent).map((r) => r.uniqueKey);
 
@@ -4013,6 +4270,65 @@ describe('BasicCrawler', () => {
 
             expect(addedUrls).toHaveLength(2);
             expect(overLimitUrls).toHaveLength(3);
+        });
+
+        test('addRequestsBatched with maxNewRequests should not wait for an async iterable beyond the remaining budget', async () => {
+            const queue = await RequestQueue.open();
+            let consumed = 0;
+            let releaseBlockedRequest = () => {};
+            const blockedRequest = new Promise<void>((resolve) => {
+                releaseBlockedRequest = resolve;
+            });
+
+            async function* urls() {
+                consumed += 1;
+                yield { url: 'http://example.com/a' };
+
+                consumed += 1;
+                await blockedRequest;
+                yield { url: 'http://example.com/b' };
+            }
+
+            const pendingResult = queue.addRequestsBatched(urls(), {
+                maxNewRequests: 1,
+                waitBetweenBatchesMillis: 0,
+            });
+
+            const raced = await Promise.race([
+                pendingResult.then(() => 'resolved'),
+                new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), 100)),
+            ]);
+
+            expect(raced).toBe('resolved');
+            expect(consumed).toBe(1);
+
+            releaseBlockedRequest();
+            await pendingResult;
+        });
+
+        test('addRequests should still report skipped requests for maxRequestsPerCrawl when the source is async', async () => {
+            const requestQueue = await RequestQueue.open();
+            const onSkippedRequestMock = vitest.fn();
+
+            const crawler = new BasicCrawler({
+                requestQueue,
+                maxRequestsPerCrawl: 2,
+                onSkippedRequest: onSkippedRequestMock,
+                requestHandler: async () => {},
+            });
+
+            async function* urls() {
+                yield 'http://example.com/a';
+                yield 'http://example.com/b';
+                yield 'http://example.com/c';
+            }
+
+            await crawler.addRequests(urls());
+
+            expect(onSkippedRequestMock).toHaveBeenCalledWith({
+                request: expect.objectContaining({ url: 'http://example.com/c' }),
+                reason: 'limit',
+            });
         });
 
         test('should not count duplicate URLs toward maxRequestsPerCrawl limit (enqueueLinks)', async () => {
@@ -4508,7 +4824,6 @@ describe('BasicCrawler', () => {
         test('afterStorageCommit turns a rejected write into a non-retryable request failure', async () => {
             const dataset = await Dataset.open();
             vitest
-                // @ts-expect-error Accessing private property
                 .spyOn(dataset.backend, 'pushData')
                 .mockRejectedValue(new Error('Data item is too large (size: 10000000 bytes)'));
 

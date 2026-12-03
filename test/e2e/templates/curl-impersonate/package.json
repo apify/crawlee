@@ -3,7 +3,7 @@
     "version": "0.0.1",
     "description": "Crawlee e2e test Actor - curl-impersonate",
     "dependencies": {
-        "apify": "^4.0.0-beta.46",
+        "apify": "^4.0.0-rc.2",
         "@crawlee/basic": "*",
         "@crawlee/browser-pool": "*",
         "@crawlee/cheerio": "*",

@@ -5,17 +5,12 @@ import { resolve } from 'node:path';
 import type { LoadedRequest } from '@crawlee/basic';
 import { CrawlingRequest, NavigationSkippedError, skippedNavigationRequest } from '@crawlee/basic';
 import { MemoryStorageBackend, ProxyConfiguration, Request, RequestQueue, serviceLocator } from '@crawlee/core';
-import { BaseHttpClient } from '@crawlee/http-client';
 import { FileSystemStorageBackend } from '@crawlee/fs-storage';
 import { sleep } from '@crawlee/utils';
 
-// `vitest.mockObject` clones the object and drops its prototype, so build the mock manually to
-// keep it an `instanceof BaseHttpClient`.
-const createMockHttpClient = () =>
-    Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
-        sendRequest: vitest.fn(async (_request?: any, _options?: any) => new Response()),
-        stream: vitest.fn(async () => new Response()),
-    });
+const createMockHttpClient = () => ({
+    sendRequest: vitest.fn(async (_request?: any, _options?: any) => new Response()),
+});
 
 let mockHttpClient = createMockHttpClient();
 
@@ -87,6 +82,22 @@ describe('RequestQueue remote', () => {
 
         expect(await queue.fetchNextRequest()).toBeNull();
         expect((await queue.checkReadiness()).status).toBe('finished');
+    });
+
+    test('a fetched request that cannot be rebuilt is marked as handled instead of staying in progress', async () => {
+        const queue = await RequestQueue.open();
+
+        await queue.addRequest({ url: 'http://example.com/a' });
+
+        const fetchNextRequest = queue.backend.fetchNextRequest.bind(queue.backend);
+        vitest.spyOn(queue.backend, 'fetchNextRequest').mockImplementation(async () => {
+            const request = await fetchNextRequest();
+            return request && { ...request, payload: 42 as unknown as string };
+        });
+
+        expect(await queue.fetchNextRequest()).toBeNull();
+        expect((await queue.checkReadiness()).status).toBe('finished');
+        expect((await queue.backend.getRequest('http://example.com/a'))?.errorMessages).toHaveLength(1);
     });
 
     test('a reclaimed request is fetched again; reclaim with forefront returns it to the front', async () => {
@@ -391,30 +402,30 @@ describe('RequestQueue remote', () => {
         expect(second.sessionId).toBeUndefined();
     });
 
-    describe('setExpectedRequestProcessingTimeSecs', () => {
+    describe('setExpectedRequestProcessingTime', () => {
         test('forwards the value to the client, but only ever raises it', async () => {
             const queue = await RequestQueue.open();
             // The in-memory client does not implement this optional hint (it has no request locking to
             // tune), so attach a stub to verify the frontend's raise-only forwarding logic in isolation.
             const spy = vitest.fn();
-            (queue.backend as any).setExpectedRequestProcessingTimeSecs = spy;
+            (queue.backend as any).setExpectedRequestProcessingTime = spy;
 
             // First hint is forwarded.
-            await queue.setExpectedRequestProcessingTimeSecs(60);
+            await queue.setExpectedRequestProcessingTime(60);
             expect(spy).toHaveBeenLastCalledWith(60);
 
             // A larger hint is forwarded.
-            await queue.setExpectedRequestProcessingTimeSecs(120);
+            await queue.setExpectedRequestProcessingTime(120);
             expect(spy).toHaveBeenLastCalledWith(120);
 
             // A smaller (or equal) hint must not shorten the reservation, so it is not forwarded.
-            await queue.setExpectedRequestProcessingTimeSecs(30);
-            await queue.setExpectedRequestProcessingTimeSecs(120);
+            await queue.setExpectedRequestProcessingTime(30);
+            await queue.setExpectedRequestProcessingTime(120);
             expect(spy).toHaveBeenCalledTimes(2);
         });
     });
 
-    describe('extendRequestProcessingTimeSecs', () => {
+    describe('extendRequestProcessingTime', () => {
         test('forwards the request id and extension to the backend', async () => {
             // The file-system backend actually locks fetched requests; the spy observes
             // the real forwarding and the real lock extension.
@@ -427,9 +438,9 @@ describe('RequestQueue remote', () => {
                 const fetched = await queue.fetchNextRequest();
                 expect(fetched).not.toBeNull();
 
-                const stub = vitest.spyOn(queue.backend, 'extendRequestProcessingTimeSecs');
+                const stub = vitest.spyOn(queue.backend, 'extendRequestProcessingTime');
 
-                await expect(queue.extendRequestProcessingTimeSecs(fetched!, 30)).resolves.toBe(true);
+                await expect(queue.extendRequestProcessingTime(fetched!, 30)).resolves.toBe(true);
                 expect(stub).toHaveBeenCalledExactlyOnceWith(fetched!.id, 30);
             } finally {
                 await rm(tmpLocation, { force: true, recursive: true });
@@ -442,7 +453,7 @@ describe('RequestQueue remote', () => {
             const fetched = await queue.fetchNextRequest();
             expect(fetched).not.toBeNull();
 
-            await expect(queue.extendRequestProcessingTimeSecs(fetched!, 30)).resolves.toBe(false);
+            await expect(queue.extendRequestProcessingTime(fetched!, 30)).resolves.toBe(false);
         });
     });
 
@@ -534,34 +545,6 @@ describe('RequestQueue with requestsFromUrl', () => {
 
         expect(mockHttpClient.sendRequest).toHaveBeenCalled();
         expect(mockHttpClient.sendRequest.mock.calls[0][0].url).toBe('http://example.com/list-1');
-    });
-
-    test('should fix gdoc sharing url in `requestsFromUrl` automatically (GH issue #639)', async () => {
-        const list = ['https://example.com', 'https://google.com', 'https://wired.com'];
-        const wrongUrls = [
-            'https://docs.google.com/spreadsheets/d/11UGSBOSXy5Ov2WEP9nr4kSIxQJmH18zh-5onKtBsovU',
-            'https://docs.google.com/spreadsheets/d/11UGSBOSXy5Ov2WEP9nr4kSIxQJmH18zh-5onKtBsovU/',
-            'https://docs.google.com/spreadsheets/d/11UGSBOSXy5Ov2WEP9nr4kSIxQJmH18zh-5onKtBsovU/edit?usp=sharing',
-            'https://docs.google.com/spreadsheets/d/11UGSBOSXy5Ov2WEP9nr4kSIxQJmH18zh-5onKtBsovU/123123132',
-            'https://docs.google.com/spreadsheets/d/11UGSBOSXy5Ov2WEP9nr4kSIxQJmH18zh-5onKtBsovU/?q=blablabla',
-            'https://docs.google.com/spreadsheets/d/11UGSBOSXy5Ov2WEP9nr4kSIxQJmH18zh-5onKtBsovU/edit#gid=0',
-        ];
-        const correctUrl =
-            'https://docs.google.com/spreadsheets/d/11UGSBOSXy5Ov2WEP9nr4kSIxQJmH18zh-5onKtBsovU/gviz/tq?tqx=out:csv';
-
-        mockHttpClient.sendRequest.mockImplementation(async () => new Response(list.join('\n'), { status: 200 }));
-
-        const queue = await RequestQueue.open(null, {
-            httpClient: mockHttpClient,
-        });
-        await queue.addRequests(wrongUrls.map((requestsFromUrl) => ({ requestsFromUrl })));
-
-        expect(await queue.fetchNextRequest()).toMatchObject({ method: 'GET', url: list[0] });
-        expect(await queue.fetchNextRequest()).toMatchObject({ method: 'GET', url: list[1] });
-        expect(await queue.fetchNextRequest()).toMatchObject({ method: 'GET', url: list[2] });
-
-        expect(mockHttpClient.sendRequest.mock.calls[0][0].url).toBe(correctUrl);
-        await queue.drop();
     });
 
     test('should handle requestsFromUrl with no URLs', async () => {

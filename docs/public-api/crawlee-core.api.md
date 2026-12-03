@@ -4,11 +4,11 @@
 
 ```ts
 
+import type { AbortableOptions } from '@crawlee/types';
 import type { AllowedHttpMethods } from '@crawlee/types';
 import { ArgumentValidationError } from '@crawlee/utils';
 import { AsyncEventEmitter } from '@vladfrangu/async_event_emitter';
 import type { Awaitable } from '@crawlee/types';
-import { BaseHttpClient } from '@crawlee/http-client';
 import type { BatchAddRequestsResult } from '@crawlee/types';
 import type { BetterIntervalID } from '@apify/utilities';
 import type { Constructor } from '@crawlee/types';
@@ -18,6 +18,7 @@ import type { DatasetBackend } from '@crawlee/types';
 import type { DatasetInfo } from '@crawlee/types';
 import { Dictionary } from '@crawlee/types';
 import { EnqueueStrategy } from '@crawlee/utils';
+import type { IHttpClient } from '@crawlee/types';
 import type { KeyValueStoreBackend } from '@crawlee/types';
 import type { LiteralUnion } from 'type-fest';
 import { Log } from '@apify/log';
@@ -170,6 +171,8 @@ export class CriticalError extends NonRetryableError {
 // @public
 export class Dataset<Data extends Dictionary = Dictionary> {
     [Symbol.asyncIterator](): AsyncGenerator<Data, void, undefined>;
+    // (undocumented)
+    readonly backend: DatasetBackend<Data>;
     // (undocumented)
     readonly configuration: Configuration;
     drop(): Promise<void>;
@@ -377,11 +380,11 @@ export interface IProxyConfiguration {
 export interface IRequestLoader {
     [Symbol.asyncIterator](): AsyncGenerator<Request_2>;
     checkReadiness(): Promise<RequestSourceStatus>;
-    fetchNextRequest<T extends Dictionary = Dictionary>(): Promise<Request_2<T> | null>;
+    fetchNextRequest<T extends Dictionary = Dictionary>(options?: AbortableOptions): Promise<Request_2<T> | null>;
     getHandledCount(): Promise<number>;
     getPendingCount(): Promise<number>;
     getTotalCount(): Promise<number>;
-    markRequestAsHandled(request: Request_2): Promise<RequestQueueOperationInfo | void | null>;
+    markRequestAsHandled(request: Request_2, options?: AbortableOptions): Promise<RequestQueueOperationInfo | void | null>;
     toTandem?(requestManager?: IRequestManager): Promise<IRequestManager>;
 }
 
@@ -391,11 +394,11 @@ export interface IRequestManager extends IRequestLoader {
     addRequest(requestLike: Source, options?: RequestQueueOperationOptions): Promise<RequestQueueOperationInfo>;
     // (undocumented)
     addRequestsBatched(requests: RequestsLike, options?: AddRequestsBatchedOptions): Promise<AddRequestsBatchedResult>;
-    extendRequestProcessingTimeSecs?(request: Request_2, secs: number): Promise<boolean>;
+    extendRequestProcessingTime?(request: Request_2, extensionSecs: number): Promise<boolean>;
     purge?(): Promise<void>;
-    reclaimRequest(request: Request_2, options?: RequestQueueOperationOptions): Promise<RequestQueueOperationInfo | null>;
+    reclaimRequest(request: Request_2, options?: RequestQueueOperationOptions & AbortableOptions): Promise<RequestQueueOperationInfo | null>;
     recordPacingSignal(signal: PacingSignal): boolean;
-    setExpectedRequestProcessingTimeSecs?(secs: number): Promise<void>;
+    setExpectedRequestProcessingTime?(processingTimeSecs: number): Promise<void>;
 }
 
 // @public
@@ -480,10 +483,10 @@ export interface LoadSignalInfo {
 // @public (undocumented)
 export class LocalEventManager extends EventManager {
     constructor(options: LocalEventManagerOptions);
-    // (undocumented)
-    close(): Promise<void>;
     static fromConfiguration(configuration?: Configuration): LocalEventManager;
-    init(): Promise<void>;
+    // (undocumented)
+    off(event: EventTypeName, listener?: (...args: any[]) => any): void;
+    on(event: EventTypeName, listener: (...args: any[]) => any): void;
 }
 
 // @public (undocumented)
@@ -679,7 +682,7 @@ export class RequestList implements IRequestLoader {
 
 // @public (undocumented)
 export interface RequestListOptions {
-    httpClient?: BaseHttpClient;
+    httpClient?: IHttpClient;
     keepDuplicateUrls?: boolean;
     persistRequestsKey?: string;
     persistStateKey?: string;
@@ -718,8 +721,8 @@ export class RequestManagerTandem implements IRequestManager {
     addRequestsBatched(requests: RequestsLike, options?: AddRequestsBatchedOptions): Promise<AddRequestsBatchedResult>;
     checkReadiness(): Promise<RequestSourceStatus>;
     // (undocumented)
-    extendRequestProcessingTimeSecs(request: Request_2, secs: number): Promise<boolean>;
-    fetchNextRequest<T extends Dictionary = Dictionary>(): Promise<Request_2<T> | null>;
+    extendRequestProcessingTime(request: Request_2, extensionSecs: number): Promise<boolean>;
+    fetchNextRequest<T extends Dictionary = Dictionary>(options?: AbortableOptions): Promise<Request_2<T> | null>;
     // (undocumented)
     getHandledCount(): Promise<number>;
     // (undocumented)
@@ -727,12 +730,12 @@ export class RequestManagerTandem implements IRequestManager {
     // (undocumented)
     getTotalCount(): Promise<number>;
     // (undocumented)
-    markRequestAsHandled(request: Request_2): Promise<RequestQueueOperationInfo | void | null>;
+    markRequestAsHandled(request: Request_2, options?: AbortableOptions): Promise<RequestQueueOperationInfo | void | null>;
     purge(): Promise<void>;
     // (undocumented)
-    reclaimRequest(request: Request_2, options?: RequestQueueOperationOptions): Promise<RequestQueueOperationInfo | null>;
+    reclaimRequest(request: Request_2, options?: RequestQueueOperationOptions & AbortableOptions): Promise<RequestQueueOperationInfo | null>;
     recordPacingSignal(signal: PacingSignal): boolean;
-    setExpectedRequestProcessingTimeSecs(secs: number): Promise<void>;
+    setExpectedRequestProcessingTime(processingTimeSecs: number): Promise<void>;
 }
 
 // @public
@@ -765,8 +768,8 @@ export class RequestQueue implements IStorage, IRequestManager {
     readonly backend: RequestQueueBackend;
     checkReadiness(): Promise<RequestLoaderStatus>;
     drop(): Promise<void>;
-    extendRequestProcessingTimeSecs(request: Request_2, secs: number): Promise<boolean>;
-    fetchNextRequest<T extends Dictionary = Dictionary>(): Promise<Request_2<T> | null>;
+    extendRequestProcessingTime(request: Request_2, extensionSecs: number): Promise<boolean>;
+    fetchNextRequest<T extends Dictionary = Dictionary>(options?: AbortableOptions): Promise<Request_2<T> | null>;
     getHandledCount(): Promise<number>;
     getInfo(): Promise<RequestQueueInfo>;
     getPendingCount(): Promise<number>;
@@ -776,14 +779,14 @@ export class RequestQueue implements IStorage, IRequestManager {
     readonly id: string;
     // (undocumented)
     readonly log: CrawleeLogger;
-    markRequestAsHandled(request: Request_2): Promise<RequestQueueOperationInfo | null>;
+    markRequestAsHandled(request: Request_2, options?: AbortableOptions): Promise<RequestQueueOperationInfo | null>;
     // (undocumented)
     readonly name?: string;
     static open(identifier?: string | StorageIdentifier | null, options?: StorageOpenOptions): Promise<RequestQueue>;
     purge(): Promise<void>;
-    reclaimRequest(request: Request_2, options?: RequestQueueOperationOptions): Promise<RequestQueueOperationInfo | null>;
+    reclaimRequest(request: Request_2, options?: RequestQueueOperationOptions & AbortableOptions): Promise<RequestQueueOperationInfo | null>;
     recordPacingSignal(_signal: PacingSignal): boolean;
-    setExpectedRequestProcessingTimeSecs(secs: number): Promise<void>;
+    setExpectedRequestProcessingTime(processingTimeSecs: number): Promise<void>;
     get stats(): RequestQueueStats;
 }
 
@@ -857,7 +860,7 @@ export class ServiceConflictError extends Error {
 
 // @public
 export class ServiceLocator implements ServiceLocatorInterface {
-    constructor(configuration?: Configuration, eventManager?: EventManager, storageBackend?: StorageBackend, logger?: CrawleeLogger);
+    constructor(configuration?: Configuration, storageBackend?: StorageBackend, logger?: CrawleeLogger);
     // (undocumented)
     getChildLog(prefix: string): CrawleeLogger;
     // (undocumented)
@@ -939,7 +942,7 @@ export class StorageInstanceManager {
 // @public
 export interface StorageOpenOptions {
     configuration?: Configuration;
-    httpClient?: BaseHttpClient;
+    httpClient?: IHttpClient;
     proxyConfiguration?: IProxyConfiguration;
     storageBackend?: StorageBackend;
 }

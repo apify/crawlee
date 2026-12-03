@@ -3,7 +3,7 @@
     "version": "0.0.1",
     "description": "Crawlee e2e test Actor - Puppeteer",
     "dependencies": {
-        "apify": "^4.0.0-beta.46",
+        "apify": "^4.0.0-rc.2",
         "@crawlee/basic": "*",
         "@crawlee/browser": "*",
         "@crawlee/browser-pool": "*",
@@ -11,7 +11,8 @@
         "@crawlee/puppeteer": "*",
         "@crawlee/types": "*",
         "@crawlee/utils": "*",
-        "puppeteer": "*"
+        "puppeteer": "*",
+        "selfsigned": "^5.5.0"
     },
     "scripts": {
         "start": "node main.js"

@@ -3,7 +3,7 @@
     "version": "0.0.1",
     "description": "Crawlee e2e test Actor - Camoufox",
     "dependencies": {
-        "apify": "^4.0.0-beta.46",
+        "apify": "^4.0.0-rc.2",
         "@crawlee/basic": "*",
         "@crawlee/browser": "*",
         "@crawlee/browser-pool": "*",
@@ -11,12 +11,12 @@
         "@crawlee/playwright": "*",
         "@crawlee/types": "*",
         "@crawlee/utils": "*",
-        "camoufox-js": "^0.11.0",
+        "camoufox": "^0.5.8",
         "playwright": "1.60.0"
     },
     "scripts": {
         "start": "node main.js",
-        "postinstall": "camoufox-js fetch"
+        "postinstall": "camoufox fetch"
     },
     "type": "module",
     "license": "ISC"

@@ -28,7 +28,6 @@ function isPlaywrightBrowser(browser: PPBrowser | PWBrowser): browser is PWBrows
 
 // Mirrors the module-local `isTargetRelevant` predicate in @crawlee/puppeteer's click-elements internals.
 function isPuppeteerTargetRelevant(page: PPPage, target: Target): boolean {
-    // oxlint-disable-next-line typescript/no-deprecated -- the non-deprecated replacement (opener.page()) is async and cannot be awaited in this event callback
     return target.type() === 'page' && page.target() === target.opener();
 }
 
