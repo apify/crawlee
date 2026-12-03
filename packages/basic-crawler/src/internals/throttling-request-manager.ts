@@ -820,9 +820,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
      * Records a declared minimum interval for a domain, which becomes its crawl delay unless
      * {@apilink ThrottlingRequestManagerOptions.minCrawlDelaySecs|`minCrawlDelaySecs`} asks for longer.
      *
-     * The longest value wins, so a site with different delays across covered origins (e.g. subdomains
-     * sharing one domain clock) is paced by the most conservative `Crawl-delay`, and any active cooldown
-     * from the last dispatch is extended to match.
+     * The longest value wins, and an active cooldown is extended from the last dispatch to match.
      *
      * @returns `false` if the domain is not throttled, in which case this is a no-op.
      */
@@ -1233,15 +1231,14 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
 
             // Armed while the fetch below is still suspended, so that a concurrent `fetchNextRequest` cannot
             // find the domain fetchable and dispatch into the same window or past its concurrency cap.
-            // `lastDispatchedAt` is updated only once a request is actually dequeued, so an empty or failed
-            // fetch can neither trigger a phantom extension nor clobber a newer dispatch.
+            // `lastDispatchedAt` is only set once a request is actually dequeued.
             const crawlDelayUntilBefore = state.crawlDelayUntil;
             const delayMs = crawlDelayMs(state, this.#minCrawlDelayMs);
             let reservation: number | undefined;
             if (delayMs > 0) {
                 state.crawlDelayReservation += 1;
                 reservation = state.crawlDelayReservation;
-                state.crawlDelayUntil = Math.max(state.crawlDelayUntil, now + delayMs);
+                state.crawlDelayUntil = now + delayMs;
             }
 
             state.inFlight += 1;
@@ -1251,8 +1248,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
             } finally {
                 if (request) {
                     this.#trackInFlight(request, state);
-                    state.lastDispatchedAt =
-                        state.lastDispatchedAt === null ? now : Math.max(state.lastDispatchedAt, now);
+                    state.lastDispatchedAt = Math.max(state.lastDispatchedAt ?? 0, now);
                     const currentDelayMs = crawlDelayMs(state, this.#minCrawlDelayMs);
                     if (currentDelayMs > 0) {
                         state.crawlDelayUntil = Math.max(state.crawlDelayUntil, now + currentDelayMs);
@@ -1260,8 +1256,8 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
                 } else {
                     state.inFlight -= 1;
                     if (reservation !== undefined && state.crawlDelayReservation === reservation) {
-                        // No dispatch to pace, so release our reservation unless a newer reservation or purge
-                        // replaced it, while keeping any cooldown extension anchored to an earlier confirmed dispatch.
+                        // Release our reservation unless a newer one or a purge replaced it, keeping any
+                        // extension anchored to the last real dispatch.
                         const currentDelayMs = crawlDelayMs(state, this.#minCrawlDelayMs);
                         const lastDispatchFloor =
                             state.lastDispatchedAt !== null && currentDelayMs > 0
