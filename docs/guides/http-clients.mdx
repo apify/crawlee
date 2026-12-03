@@ -49,7 +49,7 @@ BaseHttpClient --|> GotScrapingHttpClient
 
 ## Switching between HTTP clients
 
-Crawlee currently provides two main HTTP clients: <ApiLink to="got-scraping-client/class/GotScrapingHttpClient">`GotScrapingHttpClient`</ApiLink>, which uses the `got-scraping` library, and <ApiLink to="impit-client/class/ImpitHttpClient">`ImpitHttpClient`</ApiLink>, which uses the `impit` library. You can switch between them by setting the `BasehttpClient` parameter when initializing a crawler class. The default HTTP client is <ApiLink to="got-scraping-client/class/GotScrapingHttpClient">`GotScrapingHttpClient`</ApiLink>. For more details on anti-blocking features, see our [avoid getting blocked guide](./avoid-blocking).
+Crawlee currently provides two main HTTP clients: [`GotScrapingHttpClient`](https://github.com/apify/crawlee-got-scraping-client), which uses the `got-scraping` library, and <ApiLink to="impit-client/class/ImpitHttpClient">`ImpitHttpClient`</ApiLink>, which uses the `impit` library. You can switch between them by setting the `BasehttpClient` parameter when initializing a crawler class. The default HTTP client is <ApiLink to="impit-client/class/ImpitHttpClient">`ImpitHttpClient`</ApiLink>. For more details on anti-blocking features, see our [avoid getting blocked guide](./avoid-blocking).
 
 Below are examples of how to configure the HTTP client for the <ApiLink to="cheerio-crawler/class/CheerioCrawler">`CheerioCrawler`</ApiLink>:
 
@@ -68,12 +68,12 @@ Below are examples of how to configure the HTTP client for the <ApiLink to="chee
 
 ## Installation requirements
 
-Since <ApiLink to="got-scraping-client/class/GotScrapingHttpClient">`GotScrapingHttpClient`</ApiLink> is the default HTTP client, it's included with the base Crawlee installation and requires no additional packages.
+Since <ApiLink to="impit-client/class/ImpitHttpClient">`ImpitHttpClient`</ApiLink> is the default HTTP client, it's included with the base Crawlee installation and requires no additional packages.
 
-For <ApiLink to="impit-client/class/ImpitHttpClient">`ImpitHttpClient`</ApiLink>, you need to install a separate `@crawlee/impit-client` package:
+For [`GotScrapingHttpClient`](https://github.com/apify/crawlee-got-scraping-client), you need to install a separate `@crawlee/got-scraping-client` package:
 
 ```sh
-npm i @crawlee/impit-client
+npm i @crawlee/got-scraping-client
 ```
 
 ## Creating custom HTTP clients
