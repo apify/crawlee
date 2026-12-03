@@ -3,6 +3,9 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
+    '.github/workflows/check-actions-lock.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'github/gh-actions-lock@verify/v0.5.1'
     '.github/workflows/check-pr-title.yml':
         - 'apify/actions@v1.10.0'
     '.github/workflows/deploy-nginx.yml': []
@@ -141,6 +144,11 @@ dependencies:
         commit: 'sha1-cc9c08ba6c8df3b93a8f2db63e89b98368ae2ae8'
         owner_id: 26386270
         repo_id: 209101661
+    'github/gh-actions-lock@verify/v0.5.1':
+        ref: 'verify/v0.5.1'
+        commit: 'sha1-5fa07d19c267d19e29f4341f10fdf7f516375038'
+        owner_id: 9919
+        repo_id: 1217640442
     'jdx/mise-action@v4':
         ref: 'v4'
         commit: 'sha1-c2a87611a18de5b3828c5652fe268e992400cb5c'
