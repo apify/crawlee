@@ -9,6 +9,7 @@ import { vi } from 'vitest';
 import {
     KeyValueStore,
     MemoryStorageBackend,
+    Request,
     RequestQueue,
     serviceLocator,
     withStorageTransaction,
@@ -683,6 +684,149 @@ describe('ThrottlingRequestManager', () => {
         expect(await manager.fetchNextRequest()).toBeNull();
 
         expect(Date.now() - start).toBeLessThan(1000);
+    });
+
+    describe('AIMD concurrency cap', () => {
+        beforeEach(() => {
+            freezeClock();
+        });
+
+        test('halves the cap once per unsuppressed 429, ignores pre-backoff stragglers, and regrows on success', async () => {
+            const manager = new ThrottlingRequestManager({
+                inner: await createQueue(),
+                domains: ['example.com'],
+                baseDelaySecs: 2,
+            });
+
+            for (let i = 0; i < 15; i++) {
+                await manager.addRequest({ url: `https://example.com/${i}` });
+            }
+
+            // Seven requests are in flight when the domain starts answering 429 -> cap = max(1, floor(7 / 2)) = 3.
+            const initialBurst = await Promise.all(Array.from({ length: 7 }, async () => manager.fetchNextRequest()));
+            const inFlight = initialBurst.filter((req): req is Request => req !== null);
+            expect(inFlight).toHaveLength(7);
+
+            // Four of the seven come back 429, but they describe one rate-limit event, so only the first halves the cap.
+            for (const req of inFlight.slice(3)) {
+                manager.recordPacingSignal({ url: req.url, reason: 'rateLimited' });
+                // Pass a cloned instance (as BasicCrawler does) and call reclaim twice (as its safety net can).
+                const copy = Request.fromSchema(req);
+                await manager.reclaimRequest(copy, { forefront: true });
+                await manager.reclaimRequest(copy, { forefront: true });
+            }
+
+            // The three pre-backoff requests that made it through finish during the backoff without raising the new cap.
+            advanceClock(500);
+            for (const req of inFlight.slice(0, 3)) {
+                await manager.markRequestAsHandled(Request.fromSchema(req));
+            }
+
+            advanceClock(1_500);
+            const postBackoff = await Promise.all(Array.from({ length: 5 }, async () => manager.fetchNextRequest()));
+            const wave = postBackoff.filter((req): req is Request => req !== null);
+            expect(wave).toHaveLength(3);
+
+            for (const req of wave) {
+                await manager.markRequestAsHandled(req);
+            }
+            await manager.markRequestAsHandled((await manager.fetchNextRequest())!);
+
+            const nextWave = await Promise.all(Array.from({ length: 5 }, async () => manager.fetchNextRequest()));
+            expect(nextWave.filter(Boolean).length).toBeGreaterThan(wave.length);
+        });
+
+        /** Runs `beforeFetch` ahead of every sub-queue read. */
+        async function managerWithFetchHook(beforeFetch: () => Promise<void>) {
+            return new ThrottlingRequestManager({
+                inner: await createQueue(),
+                requestManagerOpener: async (identifier, options) => {
+                    const queue = await RequestQueue.open(identifier, options);
+                    const fetch = queue.fetchNextRequest.bind(queue);
+                    queue.fetchNextRequest = async (...args) => {
+                        await beforeFetch();
+                        return fetch(...args);
+                    };
+                    return queue;
+                },
+                domains: ['example.com'],
+                baseDelaySecs: 4,
+            });
+        }
+
+        test('caps concurrent fetches after a 429 backoff ends', async () => {
+            // The delay keeps every fetch suspended at once, so the slot has to be reserved before the `await`.
+            const manager = await managerWithFetchHook(async () => sleep(20));
+            for (let i = 0; i < 5; i++) {
+                await manager.addRequest({ url: `https://example.com/${i}` });
+            }
+
+            // Nothing in flight, so the cap drops to 1.
+            manager.recordPacingSignal({ url: 'https://example.com/0', reason: 'rateLimited' });
+            advanceClock(4_000);
+
+            const fetched = await Promise.all(Array.from({ length: 5 }, async () => manager.fetchNextRequest()));
+
+            expect(fetched.filter(Boolean)).toHaveLength(1);
+            expect(await manager.checkReadiness()).toEqual({ status: 'waiting' });
+        });
+
+        test('a failed fetch gives its slot back', async () => {
+            let fail = true;
+            const manager = await managerWithFetchHook(async () => {
+                if (fail) {
+                    fail = false;
+                    throw new Error('transient read error');
+                }
+            });
+            await manager.addRequest({ url: 'https://example.com/0' });
+
+            // Nothing in flight, so the cap drops to 1.
+            manager.recordPacingSignal({ url: 'https://example.com/0', reason: 'rateLimited' });
+            advanceClock(4_000);
+
+            await expect(manager.fetchNextRequest()).rejects.toThrow('transient read error');
+            // Straight away, with no clock advance - a slot kept by the failed read would hold the domain at its cap.
+            expect(await manager.fetchNextRequest()).not.toBeNull();
+        });
+
+        test('caps requests the inner manager holds for the domain too', async () => {
+            const inner = await createQueue();
+            const manager = new ThrottlingRequestManager({ inner, domains: ['example.com'], baseDelaySecs: 1 });
+
+            // Bypasses routing, as a `RequestList` transfer does.
+            for (let i = 0; i < 4; i++) {
+                await inner.addRequest({ url: `https://example.com/${i}` });
+            }
+
+            // Nothing in flight, so the cap drops to 1.
+            manager.recordPacingSignal({ url: 'https://example.com/0', reason: 'rateLimited' });
+            advanceClock(1_000);
+
+            const fetched = await Promise.all(Array.from({ length: 3 }, async () => manager.fetchNextRequest()));
+            expect(fetched.filter(Boolean)).toHaveLength(1);
+        });
+
+        test('a capped domain does not hide the wake-up of a cooling one', async () => {
+            const manager = new ThrottlingRequestManager({
+                inner: await createQueue(),
+                domains: ['capped.com', 'cooling.com'],
+                baseDelaySecs: 4,
+            });
+
+            await manager.addRequestsBatched([
+                { url: 'https://capped.com/1' },
+                { url: 'https://capped.com/2' },
+                { url: 'https://cooling.com/1' },
+            ]);
+
+            manager.recordPacingSignal({ url: 'https://capped.com/1', reason: 'rateLimited' });
+            advanceClock(4_000);
+            manager.recordPacingSignal({ url: 'https://cooling.com/1', reason: 'rateLimited' });
+
+            expect((await manager.fetchNextRequest())!.url).toBe('https://capped.com/1');
+            expect(await manager.checkReadiness()).toEqual({ status: 'waiting', readyAt: Date.now() + 4_000 });
+        });
     });
 
     test('picks up requests left in per-domain sub-queues by a previous run (if purgeOnStart is not enabled)', async () => {
