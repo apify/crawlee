@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.18.3](https://github.com/apify/crawlee/compare/v3.18.2...v3.18.3) (2026-12-03)
+
+### Bug Fixes
+
+* **browser-pool:** bind the local proxy server to the loopback interface ([#4443](https://github.com/apify/crawlee/issues/4443)) ([dbc0150](https://github.com/apify/crawlee/commit/dbc0150cb66505e9d21be46c28927e8665ae23d4)), closes [#4441](https://github.com/apify/crawlee/issues/4441)
+
+
 ## [3.18.2](https://github.com/apify/crawlee/compare/v3.18.1...v3.18.2) (2026-09-29)
 
 ### Bug Fixes

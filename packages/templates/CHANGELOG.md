@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.18.3](https://github.com/apify/crawlee/compare/v3.18.2...v3.18.3) (2026-12-03)
+
+### Bug Fixes
+
+* **templates:** load v3 templates from the maintenance branch ([#4331](https://github.com/apify/crawlee/issues/4331)) ([0ef9a23](https://github.com/apify/crawlee/commit/0ef9a23575710251d5b5b8e8917a33b41f8a3456))
+
+
 ## [3.18.2](https://github.com/apify/crawlee/compare/v3.18.1...v3.18.2) (2026-09-29)
 
 **Note:** Version bump only for package @crawlee/templates

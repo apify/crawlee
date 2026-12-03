@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.18.3](https://github.com/apify/crawlee/compare/v3.18.2...v3.18.3) (2026-12-03)
+
+### Bug Fixes
+
+* prevent iframe expansion failures in `parseWithCheerio` ([#4444](https://github.com/apify/crawlee/issues/4444)) ([ce6be81](https://github.com/apify/crawlee/commit/ce6be81bebdcb3f54be3808e408a89121c6b077d)), closes [#4442](https://github.com/apify/crawlee/issues/4442) [apify/crawlee#3590](https://github.com/apify/crawlee/issues/3590)
+
+
 ## [3.18.2](https://github.com/apify/crawlee/compare/v3.18.1...v3.18.2) (2026-09-29)
 
 **Note:** Version bump only for package @crawlee/puppeteer

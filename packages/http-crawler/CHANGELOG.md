@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.18.3](https://github.com/apify/crawlee/compare/v3.18.2...v3.18.3) (2026-12-03)
+
+### Bug Fixes
+
+* **http:** release the connection when a post-navigation hook fails ([#4529](https://github.com/apify/crawlee/issues/4529)) ([51bff41](https://github.com/apify/crawlee/commit/51bff415cc9be0771035e2aef4dd4589df380c4a)), closes [#4528](https://github.com/apify/crawlee/issues/4528)
+
+
 ## [3.18.2](https://github.com/apify/crawlee/compare/v3.18.1...v3.18.2) (2026-09-29)
 
 **Note:** Version bump only for package @crawlee/http
