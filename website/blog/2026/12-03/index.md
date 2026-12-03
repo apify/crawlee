@@ -314,7 +314,7 @@ A passing type check isn't the end, though. These changes compile but behave dif
 
 If your project runs on Apify, upgrade the `apify` package to v4 in the same step. It has an [upgrading guide](https://docs.apify.com/sdk/js/docs/upgrading/upgrading-to-v4) of its own.
 
-Crawlee v3 keeps receiving fixes for high- and critical-severity vulnerabilities for twelve months. New features and other fixes land in v4.
+Crawlee v3 will receive fixes for high- and critical-severity vulnerabilities until December 3, 2027. New features and other fixes land in v4.
 
 ---
 
