@@ -2678,12 +2678,12 @@ describe('BasicCrawler', () => {
 
         it('persists the session pool it creates under a key derived from the crawler id', async () => {
             const setValue = vitest.spyOn(KeyValueStore.prototype, 'setValue');
-            const crawler = new BasicCrawler({ id: 'my-crawler', requestHandler: async () => {} });
+            const crawler = new BasicCrawler({ id: 'session-pool-crawler', requestHandler: async () => {} });
 
             await crawler.run(['https://example.com']);
 
             const persistedKeys = setValue.mock.calls.map(([key]) => key);
-            expect(persistedKeys).toContain('CRAWLEE_SESSION_POOL_STATE_my-crawler');
+            expect(persistedKeys).toContain('CRAWLEE_SESSION_POOL_STATE_session-pool-crawler');
         });
 
         it('persists the session pool once with a shared event manager', async () => {

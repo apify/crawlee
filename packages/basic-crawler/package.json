@@ -3,7 +3,7 @@
     "version": "4.0.0",
     "description": "The scalable web crawling and scraping library for JavaScript/Node.js. Enables development of data extraction and web automation jobs (not only) with headless Chrome and Puppeteer.",
     "engines": {
-        "node": ">=22.13.0"
+        "node": ">=22.15.0"
     },
     "type": "module",
     "exports": {
@@ -43,10 +43,10 @@
         "@apify/datastructures": "^3.0.1",
         "@apify/timeout": "^1.1.0",
         "@apify/utilities": "^3.2.2",
-        "@crawlee/core": "workspace:*",
-        "@crawlee/http-client": "workspace:^",
-        "@crawlee/types": "workspace:*",
-        "@crawlee/utils": "workspace:*",
+        "@crawlee/core": "4.0.0",
+        "@crawlee/http-client": "4.0.0",
+        "@crawlee/types": "4.0.0",
+        "@crawlee/utils": "4.0.0",
         "@sapphire/async-queue": "^1.5.5",
         "@standard-schema/spec": "^1.1.0",
         "csv-stringify": "^6.9.0",
@@ -58,6 +58,6 @@
         "zod": "catalog:"
     },
     "optionalDependencies": {
-        "@crawlee/impit-client": "workspace:^"
+        "@crawlee/impit-client": "4.0.0"
     }
 }

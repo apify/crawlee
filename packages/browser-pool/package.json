@@ -3,7 +3,7 @@
     "version": "4.0.0",
     "description": "Rotate multiple browsers using popular automation libraries such as Playwright or Puppeteer.",
     "engines": {
-        "node": ">=22.13.0"
+        "node": ">=22.15.0"
     },
     "type": "module",
     "exports": {
@@ -31,9 +31,9 @@
     },
     "dependencies": {
         "@apify/timeout": "^1.1.0",
-        "@crawlee/core": "workspace:*",
-        "@crawlee/types": "workspace:*",
-        "@crawlee/utils": "workspace:*",
+        "@crawlee/core": "4.0.0",
+        "@crawlee/types": "4.0.0",
+        "@crawlee/utils": "4.0.0",
         "fingerprint-generator": "^3.0.0",
         "fingerprint-injector": "^3.0.0",
         "lodash.merge": "^4.6.2",
