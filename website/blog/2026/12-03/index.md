@@ -41,7 +41,7 @@ npx @crawlee/upgrade@latest
 
 This prints a prompt for your coding agent. Details are in the [upgrading section](/blog/crawlee-v4#upgrading) below.
 
-Crawlee v4 needs Node.js 22.13 or newer and is published as native ESM. A CommonJS project can still `require()` it. Use TypeScript 5.8 or newer for type checking. The install got smaller along the way: `npm install crawlee` pulls in 199 packages and 67 MB, down from 293 packages and 106 MB in v3.
+Crawlee v4 needs Node.js 22.15 or newer and is published as native ESM. A CommonJS project can still `require()` it. Use TypeScript 5.8 or newer for type checking. The install got smaller along the way: `npm install crawlee` pulls in 199 packages and 67 MB, down from 293 packages and 106 MB in v3.
 
 ## Remote browsers
 
