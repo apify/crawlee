@@ -3,7 +3,7 @@
     "version": "4.0.0",
     "description": "Prints an AI migration prompt for upgrading a Crawlee project, one major version at a time.",
     "engines": {
-        "node": ">=22.13.0"
+        "node": ">=22.15.0"
     },
     "bin": {
         "crawlee-upgrade": "./src/cli.ts"
