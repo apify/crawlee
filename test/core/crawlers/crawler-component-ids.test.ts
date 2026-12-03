@@ -27,6 +27,30 @@ describe('explicit crawler IDs', () => {
         );
         expect(() => new BasicCrawler({ id: 'listing' })).not.toThrow();
     });
+
+    test('keeps an ID taken after a run and frees it once the crawler is destroyed', async () => {
+        const { BasicCrawler } = await importFresh();
+
+        const crawler = new BasicCrawler({ id: 'listing', requestHandler: async () => {} });
+        await crawler.run([]);
+
+        expect(() => new BasicCrawler({ id: 'listing' })).toThrow('Crawler ID "listing" is already in use');
+
+        await crawler.destroy();
+
+        expect(() => new BasicCrawler({ id: 'listing' })).not.toThrow();
+    });
+
+    test('a repeated destroy() does not free the ID of a newer crawler', async () => {
+        const { BasicCrawler } = await importFresh();
+
+        const first = new BasicCrawler({ id: 'listing' });
+        await first.destroy();
+        new BasicCrawler({ id: 'listing' });
+        await first.destroy();
+
+        expect(() => new BasicCrawler({ id: 'listing' })).toThrow('Crawler ID "listing" is already in use');
+    });
 });
 
 describe('components built by a crawler without an id', () => {

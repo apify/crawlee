@@ -872,7 +872,7 @@ const { productUrls } = await getSharedState();
 await productCrawler.run(productUrls);
 ```
 
-Don't give two crawlers the same `id` to share state. They would get the same `useState()` object, but the `id` also names their statistics and session pool records, so the two crawlers would overwrite each other's.
+Two crawlers can't share an `id`: the `id` also names their statistics and session pool records, so creating a crawler with the `id` of a live one throws. A finished `run()` doesn't free the `id`; `crawler.destroy()` (or `await using`) does.
 
 A crawler without an `id` finds its state after a restart or an Actor migration only when the script creates its crawlers in the same order every time. If it runs more than one crawler, give each a stable `id`. Crawlee logs a warning when more than one crawler without an `id` calls `useState()`.
 

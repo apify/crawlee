@@ -596,7 +596,8 @@ export interface BasicCrawlerOptions<
      * own state. To make sure a crawler finds its state again after a script restart (e.g., during Apify
      * migrations), provide a stable, unique ID for each crawler instance. A warning is logged when more than one
      * crawler without an `id` uses `useState()`.
-     * Two crawler instances in the same process cannot use the same explicit ID.
+     * Two live crawler instances in the same process cannot use the same explicit ID; the ID is freed by
+     * {@apilink BasicCrawler.destroy|`destroy()`} (or `await using`).
      * Explicit IDs share one namespace with the generated ones, so avoid explicit IDs like `'0'` or `'1'`.
      *
      * To share state between crawler instances, use the standalone {@apilink useState|`useState()`} function.
@@ -737,7 +738,8 @@ export class BasicCrawler<
      */
     static #instanceCount = 0;
 
-    static readonly #explicitIds = new Set<string>();
+    /** Explicit IDs of live crawlers, mapped to the crawler holding each. */
+    static readonly #explicitIds = new Map<string, object>();
 
     /**
      * Tracks crawler instances that accessed their state without having an explicit id.
@@ -1091,7 +1093,7 @@ export class BasicCrawler<
                 throw new Error(`Crawler ID "${id}" is already in use`);
             }
 
-            BasicCrawler.#explicitIds.add(id);
+            BasicCrawler.#explicitIds.set(id, this);
         }
 
         try {
@@ -3079,11 +3081,20 @@ export class BasicCrawler<
     /**
      * Releases what the crawler owns beyond a single run — in the browser crawlers, the browser pool. A finished
      * `run()` has already released everything a run owns, so this is only needed before dropping a crawler you
-     * could otherwise have run again.
+     * could otherwise have run again. It also frees the crawler's {@apilink BasicCrawlerOptions.id|`id`} for a new
+     * crawler.
      */
     async destroy(): Promise<void> {
-        // An abandoned run - one whose `run()` never returned - would otherwise keep dispatching requests.
-        await this.#run?.end();
+        try {
+            // An abandoned run - one whose `run()` never returned - would otherwise keep dispatching requests.
+            await this.#run?.end();
+        } finally {
+            const { id, hasExplicitId } = this.#identity;
+            // Checked, so that a repeated `destroy()` doesn't free an ID a newer crawler has taken since.
+            if (hasExplicitId && BasicCrawler.#explicitIds.get(id) === this) {
+                BasicCrawler.#explicitIds.delete(id);
+            }
+        }
     }
 
     async [Symbol.asyncDispose](): Promise<void> {
