@@ -1401,6 +1401,8 @@ describe('ThrottlingRequestManager', () => {
             });
 
             const manager = new ThrottlingRequestManager({
+                // An explicit ID, so the only write is the domain list - not the claim of a generated one.
+                id: 'ordered',
                 inner: await createQueue(),
                 domains: 'all',
                 requestManagerOpener: async (identifier, options) => {

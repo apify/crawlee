@@ -826,7 +826,7 @@ The `CrawlingContext.response` property is now of type [`Response`](https://deve
 
 In v3, every `BasicCrawler` (or subclass) that didn't receive an explicit `requestQueue` option would open the same default request queue. If you created two crawlers in the same process, they would silently share a queue — leading to request collisions and hard-to-debug deduplication issues.
 
-In v4, only the **first** crawler instance uses the default request queue. Each subsequent instance automatically gets its own queue via an internal alias (e.g. `__default_1__`, `__default_2__`, etc.). This means multiple crawlers can safely coexist without interfering with each other's requests.
+In v4, only the **first** crawler instance uses the default request queue. Each subsequent instance gets its own queue via an internal alias, `__default_{id}__`, where `{id}` is the crawler's `id` option or, without one, its creation index (skipping numbers another crawler's `id` holds). This means multiple crawlers can safely coexist without interfering with each other's requests.
 
 If you explicitly pass a `requestQueue` (or `requestManager`) to the crawler, that queue is used as-is regardless of instance order.
 
@@ -874,7 +874,7 @@ await productCrawler.run(productUrls);
 
 Two crawlers can't share an `id`: the `id` also names their statistics and session pool records, so creating a crawler with the `id` of a live one throws. A finished `run()` doesn't free the `id`; `crawler.destroy()` (or `await using`) does.
 
-A crawler without an `id` finds its state after a restart or an Actor migration only when the script creates its crawlers in the same order every time. If it runs more than one crawler, give each a stable `id`. Crawlee logs a warning when more than one crawler without an `id` calls `useState()`.
+A crawler without an `id` finds its state after a restart or an Actor migration only when the script creates its crawlers in the same order every time. If it runs more than one crawler, give each a stable `id`. See [Running multiple crawlers](../guides/multiple-crawlers) for what happens when the order changes.
 
 ### Repeated `run()` calls no longer empty the request queue
 

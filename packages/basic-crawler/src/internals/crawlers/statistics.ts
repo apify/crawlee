@@ -1,5 +1,12 @@
 import type { CrawleeLogger, SyncStateConversion } from '@crawlee/core';
-import { convertStateSync, KeyValueStore, RecoverableState, serviceLocator, validators } from '@crawlee/core';
+import {
+    convertStateSync,
+    describeComponent,
+    KeyValueStore,
+    RecoverableState,
+    serviceLocator,
+    validators,
+} from '@crawlee/core';
 import { parseArgument, schemas } from '@crawlee/utils/internal';
 import { z } from 'zod';
 
@@ -377,6 +384,7 @@ export class Statistics<
 
         this.#recoverableState = new RecoverableState({
             persistStateKey: this.#persistStateKey,
+            orderedKeyOwner: id === undefined ? () => describeComponent(this) : undefined,
             persistenceEnabled: persistenceOptions.enable,
             keyValueStore,
             logger: this.#log,
