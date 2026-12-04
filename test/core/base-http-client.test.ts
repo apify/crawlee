@@ -236,7 +236,6 @@ describe('BaseHttpClient credentials on redirects', () => {
 
             expect(response.status).toBe(200);
             expect(client.responses.map((r) => r.status)).toEqual([302, 200]);
-            // Cancelled, so nothing is left holding the connection or the stream open.
             expect(client.responses[0].bodyUsed).toBe(true);
             expect(client.responses[1].bodyUsed).toBe(false);
         });

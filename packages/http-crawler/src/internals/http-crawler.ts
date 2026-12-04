@@ -3,6 +3,7 @@ import util from 'node:util';
 
 import type {
     BasicCrawlerOptions,
+    CleanupRegistrar,
     ConcurrencySystem,
     ConcurrencySystemOptions,
     ContextMiddleware,
@@ -509,8 +510,16 @@ export class HttpCrawler<
             .compose(this.#handleBlockedRequestByContent.bind(this));
     }
 
-    async #prepareHttpRequest(crawlingContext: CrawlingContext): Promise<Partial<CrawlingContextWithResponse>> {
+    async #prepareHttpRequest(
+        crawlingContext: CrawlingContext,
+        onCleanup: CleanupRegistrar,
+    ): Promise<Partial<CrawlingContextWithResponse>> {
         const { request } = crawlingContext;
+
+        // A failed request never reads the rest of the body, so stop its download.
+        onCleanup((error) => {
+            if (error !== undefined) this.#downloadAbortControllers.get(request)?.abort();
+        });
 
         if (request.skipNavigation) {
             return {
@@ -910,9 +919,6 @@ export class HttpCrawler<
 
         if (!this.#supportedMimeTypes.has(type) && !this.#supportedMimeTypes.has('*/*') && !isTransientContentType) {
             request.noRetry = true;
-            // Stop the download: the body is never read, and an unread body would otherwise stay open (and keep
-            // the crawler referenced through the request's abort signal) long after the request has failed.
-            this.#downloadAbortControllers.get(request)?.abort();
             throw new Error(
                 `Resource ${request.url} served Content-Type ${type}, ` +
                     `but only ${Array.from(this.#supportedMimeTypes).join(', ')} are allowed. Skipping resource.`,
