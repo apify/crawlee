@@ -14,7 +14,8 @@ import {
     SessionPool,
     ThrottlingRequestManager,
 } from '@crawlee/http';
-import { ResponseWithUrl } from '@crawlee/http-client';
+import type { CustomFetchOptions } from '@crawlee/http-client';
+import { FetchHttpClient, ResponseWithUrl } from '@crawlee/http-client';
 import type { ProxyInfo, SendRequestOptions } from '@crawlee/types';
 import { sleep } from '@crawlee/utils';
 import iconv from 'iconv-lite';
@@ -848,6 +849,72 @@ test('works with a custom HttpClient', async () => {
 
     expect(results[0].includes('Schmexample Domain')).toBeTruthy();
     expect(results[1].includes('Schmexample Domain')).toBeTruthy();
+});
+
+describe('stops the download of a body that is never read', () => {
+    const signals = new Map<string, AbortSignal>();
+    class CapturingHttpClient extends FetchHttpClient {
+        protected override async fetch(request: Request, options?: RequestInit & CustomFetchOptions) {
+            if (options?.signal) signals.set(new URL(request.url).pathname, options.signal);
+            return super.fetch(request, options);
+        }
+    }
+
+    beforeEach(() => {
+        signals.clear();
+    });
+
+    test('for an unsupported content type', async () => {
+        router.set('/unsupported-content-type', (req, res) => {
+            res.setHeader('content-type', 'application/pdf');
+            res.end(`%PDF-${'x'.repeat(100_000)}`);
+        });
+
+        const errors: string[] = [];
+        const crawler = new HttpCrawler({
+            maxRequestRetries: 0,
+            httpClient: new CapturingHttpClient(),
+            requestHandler: async () => {},
+            failedRequestHandler: async (_context, error) => {
+                errors.push(error.message);
+            },
+        });
+
+        await crawler.run([`${url}/unsupported-content-type`, `${url}/hello.html`]);
+
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toMatch(/Skipping resource/);
+        expect(signals.get('/unsupported-content-type')?.aborted).toBe(true);
+        expect(signals.get('/hello.html')?.aborted).toBe(false);
+    });
+
+    test('when a post-navigation hook throws', async () => {
+        router.set('/blocked', (req, res) => {
+            res.setHeader('content-type', 'text/html');
+            res.end(`<html><body>${'x'.repeat(100_000)}</body></html>`);
+        });
+
+        const errors: string[] = [];
+        const crawler = new HttpCrawler({
+            maxRequestRetries: 0,
+            httpClient: new CapturingHttpClient(),
+            postNavigationHooks: [
+                ({ request }) => {
+                    if (request.url.endsWith('/blocked')) throw new Error('Blocked');
+                },
+            ],
+            requestHandler: async () => {},
+            failedRequestHandler: async (_context, error) => {
+                errors.push(error.message);
+            },
+        });
+
+        await crawler.run([`${url}/blocked`, `${url}/hello.html`]);
+
+        expect(errors).toEqual(['Blocked']);
+        expect(signals.get('/blocked')?.aborted).toBe(true);
+        expect(signals.get('/hello.html')?.aborted).toBe(false);
+    });
 });
 
 test('forwards the context proxyInfo url to the HttpClient', async () => {

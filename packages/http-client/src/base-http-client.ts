@@ -228,6 +228,8 @@ export abstract class BaseHttpClient implements IHttpClient {
                 if (initialRequest.redirect === 'manual') {
                     return response;
                 }
+                // Release the unread body, or its connection and any pipe through the abort signal stay open.
+                await response.body?.cancel().catch(() => {});
                 if (initialRequest.redirect === 'error') {
                     throw new Error(`Unexpected redirect while requesting ${currentRequest.url}`);
                 }

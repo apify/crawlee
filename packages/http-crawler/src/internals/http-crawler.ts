@@ -3,6 +3,7 @@ import util from 'node:util';
 
 import type {
     BasicCrawlerOptions,
+    CleanupRegistrar,
     ConcurrencySystem,
     ConcurrencySystemOptions,
     ContextMiddleware,
@@ -519,8 +520,16 @@ export class HttpCrawler<
             .compose(this.#handleBlockedRequestByContent.bind(this));
     }
 
-    async #prepareHttpRequest(crawlingContext: CrawlingContext): Promise<Partial<CrawlingContextWithResponse>> {
+    async #prepareHttpRequest(
+        crawlingContext: CrawlingContext,
+        onCleanup: CleanupRegistrar,
+    ): Promise<Partial<CrawlingContextWithResponse>> {
         const { request } = crawlingContext;
+
+        // A failed request never reads the rest of the body, so stop its download.
+        onCleanup((error) => {
+            if (error !== undefined) this.#downloadAbortControllers.get(request)?.abort();
+        });
 
         if (request.skipNavigation) {
             return {
