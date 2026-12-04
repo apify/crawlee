@@ -104,6 +104,20 @@ router.set('/meta-charset-html5', (req, res) => {
     res.end(iconv.encode(html, 'windows-1250'));
 });
 
+router.set('/header-latin1', (req, res) => {
+    const text = 'caf\u00e9';
+    const html = `<html><head><title>latin1</title></head><body><p>${text}</p></body></html>`;
+    res.setHeader('content-type', 'text/html; charset=latin1');
+    res.end(Buffer.from(html, 'latin1'));
+});
+
+router.set('/header-utf16le', (req, res) => {
+    const text = 'caf\u00e9';
+    const html = `<html><head><title>utf16le</title></head><body><p>${text}</p></body></html>`;
+    res.setHeader('content-type', 'text/html; charset=utf-16le');
+    res.end(Buffer.from(html, 'utf16le'));
+});
+
 // the AWS WAF challenge interstitial, as served in October 2026: a `202` with an empty title and no content
 router.set('/awsWafChallenge', (req, res) => {
     res.statusCode = 202;
@@ -438,6 +452,28 @@ test('decodes charset from HTML5 meta charset attribute when absent in HTTP head
 
     expect(results[0]).toContain('Žluťoučký kůň');
 });
+
+test.each(['/header-latin1', '/header-utf16le'])(
+    'decodes HTML using the Buffer charset in the header: %s',
+    async (path) => {
+        const results: { body: string; text: string }[] = [];
+        const expected = 'caf\u00e9';
+
+        const crawler = new HttpCrawler({
+            maxRequestRetries: 0,
+            requestHandler: async ({ body, parseWithCheerio }) => {
+                const $ = await parseWithCheerio();
+                results.push({ body: body as string, text: $('p').text() });
+            },
+        });
+
+        await crawler.run([`${url}${path}`]);
+
+        expect(results).toHaveLength(1);
+        expect(results[0].body).toContain(expected);
+        expect(results[0].text).toBe(expected);
+    },
+);
 
 test('handles cookies from redirects', async () => {
     const results: string[] = [];

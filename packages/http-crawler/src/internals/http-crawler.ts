@@ -814,7 +814,8 @@ export class HttpCrawler<
         const contentType = { type, encoding };
 
         if (HTML_AND_XML_MIME_TYPES.includes(type)) {
-            return { response, contentType, body: await reencodedResponse.text() };
+            const body = Buffer.from(await reencodedResponse.arrayBuffer()).toString(encoding);
+            return { response, contentType, body };
         }
 
         return {
