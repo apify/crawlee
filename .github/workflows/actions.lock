@@ -7,7 +7,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'github/gh-actions-lock@verify/v0.5.1'
     '.github/workflows/check-pr-title.yml':
-        - 'apify/actions@v1.10.0'
+        - 'apify/actions@v1.11.0'
     '.github/workflows/deploy-nginx.yml': []
     '.github/workflows/docs.yml':
         - 'actions/checkout@v7.0.1'
@@ -15,40 +15,40 @@ workflows:
         - 'actions/deploy-pages@v5.0.1'
         - 'actions/setup-node@v7.2.0'
         - 'actions/upload-pages-artifact@v5.0.0'
-        - 'apify/actions@v1.10.0'
+        - 'apify/actions@v1.11.0'
     '.github/workflows/factory_review.yaml':
-        - 'apify/actions@v1.10.0'
+        - 'apify/actions@v1.11.0'
     '.github/workflows/publish-to-npm.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
-        - 'apify/actions@v1.10.0'
+        - 'apify/actions@v1.11.0'
         - 'endbug/add-and-commit@v11.1.1'
         - 'nick-fields/retry@v4.0.0'
     '.github/workflows/release.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
-        - 'apify/actions@v1.10.0'
+        - 'apify/actions@v1.11.0'
         - 'endbug/add-and-commit@v11.1.1'
         - 'peter-evans/repository-dispatch@v4.0.1'
     '.github/workflows/test-ci.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
-        - 'apify/actions@v1.10.0'
+        - 'apify/actions@v1.11.0'
         - 'peter-evans/repository-dispatch@v4.0.1'
     '.github/workflows/test-e2e.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
-        - 'apify/actions@v1.10.0'
+        - 'apify/actions@v1.11.0'
         - 'apify/setup-apify-cli-action@main'
     '.github/workflows/test-integration.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
-        - 'apify/actions@v1.10.0'
+        - 'apify/actions@v1.11.0'
     '.github/workflows/update_new_issue.yml':
         - 'actions/github-script@v9.0.0'
 dependencies:
@@ -114,9 +114,9 @@ dependencies:
         commit: 'sha1-48f256284bd46cdaab1048c3721360e808335d50'
         owner_id: 4038316
         repo_id: 220418983
-    'apify/actions@v1.10.0':
-        ref: 'v1.10.0'
-        commit: 'sha1-62f09e2456d6bfab33891dc37a604c67aeb98298'
+    'apify/actions@v1.11.0':
+        ref: 'v1.11.0'
+        commit: 'sha1-5442147d1c08d321e4ba7a488759ff78bea2c837'
         owner_id: 24586296
         repo_id: 1238646352
         uses:
