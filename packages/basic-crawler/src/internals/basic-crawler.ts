@@ -52,12 +52,14 @@ import type {
 } from '@crawlee/types';
 import {
     filterUrl,
+    isAllowedUrlScheme,
     isAsyncIterable,
     isIterable,
     matchesEnqueueStrategy,
     parseArgument,
     ROTATE_PROXY_ERRORS,
     schemas,
+    UNSUPPORTED_SCHEME_MESSAGE,
 } from '@crawlee/utils/internal';
 import { RobotsTxtFile } from '@crawlee/utils';
 import type { ReadonlyDeep } from 'type-fest';
@@ -2207,6 +2209,9 @@ export class BasicCrawler<
             );
         };
 
+        const log = this.log;
+        let schemeWarned = false;
+
         async function* filteredRequests() {
             for await (const request of requests) {
                 const [requestOptions] = createRequestOptions(
@@ -2216,6 +2221,17 @@ export class BasicCrawler<
 
                 if (!requestOptions) {
                     continue; // invalid URL, silently dropped (matches `createRequestOptions`'s own filtering)
+                }
+
+                // Links with a non-http(s) scheme (`mailto:`, `javascript:`, ...) are dropped before any other filter
+                // and never reported to `onSkippedRequest`, warning once per call. Without a `baseUrl`, the `Request`
+                // constructor rejects them instead.
+                if (strategyBaseUrl && !isAllowedUrlScheme(requestOptions.url)) {
+                    if (!schemeWarned) {
+                        log.warning(`Skipping enqueue URL '${requestOptions.url}': ${UNSUPPORTED_SCHEME_MESSAGE}.`);
+                        schemeWarned = true;
+                    }
+                    continue;
                 }
 
                 if (maxCrawlDepth !== undefined && requestOptions.crawlDepth! > maxCrawlDepth) {

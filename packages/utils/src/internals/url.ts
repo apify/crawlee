@@ -73,6 +73,12 @@ function toUrl(value: string | URL): URL | null {
     }
 }
 
+/** Return whether `url` is a parseable URL with a scheme Crawlee accepts (`http` or `https`). */
+export function isAllowedUrlScheme(url: string | URL): boolean {
+    const parsed = toUrl(url);
+    return parsed !== null && ALLOWED_SCHEMES.has(parsed.protocol);
+}
+
 /** Strip a trailing dot so `example.com.` equals `example.com`. */
 function normalizeHostname(hostname: string): string {
     return hostname.endsWith('.') ? hostname.slice(0, -1) : hostname;
