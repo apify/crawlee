@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
+
+### Bug Fixes
+
+* **basic:** adapt per-domain concurrency after HTTP 429 responses ([#4474](https://github.com/apify/crawlee/issues/4474)) ([10ba99b](https://github.com/apify/crawlee/commit/10ba99b39709c806fadb82f19724fa9c9bf5c542)), closes [#4355](https://github.com/apify/crawlee/issues/4355)
+* **basic:** match every URL against a global or sticky RegExp in include and exclude ([#4514](https://github.com/apify/crawlee/issues/4514)) ([1f6c602](https://github.com/apify/crawlee/commit/1f6c602dc98d322db3540166698020b327892f38)), closes [#4513](https://github.com/apify/crawlee/issues/4513)
+* **basic:** reject duplicate crawler IDs ([#4522](https://github.com/apify/crawlee/issues/4522)) ([af48580](https://github.com/apify/crawlee/commit/af48580c87e4e7a82c40776704f782857b70d758)), closes [#4516](https://github.com/apify/crawlee/issues/4516)
+* Do not store proxy passwords in persisted SessionPool state ([#4532](https://github.com/apify/crawlee/issues/4532)) ([f3cc422](https://github.com/apify/crawlee/commit/f3cc422ac30655cc6b6c3998fab171590aef488e))
+* don't hang on requests that cannot be loaded from the queue ([#4305](https://github.com/apify/crawlee/issues/4305)) ([f890fa6](https://github.com/apify/crawlee/commit/f890fa635d0edafe4a9d61fa460031ddc5cd0e7b)), closes [#4304](https://github.com/apify/crawlee/issues/4304)
+* When using FetchHttpClient, crash on requests with proxyUrl ([#4510](https://github.com/apify/crawlee/issues/4510)) ([ecee2b4](https://github.com/apify/crawlee/commit/ecee2b4e320b5a8d90ba6e16936b1d7ea758a56b)), closes [#4504](https://github.com/apify/crawlee/issues/4504)
+
+
 ## [3.18.1](https://github.com/apify/crawlee/compare/v3.18.0...v3.18.1) (2026-08-12)
 
 **Note:** Version bump only for package @crawlee/basic

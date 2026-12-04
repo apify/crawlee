@@ -264,7 +264,6 @@ describe('requestHandlingInstrumentationMethods', () => {
         for (const method of methods) {
             expect(typeof method.spanOptions).toBe('function');
 
-            // oxlint-disable-next-line no-unsafe-function-type
             const options = (method.spanOptions as Function)(...args);
             expect(options.attributes).toEqual({
                 'crawlee.request.id': 'test-id',
@@ -278,7 +277,6 @@ describe('requestHandlingInstrumentationMethods', () => {
     test('request attributes are empty when the argument is not a crawling context', () => {
         const method = requestHandlingInstrumentationMethods.find((m) => m.methodName === 'runRequestHandler')!;
 
-        // oxlint-disable-next-line no-unsafe-function-type
         expect((method.spanOptions as Function)(undefined)).toEqual({ attributes: {} });
     });
 });

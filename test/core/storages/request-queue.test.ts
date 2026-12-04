@@ -5,17 +5,12 @@ import { resolve } from 'node:path';
 import type { LoadedRequest } from '@crawlee/basic';
 import { CrawlingRequest, NavigationSkippedError, skippedNavigationRequest } from '@crawlee/basic';
 import { MemoryStorageBackend, ProxyConfiguration, Request, RequestQueue, serviceLocator } from '@crawlee/core';
-import { BaseHttpClient } from '@crawlee/http-client';
 import { FileSystemStorageBackend } from '@crawlee/fs-storage';
 import { sleep } from '@crawlee/utils';
 
-// `vitest.mockObject` clones the object and drops its prototype, so build the mock manually to
-// keep it an `instanceof BaseHttpClient`.
-const createMockHttpClient = () =>
-    Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
-        sendRequest: vitest.fn(async (_request?: any, _options?: any) => new Response()),
-        stream: vitest.fn(async () => new Response()),
-    });
+const createMockHttpClient = () => ({
+    sendRequest: vitest.fn(async (_request?: any, _options?: any) => new Response()),
+});
 
 let mockHttpClient = createMockHttpClient();
 
@@ -87,6 +82,22 @@ describe('RequestQueue remote', () => {
 
         expect(await queue.fetchNextRequest()).toBeNull();
         expect((await queue.checkReadiness()).status).toBe('finished');
+    });
+
+    test('a fetched request that cannot be rebuilt is marked as handled instead of staying in progress', async () => {
+        const queue = await RequestQueue.open();
+
+        await queue.addRequest({ url: 'http://example.com/a' });
+
+        const fetchNextRequest = queue.backend.fetchNextRequest.bind(queue.backend);
+        vitest.spyOn(queue.backend, 'fetchNextRequest').mockImplementation(async () => {
+            const request = await fetchNextRequest();
+            return request && { ...request, payload: 42 as unknown as string };
+        });
+
+        expect(await queue.fetchNextRequest()).toBeNull();
+        expect((await queue.checkReadiness()).status).toBe('finished');
+        expect((await queue.backend.getRequest('http://example.com/a'))?.errorMessages).toHaveLength(1);
     });
 
     test('a reclaimed request is fetched again; reclaim with forefront returns it to the front', async () => {

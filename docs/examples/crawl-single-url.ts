@@ -1,5 +1,6 @@
-import { gotScraping } from 'got-scraping';
+import { Impit } from 'impit';
 
 // Get the HTML of a web page
-const { body } = await gotScraping({ url: 'https://www.example.com' });
-console.log(body);
+const impit = new Impit({ browser: 'chrome' });
+const response = await impit.fetch('https://www.example.com');
+console.log(await response.text());

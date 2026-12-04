@@ -4,8 +4,8 @@ Releases are managed by GitHub Actions and lerna. There are two release lines:
 
 | line | branch | stable dist-tag | canary dist-tag |
 |---|---|---|---|
-| v4 (current development) | `master` | `latest` (from 4.0.0 on) | `v4` now, `next` once 4.0.0 is stable |
-| v3 (maintenance) | `3.x` | `latest` until 4.0.0 ships, then `latest-v3` | `next` now, `next-v3` once 4.0.0 is stable |
+| v4 (current development) | `master` | `latest` | `next` |
+| v3 (maintenance) | `3.x` | `latest-v3` | `next-v3` |
 
 Release candidates for the next major are published from `master` under the `rc` dist-tag.
 

@@ -31,9 +31,9 @@ jobs:
                     persist-credentials: false
 
             -   name: Use Node.js 24
-                uses: actions/setup-node@v7.1.0
+                uses: actions/setup-node@v7.2.0
                 with:
-                    node-version: 24
+                    node-version: 26
                     package-manager-cache: false
 
             -   name: Turbo cache
@@ -55,7 +55,7 @@ jobs:
             -   name: Add Apify secrets for E2E tests
                 run: apify secrets add anthropicApiKey ${{ secrets.ANTHROPIC_API_KEY }}
 
-            -   uses: apify/actions/pnpm-install@v1.6.2
+            -   uses: apify/actions/pnpm-install@v1.10.0
 
             -   name: Cache Playwright browsers
                 if: (matrix.storage != 'PLATFORM')

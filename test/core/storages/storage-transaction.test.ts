@@ -14,7 +14,6 @@ import {
     withDirectStorageAccess,
     withStorageTransaction,
 } from '@crawlee/core';
-import { BaseHttpClient } from '@crawlee/http-client';
 import type { DatasetBackend } from '@crawlee/types';
 
 import { storage as timeoutStorage } from '@apify/timeout';
@@ -60,7 +59,6 @@ describe('StorageTransaction', () => {
 
         test('double commit does not double-flush', async () => {
             const dataset = await Dataset.open();
-            // @ts-expect-error Accessing private property
             const pushDataSpy = vitest.spyOn(dataset.backend, 'pushData');
 
             const transaction = createStorageTransaction();
@@ -75,7 +73,6 @@ describe('StorageTransaction', () => {
         test('a commit that throws lands in `failed` and later writes pass through', async () => {
             const dataset = await Dataset.open();
             const store = await KeyValueStore.open();
-            // @ts-expect-error Accessing private property
             vitest.spyOn(dataset.backend, 'pushData').mockRejectedValueOnce(new Error('backend exploded'));
 
             const transaction = createStorageTransaction();
@@ -102,8 +99,8 @@ describe('StorageTransaction', () => {
             const controller = new AbortController();
             controller.abort();
 
-            // Simulates a request-handler timeout that fired before commit: `tryCancel()` in the replayed
-            // frontend calls would throw if commit inherited the shared, already-aborted controller.
+            // Simulates a caller whose timeout fired before commit: `tryCancel()` in the replayed frontend
+            // calls would throw if commit ran inside the caller's already-aborted frame.
             await timeoutStorage.run({ cancelTask: controller }, async () => {
                 await transaction.commit();
             });
@@ -129,7 +126,6 @@ describe('StorageTransaction', () => {
 
         test('receive the error of a failed commit, which still propagates', async () => {
             const dataset = await Dataset.open();
-            // @ts-expect-error Accessing private property
             vitest.spyOn(dataset.backend, 'pushData').mockRejectedValueOnce(new Error('backend exploded'));
             const callback = vitest.fn();
 
@@ -147,7 +143,6 @@ describe('StorageTransaction', () => {
 
         test('an error thrown by a callback replaces the commit error', async () => {
             const dataset = await Dataset.open();
-            // @ts-expect-error Accessing private property
             vitest.spyOn(dataset.backend, 'pushData').mockRejectedValueOnce(new Error('Data item is too large'));
 
             const transaction = createStorageTransaction();
@@ -214,7 +209,7 @@ describe('StorageTransaction', () => {
             const controller = new AbortController();
             controller.abort();
 
-            // As for the flush itself: a request-handler timeout that fired before the commit must not
+            // As for the flush itself: a caller's timeout that fired before the commit must not
             // cancel the storage operations of a handler that succeeded.
             await timeoutStorage.run({ cancelTask: controller }, async () => transaction.commit());
             transaction.dispose();
@@ -324,7 +319,6 @@ describe('StorageTransaction', () => {
 
             // `failed` is the terminal state that neither `rollback()` nor an `open` check reaches -
             // dispose must release the journaled snapshots regardless of the outcome.
-            // @ts-expect-error Accessing private property
             vitest.spyOn(dataset.backend, 'pushData').mockRejectedValueOnce(new Error('boom'));
             await expect(transaction.commit()).rejects.toThrow('boom');
             expect(transaction.state).toBe('failed');
@@ -397,7 +391,6 @@ describe('Dataset in a transaction', () => {
 
         // A backend honouring `skipEmpty` / `clean` / `unwind` returns fewer items than asked for while
         // the real items are far from exhausted - `total` stays honest, the page is just filtered.
-        // @ts-expect-error Accessing private property
         const realBackend: DatasetBackend<{ n: number }> = dataset.backend;
         const stubBackend: DatasetBackend<{ n: number }> = {
             getMetadata: async () => realBackend.getMetadata(),
@@ -435,7 +428,6 @@ describe('Dataset in a transaction', () => {
 
     test('values are captured at write time with full fidelity', async () => {
         const dataset = await Dataset.open();
-        // @ts-expect-error Accessing private property
         const pushDataSpy = vitest.spyOn(dataset.backend, 'pushData');
 
         const when = new Date('2023-01-01T00:00:00Z');
@@ -460,7 +452,6 @@ describe('Dataset in a transaction', () => {
 
     test('items from multiple pushData calls are committed in order, in a single backend call', async () => {
         const dataset = await Dataset.open();
-        // @ts-expect-error Accessing private property
         const pushDataSpy = vitest.spyOn(dataset.backend, 'pushData');
 
         await withStorageTransaction(async () => {
@@ -698,6 +689,22 @@ describe('KeyValueStore in a transaction', () => {
         // Mutations of the auto-saved object are deliberately not rolled back.
         const state = await store.getAutoSavedValue<{ counter?: number }>('STATE', {});
         expect(state.counter).toBe(1);
+    });
+
+    test('the auto-saved values are persisted outside an active transaction', async () => {
+        const store = await KeyValueStore.open();
+        const state = await store.getAutoSavedValue<{ counter?: number }>('PERSISTED_STATE', {});
+        state.counter = 1;
+
+        const transaction = createStorageTransaction();
+        await transaction.run(async () => {
+            serviceLocator.getEventManager().emit('persistState', { isMigrating: true });
+            await serviceLocator.getEventManager().waitForAllListenersToComplete();
+        });
+        transaction.rollback();
+        transaction.dispose();
+
+        await expect(store.getValue('PERSISTED_STATE')).resolves.toEqual({ counter: 1 });
     });
 
     test('a rolled-back setValue does not leak into a warm auto-saved state cache', async () => {
@@ -978,14 +985,13 @@ describe('RequestQueue in a transaction', () => {
             'http://example.com/list-1': ['https://example.com/a', 'https://example.com/b'],
             'http://example.com/list-2': ['https://example.com/c'],
         };
-        // Carries the BaseHttpClient prototype so the queue's `z.instanceof` validation accepts it.
         const sendRequest = vitest.fn(async (request: { url: string }) => {
             return new Response(lists[request.url]?.join('\n') ?? '');
         });
-        const httpClient = Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+        const httpClient = {
             sendRequest,
             stream: vitest.fn(async () => new Response()),
-        });
+        };
 
         // There is no `enqueuedUrlLists` on the view - the list is downloaded at call time and the
         // *fetched* URLs are journaled, under either policy.

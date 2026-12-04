@@ -5,15 +5,15 @@
     "type": "module",
     "description": "This is an example of a Crawlee project.",
     "dependencies": {
-        "@crawlee/impit-client": "^4.0.0-rc.1",
-        "crawlee": "^4.0.0-rc.1",
+        "@crawlee/impit-client": "^4.0.0",
+        "crawlee": "^4.0.0",
         "puppeteer": "*"
     },
     "devDependencies": {
         "@apify/tsconfig": "^0.2.0",
         "tsx": "^4.4.0",
-        "typescript": "~6.0.0",
-        "@types/node": "^24.0.0"
+        "typescript": "~7.0.2",
+        "@types/node": "^26.0.0"
     },
     "scripts": {
         "start": "npm run start:dev",

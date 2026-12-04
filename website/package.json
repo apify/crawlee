@@ -20,7 +20,7 @@
         "@apify/eslint-config-ts": "0.4.1",
         "@docusaurus/module-type-aliases": "3.10.2",
         "@docusaurus/types": "3.10.2",
-        "@types/react": "^19.3.0",
+        "@types/react": "^19.3.3",
         "@typescript-eslint/eslint-plugin": "7.18.0",
         "@typescript-eslint/parser": "7.18.0",
         "eslint": "8.57.1",
@@ -32,7 +32,7 @@
     },
     "dependencies": {
         "@apify/docusaurus-plugin-typedoc-api": "5.1.16",
-        "@apify/ui-icons": "^1.61.2",
+        "@apify/ui-icons": "^1.61.3",
         "@docusaurus/core": "3.10.2",
         "@docusaurus/faster": "3.10.2",
         "@docusaurus/mdx-loader": "3.10.2",
@@ -53,10 +53,10 @@
         "react-github-btn": "^1.4.0",
         "unist-util-visit": "^5.2.0"
     },
-    "packageManager": "pnpm@12.21.0",
+    "packageManager": "pnpm@12.26.0",
     "volta": {
-        "node": "24.22.0",
-        "pnpm": "12.21.0"
+        "node": "26.14.0",
+        "pnpm": "12.26.0"
     },
     "browserslist": {
         "production": [

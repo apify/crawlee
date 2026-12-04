@@ -5793,7 +5793,7 @@
 									},
 									{
 										"kind": "text",
-										"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
+										"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/3.10/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
 									},
 									{
 										"kind": "code",
@@ -5838,7 +5838,7 @@
 											},
 											{
 												"kind": "text",
-												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
+												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/3.10/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
 											},
 											{
 												"kind": "code",
@@ -7102,7 +7102,7 @@
 											},
 											{
 												"kind": "text",
-												"text": "](https://crawlee.dev/js/docs/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
+												"text": "](https://crawlee.dev/js/docs/3.10/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/3.10/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
 											},
 											{
 												"kind": "code",
@@ -16714,7 +16714,7 @@
 									},
 									{
 										"kind": "text",
-										"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
+										"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/3.10/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
 									},
 									{
 										"kind": "code",
@@ -16759,7 +16759,7 @@
 											},
 											{
 												"kind": "text",
-												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
+												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/3.10/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
 											},
 											{
 												"kind": "code",
@@ -17094,7 +17094,7 @@
 											},
 											{
 												"kind": "text",
-												"text": "](https://crawlee.dev/js/docs/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
+												"text": "](https://crawlee.dev/js/docs/3.10/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/3.10/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
 											},
 											{
 												"kind": "code",
@@ -17577,7 +17577,7 @@
 											},
 											{
 												"kind": "text",
-												"text": "\n\nFor more details, check out the [example](https://crawlee.dev/js/docs/examples/playwright-crawler-firefox)."
+												"text": "\n\nFor more details, check out the [example](https://crawlee.dev/js/docs/3.10/examples/playwright-crawler-firefox)."
 											}
 										]
 									}
@@ -109969,7 +109969,7 @@
 											},
 											{
 												"kind": "text",
-												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
+												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/3.10/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
 											},
 											{
 												"kind": "code",
@@ -110386,7 +110386,7 @@
 											},
 											{
 												"kind": "text",
-												"text": "](https://crawlee.dev/js/docs/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
+												"text": "](https://crawlee.dev/js/docs/3.10/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/3.10/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
 											},
 											{
 												"kind": "code",
@@ -167212,7 +167212,7 @@
 									},
 									{
 										"kind": "text",
-										"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
+										"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/3.10/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
 									},
 									{
 										"kind": "code",
@@ -167257,7 +167257,7 @@
 											},
 											{
 												"kind": "text",
-												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
+												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/3.10/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
 											},
 											{
 												"kind": "code",
@@ -167592,7 +167592,7 @@
 											},
 											{
 												"kind": "text",
-												"text": "](https://crawlee.dev/js/docs/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
+												"text": "](https://crawlee.dev/js/docs/3.10/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/3.10/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
 											},
 											{
 												"kind": "code",
@@ -175847,7 +175847,7 @@
 									},
 									{
 										"kind": "text",
-										"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
+										"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/3.10/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
 									},
 									{
 										"kind": "code",
@@ -192563,7 +192563,7 @@
 											},
 											{
 												"kind": "text",
-												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
+												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/3.10/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
 											},
 											{
 												"kind": "code",
@@ -192960,7 +192960,7 @@
 											},
 											{
 												"kind": "text",
-												"text": "](https://crawlee.dev/js/docs/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
+												"text": "](https://crawlee.dev/js/docs/3.10/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/3.10/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
 											},
 											{
 												"kind": "code",
@@ -196168,7 +196168,7 @@
 											},
 											{
 												"kind": "text",
-												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
+												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/3.10/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
 											},
 											{
 												"kind": "code",
@@ -196565,7 +196565,7 @@
 											},
 											{
 												"kind": "text",
-												"text": "](https://crawlee.dev/js/docs/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
+												"text": "](https://crawlee.dev/js/docs/3.10/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/3.10/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
 											},
 											{
 												"kind": "code",
@@ -206323,7 +206323,7 @@
 											},
 											{
 												"kind": "text",
-												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
+												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/3.10/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
 											},
 											{
 												"kind": "code",
@@ -206741,7 +206741,7 @@
 											},
 											{
 												"kind": "text",
-												"text": "](https://crawlee.dev/js/docs/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
+												"text": "](https://crawlee.dev/js/docs/3.10/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/3.10/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
 											},
 											{
 												"kind": "code",
@@ -216464,7 +216464,7 @@
 											},
 											{
 												"kind": "text",
-												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
+												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/3.10/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
 											},
 											{
 												"kind": "code",
@@ -216882,7 +216882,7 @@
 											},
 											{
 												"kind": "text",
-												"text": "](https://crawlee.dev/js/docs/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
+												"text": "](https://crawlee.dev/js/docs/3.10/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/3.10/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
 											},
 											{
 												"kind": "code",
@@ -248542,7 +248542,7 @@
 									},
 									{
 										"kind": "text",
-										"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
+										"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/3.10/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
 									},
 									{
 										"kind": "code",
@@ -267052,7 +267052,7 @@
 									},
 									{
 										"kind": "text",
-										"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
+										"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/3.10/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
 									},
 									{
 										"kind": "code",
@@ -267097,7 +267097,7 @@
 											},
 											{
 												"kind": "text",
-												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
+												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/3.10/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
 											},
 											{
 												"kind": "code",
@@ -268091,7 +268091,7 @@
 											},
 											{
 												"kind": "text",
-												"text": "](https://crawlee.dev/js/docs/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
+												"text": "](https://crawlee.dev/js/docs/3.10/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/3.10/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
 											},
 											{
 												"kind": "code",
@@ -283008,7 +283008,7 @@
 									},
 									{
 										"kind": "text",
-										"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
+										"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/3.10/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
 									},
 									{
 										"kind": "code",
@@ -283053,7 +283053,7 @@
 											},
 											{
 												"kind": "text",
-												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
+												"text": " objects.\n\nCheck out the [Crawl a website with relative links](https://crawlee.dev/js/docs/3.10/examples/crawl-relative-links) example\nfor more details regarding its usage.\n\n**Example usage**\n\n"
 											},
 											{
 												"kind": "code",
@@ -284135,7 +284135,7 @@
 											},
 											{
 												"kind": "text",
-												"text": "](https://crawlee.dev/js/docs/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
+												"text": "](https://crawlee.dev/js/docs/3.10/guides/got-scraping), allowing to override the request\noptions on the fly.\n\nThis is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).\nCheck the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/3.10/examples/skip-navigation) example for\nmore detailed explanation of how to do that.\n\n"
 											},
 											{
 												"kind": "code",
@@ -295013,7 +295013,7 @@
 							},
 							{
 								"kind": "code",
-								"text": "```javascript\n// Load the robots.txt file\nconst robots = await RobotsFile.find('https://crawlee.dev/js/docs/introduction/first-crawler');\n\n// Check if a URL should be crawled according to robots.txt\nconst url = 'https://crawlee.dev/js/api/puppeteer-crawler/class/PuppeteerCrawler';\nif (robots.isAllowed(url)) {\n  await crawler.addRequests([url]);\n}\n\n// Enqueue all links in the sitemap(s)\nawait crawler.addRequests(await robots.parseUrlsFromSitemaps());\n```"
+								"text": "```javascript\n// Load the robots.txt file\nconst robots = await RobotsFile.find('https://crawlee.dev/js/docs/3.10/introduction/first-crawler');\n\n// Check if a URL should be crawled according to robots.txt\nconst url = 'https://crawlee.dev/js/api/3.10/puppeteer-crawler/class/PuppeteerCrawler';\nif (robots.isAllowed(url)) {\n  await crawler.addRequests([url]);\n}\n\n// Enqueue all links in the sitemap(s)\nawait crawler.addRequests(await robots.parseUrlsFromSitemaps());\n```"
 							}
 						]
 					},
@@ -299763,7 +299763,7 @@
 		},
 		{
 			"kind": "text",
-			"text": "](https://www.npmjs.com/package/crawlee) NPM package.\n\n> 👉 **View full documentation, guides and examples on the [Crawlee project website](https://crawlee.dev)** 👈\n\n## Installation\n\nWe recommend visiting the [Introduction tutorial](https://crawlee.dev/js/docs/introduction) in Crawlee documentation for more information.\n\n> Crawlee requires **Node.js 16 or higher**.\n\n### With Crawlee CLI\n\nThe fastest way to try Crawlee out is to use the **Crawlee CLI** and choose the **Getting started example**. The CLI will install all the necessary dependencies and add boilerplate code for you to play with.\n\n"
+			"text": "](https://www.npmjs.com/package/crawlee) NPM package.\n\n> 👉 **View full documentation, guides and examples on the [Crawlee project website](https://crawlee.dev)** 👈\n\n## Installation\n\nWe recommend visiting the [Introduction tutorial](https://crawlee.dev/js/docs/3.10/introduction) in Crawlee documentation for more information.\n\n> Crawlee requires **Node.js 16 or higher**.\n\n### With Crawlee CLI\n\nThe fastest way to try Crawlee out is to use the **Crawlee CLI** and choose the **Getting started example**. The CLI will install all the necessary dependencies and add boilerplate code for you to play with.\n\n"
 		},
 		{
 			"kind": "code",
@@ -299811,7 +299811,7 @@
 		},
 		{
 			"kind": "text",
-			"text": " in the current working directory. You can override this directory via Crawlee configuration. For details, see [Configuration guide](https://crawlee.dev/js/docs/guides/configuration), [Request storage](https://crawlee.dev/js/docs/guides/request-storage) and [Result storage](https://crawlee.dev/js/docs/guides/result-storage).\n\n## 🛠 Features\n\n- Single interface for **HTTP and headless browser** crawling\n- Persistent **queue** for URLs to crawl (breadth & depth first)\n- Pluggable **storage** of both tabular data and files\n- Automatic **scaling** with available system resources\n- Integrated **proxy rotation** and session management\n- Lifecycles customizable with **hooks**\n- **CLI** to bootstrap your projects\n- Configurable **routing**, **error handling** and **retries**\n- **Dockerfiles** ready to deploy\n- Written in **TypeScript** with generics\n\n### 👾 HTTP crawling\n\n- Zero config **HTTP2 support**, even for proxies\n- Automatic generation of **browser-like headers**\n- Replication of browser **TLS fingerprints**\n- Integrated fast **HTML parsers**. Cheerio and JSDOM\n- Yes, you can scrape **JSON APIs** as well\n\n### 💻 Real browser crawling\n\n- JavaScript **rendering** and **screenshots**\n- **Headless** and **headful** support\n- Zero-config generation of **human-like fingerprints**\n- Automatic **browser management**\n- Use **Playwright** and **Puppeteer** with the same interface\n- **Chrome**, **Firefox**, **Webkit** and many others\n\n## Usage on the Apify platform\n\nCrawlee is open-source and runs anywhere, but since it's developed by [Apify](https://apify.com), it's easy to set up on the Apify platform and run in the cloud. Visit the [Apify SDK website](https://sdk.apify.com) to learn more about deploying Crawlee to the Apify platform.\n\n## Support\n\nIf you find any bug or issue with Crawlee, please [submit an issue on GitHub](https://github.com/apify/crawlee/issues). For questions, you can ask on [Stack Overflow](https://stackoverflow.com/questions/tagged/apify), in GitHub Discussions or you can join our [Discord server](https://discord.com/invite/jyEM2PRvMU).\n\n## Contributing\n\nYour code contributions are welcome, and you'll be praised to eternity! If you have any ideas for improvements, either submit an issue or create a pull request. For contribution guidelines and the code of conduct, see [CONTRIBUTING.md](https://github.com/apify/crawlee/blob/master/CONTRIBUTING.md).\n\n## License\n\nThis project is licensed under the Apache License 2.0 - see the [LICENSE.md](https://github.com/apify/crawlee/blob/master/LICENSE.md) file for details."
+			"text": " in the current working directory. You can override this directory via Crawlee configuration. For details, see [Configuration guide](https://crawlee.dev/js/docs/3.10/guides/configuration), [Request storage](https://crawlee.dev/js/docs/3.10/guides/request-storage) and [Result storage](https://crawlee.dev/js/docs/3.10/guides/result-storage).\n\n## 🛠 Features\n\n- Single interface for **HTTP and headless browser** crawling\n- Persistent **queue** for URLs to crawl (breadth & depth first)\n- Pluggable **storage** of both tabular data and files\n- Automatic **scaling** with available system resources\n- Integrated **proxy rotation** and session management\n- Lifecycles customizable with **hooks**\n- **CLI** to bootstrap your projects\n- Configurable **routing**, **error handling** and **retries**\n- **Dockerfiles** ready to deploy\n- Written in **TypeScript** with generics\n\n### 👾 HTTP crawling\n\n- Zero config **HTTP2 support**, even for proxies\n- Automatic generation of **browser-like headers**\n- Replication of browser **TLS fingerprints**\n- Integrated fast **HTML parsers**. Cheerio and JSDOM\n- Yes, you can scrape **JSON APIs** as well\n\n### 💻 Real browser crawling\n\n- JavaScript **rendering** and **screenshots**\n- **Headless** and **headful** support\n- Zero-config generation of **human-like fingerprints**\n- Automatic **browser management**\n- Use **Playwright** and **Puppeteer** with the same interface\n- **Chrome**, **Firefox**, **Webkit** and many others\n\n## Usage on the Apify platform\n\nCrawlee is open-source and runs anywhere, but since it's developed by [Apify](https://apify.com), it's easy to set up on the Apify platform and run in the cloud. Visit the [Apify SDK website](https://sdk.apify.com) to learn more about deploying Crawlee to the Apify platform.\n\n## Support\n\nIf you find any bug or issue with Crawlee, please [submit an issue on GitHub](https://github.com/apify/crawlee/issues). For questions, you can ask on [Stack Overflow](https://stackoverflow.com/questions/tagged/apify), in GitHub Discussions or you can join our [Discord server](https://discord.com/invite/jyEM2PRvMU).\n\n## Contributing\n\nYour code contributions are welcome, and you'll be praised to eternity! If you have any ideas for improvements, either submit an issue or create a pull request. For contribution guidelines and the code of conduct, see [CONTRIBUTING.md](https://github.com/apify/crawlee/blob/master/CONTRIBUTING.md).\n\n## License\n\nThis project is licensed under the Apache License 2.0 - see the [LICENSE.md](https://github.com/apify/crawlee/blob/master/LICENSE.md) file for details."
 		}
 	],
 	"symbolIdMap": {

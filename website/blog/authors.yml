@@ -107,6 +107,14 @@ FederCr:
         x: FederCr
         github: feder-cr
 
+JanB:
+    name: Jan Buchar
+    title: Crawlee Maintainer
+    url: https://github.com/janbuchar
+    image_url: https://avatars.githubusercontent.com/u/461515?v=4
+    socials:
+        github: janbuchar
+
 Lexmount:
     name: Lexmount
     title: Moli team

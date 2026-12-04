@@ -1,4 +1,3 @@
-import type { BinaryLike } from 'node:crypto';
 import crypto from 'node:crypto';
 
 import type { AllowedHttpMethods, Dictionary, RequestSchema } from '@crawlee/types';
@@ -358,7 +357,7 @@ class CrawleeRequest<UserData extends Dictionary = Dictionary> {
     }
 
     /** @internal */
-    static hashPayload(payload: BinaryLike): string {
+    static hashPayload(payload: string | NodeJS.ArrayBufferView): string {
         return crypto.createHash('sha256').update(payload).digest('base64').replace(/[+/=]/g, '').substring(0, 8);
     }
 }

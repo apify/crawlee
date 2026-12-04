@@ -1,4 +1,7 @@
+import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
 import type { Server } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 
 import { Statistics } from '@crawlee/basic';
@@ -13,10 +16,12 @@ import {
     MemoryStorageBackend,
     serviceLocator,
 } from '@crawlee/core';
+import { BaseHttpClient, FetchHttpClient } from '@crawlee/http-client';
 import type {
     AdaptivePlaywrightCrawlerContext,
     AdaptivePlaywrightCrawlerOptions,
     LoadedContext,
+    PlaywrightCrawlingContext,
     Request,
 } from '@crawlee/playwright';
 import {
@@ -34,6 +39,7 @@ import type { Dictionary } from '@crawlee/types';
 import { sleep } from 'crawlee';
 import express from 'express';
 import playwright from 'playwright';
+import { generate } from 'selfsigned';
 import { z } from 'zod';
 
 import { startExpressAppPromise } from '../../shared/_helper.js';
@@ -144,11 +150,23 @@ describe('AdaptivePlaywrightCrawler', () => {
             res.status(200).type('text/plain').send('hello');
         });
 
+        app.get('/iframe', (_req, res) => {
+            res.status(200).send(`<html><body><iframe srcdoc="<p id='inner'>inside</p>"></iframe></body></html>`);
+        });
+
         app.get('/repeated-headers', (_req, res) => {
             res.cookie('a', '1');
             res.cookie('b', '2');
             res.append('X-Repeated', ['first', 'second']);
             res.status(200).send('<html><body><h1>Heading</h1></body></html>');
+        });
+
+        app.get('/download', (_req, res) => {
+            res.attachment('file.pdf').send('%PDF-1.4');
+        });
+
+        app.get('/multiple-choices', (_req, res) => {
+            res.status(300).send('<html><body><h1>Heading</h1></body></html>');
         });
     });
     afterAll(async () => {
@@ -163,13 +181,20 @@ describe('AdaptivePlaywrightCrawler', () => {
         lastDynamicRequestUserAgent = undefined;
     });
 
+    // Frees the fixed `id` of the crawlers built by `makeOneshotCrawler` for the next test.
+    const crawlersToDestroy: AdaptivePlaywrightCrawler[] = [];
+    afterEach(async () => {
+        await Promise.all(crawlersToDestroy.splice(0).map(async (crawler) => crawler.destroy()));
+    });
+
     // Test setup helpers
     const makeOneshotCrawler = async (
         options: Required<Pick<AdaptivePlaywrightCrawlerOptions, 'requestHandler' | 'renderingTypePredictor'>> &
             Partial<AdaptivePlaywrightCrawlerOptions>,
         sources: string[],
-    ) =>
-        new AdaptivePlaywrightCrawler({
+    ) => {
+        const crawler = new AdaptivePlaywrightCrawler({
+            id: 'adaptive-crawler',
             renderingTypeDetectionRatio: 0.1,
             maxConcurrency: 1,
             maxRequestRetries: 0,
@@ -177,6 +202,9 @@ describe('AdaptivePlaywrightCrawler', () => {
             requestList: await RequestList.open({ sources }),
             ...options,
         });
+        crawlersToDestroy.push(crawler);
+        return crawler;
+    };
 
     const makeRiggedRenderingTypePredictor = (prediction: {
         detectionProbabilityRecommendation: number;
@@ -691,6 +719,33 @@ describe('AdaptivePlaywrightCrawler', () => {
             });
         });
 
+        test.each([
+            ['/static', 'static'],
+            ['/dynamic', 'clientOnly'],
+        ] as const)('extractLinks returns the links without enqueuing them (%s)', async (path, renderingType) => {
+            const renderingTypePredictor = makeRiggedRenderingTypePredictor({
+                detectionProbabilityRecommendation: 0,
+                renderingType,
+            });
+
+            const requestHandler: AdaptivePlaywrightCrawlerOptions['requestHandler'] = vi.fn(
+                async ({ extractLinks, pushData }) => {
+                    await pushData({ links: await extractLinks() });
+                },
+            );
+
+            const crawler = await makeOneshotCrawler({ requestHandler, renderingTypePredictor }, [
+                `http://${HOSTNAME}:${port}${path}`,
+            ]);
+
+            await crawler.run();
+
+            expect(requestHandler).toHaveBeenCalledOnce();
+            expect((await Dataset.getData()).items).toEqual([
+                { links: [1, 2, 3, 4, 5].map((q) => `http://${HOSTNAME}:${port}/static?q=${q}`) },
+            ]);
+        });
+
         test.each([['static'], ['clientOnly']] as const)(
             'enqueues nothing when the selector matches nothing (%s)',
             async (renderingType) => {
@@ -783,6 +838,63 @@ describe('AdaptivePlaywrightCrawler', () => {
         expect((await Dataset.getData()).items).toEqual([{ url, hasHeading: true }]);
     });
 
+    test('browser response without a readable body falls back to the rendered page', async () => {
+        const renderingTypePredictor = makeRiggedRenderingTypePredictor({
+            detectionProbabilityRecommendation: 0,
+            renderingType: 'clientOnly',
+        });
+
+        const requestHandler: AdaptivePlaywrightCrawlerOptions['requestHandler'] = vi.fn(
+            async ({ response, pushData }) => {
+                await pushData({
+                    status: response.status,
+                    hasHeading: (await response.text()).includes('<h1>Heading</h1>'),
+                });
+            },
+        );
+
+        const crawler = await makeOneshotCrawler({ requestHandler, renderingTypePredictor }, [
+            `http://${HOSTNAME}:${port}/multiple-choices`,
+        ]);
+
+        await crawler.run();
+
+        expect(requestHandler).toHaveBeenCalledOnce();
+        expect((await Dataset.getData()).items).toEqual([{ status: 300, hasHeading: true }]);
+    });
+
+    test.each(['static', 'clientOnly'] as const)(
+        'runs the handler for a skipNavigation request (%s)',
+        async (renderingType) => {
+            const renderingTypePredictor = makeRiggedRenderingTypePredictor({
+                detectionProbabilityRecommendation: 0,
+                renderingType,
+            });
+
+            const responseErrors: string[] = [];
+            const crawler = await makeOneshotCrawler(
+                {
+                    requestHandler: async (context) => {
+                        try {
+                            void context.response.status;
+                        } catch (error) {
+                            responseErrors.push((error as Error).message);
+                        }
+                    },
+                    renderingTypePredictor,
+                    requestList: await RequestList.open({
+                        sources: [{ url: `http://${HOSTNAME}:${port}/static`, skipNavigation: true }],
+                    }),
+                },
+                [],
+            );
+
+            await crawler.run();
+
+            expect(responseErrors).toEqual([expect.stringContaining('`skipNavigation` was used')]);
+        },
+    );
+
     test.each(['chromium', 'firefox'] as const)('browser response keeps repeated headers (%s)', async (browser) => {
         const renderingTypePredictor = makeRiggedRenderingTypePredictor({
             detectionProbabilityRecommendation: 0,
@@ -800,7 +912,11 @@ describe('AdaptivePlaywrightCrawler', () => {
         );
 
         const crawler = await makeOneshotCrawler(
-            { requestHandler, renderingTypePredictor, launchContext: { launcher: playwright[browser] } },
+            {
+                requestHandler,
+                renderingTypePredictor,
+                browserOptions: { launchContext: { launcher: playwright[browser] } },
+            },
             [url],
         );
 
@@ -838,7 +954,7 @@ describe('AdaptivePlaywrightCrawler', () => {
 
         await crawler.run();
         // Reading through the KeyValueStore frontend parses the JSON value for us.
-        expect(await (await KeyValueStore.open()).getValue('CRAWLEE_STATE')).toEqual({ count: 3 });
+        expect(await (await KeyValueStore.open()).getValue('CRAWLEE_STATE_adaptive-crawler')).toEqual({ count: 3 });
     });
 
     describe('writes of a discarded attempt', () => {
@@ -889,7 +1005,7 @@ describe('AdaptivePlaywrightCrawler', () => {
             await crawler.run();
 
             expect(seenUserData).toEqual([{}, {}]);
-            expect(await (await KeyValueStore.open()).getValue('CRAWLEE_STATE')).toEqual({
+            expect(await (await KeyValueStore.open()).getValue('CRAWLEE_STATE_adaptive-crawler')).toEqual({
                 count: 1,
                 visited: [`http://${HOSTNAME}:${port}/static`],
             });
@@ -921,7 +1037,7 @@ describe('AdaptivePlaywrightCrawler', () => {
                 detectionProbabilityRecommendation: 1,
                 renderingType: 'clientOnly',
             });
-            await (await KeyValueStore.open()).setValue('CRAWLEE_STATE', { seeded: true });
+            await (await KeyValueStore.open()).setValue('CRAWLEE_STATE_adaptive-crawler', { seeded: true });
 
             const seen: Dictionary[] = [];
             const requestHandler: AdaptivePlaywrightCrawlerOptions['requestHandler'] = async (context) => {
@@ -943,7 +1059,9 @@ describe('AdaptivePlaywrightCrawler', () => {
             await crawler.run();
 
             expect(seen).toEqual([{ seeded: true }, { seeded: true, rerun: true }]);
-            expect(await (await KeyValueStore.open()).getValue('CRAWLEE_STATE')).toEqual({ seeded: true });
+            expect(await (await KeyValueStore.open()).getValue('CRAWLEE_STATE_adaptive-crawler')).toEqual({
+                seeded: true,
+            });
         });
 
         test('the detection rerun (HTTP) sees the request as it was before the browser attempt', async () => {
@@ -1007,7 +1125,37 @@ describe('AdaptivePlaywrightCrawler', () => {
                 { state: {}, userData: {} },
                 { state: {}, userData: {} },
             ]);
-            expect(await (await KeyValueStore.open()).getValue('CRAWLEE_STATE')).toEqual({ stored: true });
+            expect(await (await KeyValueStore.open()).getValue('CRAWLEE_STATE_adaptive-crawler')).toEqual({
+                stored: true,
+            });
+        });
+
+        test('the detection rerun (HTTP) discards what its deferred cleanups write after it fails', async () => {
+            const renderingTypePredictor = makeRiggedRenderingTypePredictor({
+                detectionProbabilityRecommendation: 1,
+                renderingType: 'clientOnly',
+            });
+
+            const requestHandler: AdaptivePlaywrightCrawlerOptions['requestHandler'] = async (context) => {
+                try {
+                    void context.page;
+                } catch {
+                    // The HTTP-only detection rerun - its writes, those of its cleanups included, are discarded.
+                    context.registerDeferredCleanup(async () => {
+                        await context.pushData({ run: 'detection' });
+                    });
+                    throw new Error('HTTP-only attempt failed');
+                }
+
+                await context.pushData({ run: 'browser' });
+            };
+
+            const crawler = await makeOneshotCrawler({ requestHandler, renderingTypePredictor }, [
+                `http://${HOSTNAME}:${port}/static`,
+            ]);
+            await crawler.run();
+
+            expect((await Dataset.getData()).items).toEqual([{ run: 'browser' }]);
         });
     });
 
@@ -1283,27 +1431,28 @@ describe('AdaptivePlaywrightCrawler', () => {
         expect(pageClosedInCleanup).toBe(false);
     });
 
-    test('closes the page of a timed-out browser attempt without waiting for its request handler', async () => {
+    test('hands a timed-out browser attempt to the error handlers, then closes its page without waiting for its request handler', async () => {
         const renderingTypePredictor = makeRiggedRenderingTypePredictor({
             detectionProbabilityRecommendation: 0,
             renderingType: 'clientOnly',
         });
 
         let pageClosed: Promise<boolean> | undefined;
-        let pageClosedOnTimeout: boolean | undefined;
+        let pageOpenInFailedRequestHandler: boolean | undefined;
 
         const crawler = await makeOneshotCrawler(
             {
                 renderingTypePredictor,
                 requestHandlerTimeoutSecs: 3,
+                // Returns only once the page is closed, so `run()` would hang if closing it waited for the handler.
                 requestHandler: async ({ page }) => {
                     pageClosed = new Promise((resolve) => {
                         page.once('close', () => resolve(true));
                     });
                     await pageClosed;
                 },
-                failedRequestHandler: async () => {
-                    pageClosedOnTimeout = await Promise.race([pageClosed, sleep(1000).then(() => false)]);
+                failedRequestHandler: async ({ page }) => {
+                    pageOpenInFailedRequestHandler = page?.isClosed() === false;
                 },
             },
             [`http://${HOSTNAME}:${port}/static`],
@@ -1311,7 +1460,36 @@ describe('AdaptivePlaywrightCrawler', () => {
 
         await crawler.run();
 
-        expect(pageClosedOnTimeout).toBe(true);
+        expect(pageOpenInFailedRequestHandler).toBe(true);
+        expect(await pageClosed).toBe(true);
+    });
+
+    test('exposes the downloads of a failed browser attempt to errorHandler', async () => {
+        const renderingTypePredictor = makeRiggedRenderingTypePredictor({
+            detectionProbabilityRecommendation: 0,
+            renderingType: 'clientOnly',
+        });
+
+        let downloadedContents: string[] | undefined;
+
+        const crawler = await makeOneshotCrawler(
+            {
+                renderingTypePredictor,
+                maxRequestRetries: 1,
+                requestHandler: async () => {},
+                errorHandler: async (context) => {
+                    const downloads = (await (context as Partial<PlaywrightCrawlingContext>).listDownloads?.()) ?? [];
+                    downloadedContents = await Promise.all(
+                        downloads.map(async (download) => readFile(await download.path(), 'utf8')),
+                    );
+                },
+            },
+            [`http://${HOSTNAME}:${port}/download`],
+        );
+
+        await crawler.run();
+
+        expect(downloadedContents).toEqual(['%PDF-1.4']);
     });
 
     test('should persist RenderingTypePredictor state on PERSIST_STATE events', async () => {
@@ -1344,14 +1522,16 @@ describe('AdaptivePlaywrightCrawler', () => {
 
         // Verify that the regression model was actually saved to the key-value store
         const store = await KeyValueStore.open();
-        const storedState = await store.getValue('rendering-type-predictor-state');
+        const storedState = await store.getValue(`CRAWLEE_RENDERING_TYPE_PREDICTOR_STATE_${renderingTypePredictor.id}`);
         expect(storedState).toHaveProperty('logreg');
 
         // Test that the persisted state can be successfully restored
         // by creating a new RenderingTypePredictor and seeing if it initializes without error
         const newPredictor = new RenderingTypePredictor({
             detectionRatio: 0.1,
-            persistenceOptions: { persistStateKey: 'rendering-type-predictor-state' },
+            persistenceOptions: {
+                persistStateKey: `CRAWLEE_RENDERING_TYPE_PREDICTOR_STATE_${renderingTypePredictor.id}`,
+            },
         });
 
         // This should not throw since we've persisted valid state
@@ -1365,6 +1545,7 @@ describe('AdaptivePlaywrightCrawler', () => {
 
         test('initializes the default predictor it built itself', async () => {
             const crawler = new AdaptivePlaywrightCrawler({
+                id: 'own-predictor',
                 requestHandler,
                 // No `renderingTypePredictor` - the crawler builds (and therefore owns) its own.
                 renderingTypeDetectionRatio: 1,
@@ -1382,7 +1563,10 @@ describe('AdaptivePlaywrightCrawler', () => {
             await sleep(100);
 
             const store = await KeyValueStore.open();
-            await expect(store.getValue<string>('rendering-type-predictor-state')).resolves.not.toBeNull();
+            // The crawler passes its `id` to the predictor it builds.
+            await expect(
+                store.getValue<string>('CRAWLEE_RENDERING_TYPE_PREDICTOR_STATE_own-predictor'),
+            ).resolves.not.toBeNull();
         });
 
         test('tears down the predictor it built itself', async () => {
@@ -1516,9 +1700,114 @@ describe('AdaptivePlaywrightCrawler', () => {
     test('forwards browser options to the inner PlaywrightCrawler', () => {
         // `headless` can only collide with `browserPool` in the strict-object validation of the inner
         // `PlaywrightCrawler` if both options actually reached it - proving the options are wired through.
-        expect(() => new AdaptivePlaywrightCrawler({ browserPool: playwrightBrowserPool(), headless: false })).toThrow(
-            'PlaywrightCrawler: `headless` cannot be combined with `browserPool`',
+        expect(
+            () =>
+                new AdaptivePlaywrightCrawler({
+                    browserOptions: { browserPool: playwrightBrowserPool(), headless: false },
+                }),
+        ).toThrow('PlaywrightCrawler: `headless` cannot be combined with `browserPool`');
+    });
+
+    test('forwards HTTP options to the inner CheerioCrawler', async () => {
+        const captured: (boolean | undefined)[] = [];
+        const fetchClient = new FetchHttpClient();
+        // Carries the BaseHttpClient prototype so the crawler's `z.instanceof` validation accepts it.
+        const capturingClient = Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+            sendRequest: async (request: globalThis.Request, options?: { ignoreTlsErrors?: boolean }) => {
+                captured.push(options?.ignoreTlsErrors);
+                return fetchClient.sendRequest(request, options);
+            },
+        });
+        const requestHandler = vi.fn();
+
+        const crawler = await makeOneshotCrawler(
+            {
+                httpClient: capturingClient,
+                ignoreTlsErrors: true,
+                httpOptions: { additionalMimeTypes: ['text/plain'] },
+                renderingTypePredictor: makeRiggedRenderingTypePredictor({
+                    renderingType: 'static',
+                    detectionProbabilityRecommendation: 0,
+                }),
+                // Surface the HTTP-only attempt's error instead of falling back to a browser.
+                shouldPropagateError: () => true,
+                requestHandler,
+            },
+            [`http://${HOSTNAME}:${port}/plain`],
         );
+        await crawler.run();
+
+        expect(requestHandler).toHaveBeenCalledTimes(1);
+        expect(captured).toEqual([true]);
+    });
+
+    test.each([
+        [true, 'handled'],
+        [false, 'failed'],
+    ])('ignoreTlsErrors: %s reaches the browser attempt', async (ignoreTlsErrors, expected) => {
+        const pems = await generate([{ name: 'commonName', value: 'localhost' }], { keyType: 'ec' });
+        const httpsServer = createHttpsServer({ key: pems.private, cert: pems.cert }, (_req, res) => {
+            res.writeHead(200, { 'content-type': 'text/html' }).end('<html><body>ok</body></html>');
+        });
+        await once(httpsServer.listen(0), 'listening');
+
+        const outcomes: string[] = [];
+        try {
+            const crawler = await makeOneshotCrawler(
+                {
+                    ignoreTlsErrors,
+                    renderingTypePredictor: makeRiggedRenderingTypePredictor({
+                        renderingType: 'clientOnly',
+                        detectionProbabilityRecommendation: 0,
+                    }),
+                    requestHandler: async () => {
+                        outcomes.push('handled');
+                    },
+                    failedRequestHandler: async () => {
+                        outcomes.push('failed');
+                    },
+                },
+                [`https://localhost:${(httpsServer.address() as AddressInfo).port}/`],
+            );
+            await crawler.run();
+        } finally {
+            httpsServer.close();
+        }
+
+        expect(outcomes).toEqual([expected]);
+    });
+
+    test.each([
+        ['browserPool', { browserPool: playwrightBrowserPool() }],
+        ['remoteBrowser', { remoteBrowser: { endpoint: 'ws://localhost:1' } }],
+        ['useIncognitoPages', { launchContext: { useIncognitoPages: true } }],
+    ] as const)('rejects ignoreTlsErrors combined with %s', (_name, browserOptions) => {
+        expect(() => new AdaptivePlaywrightCrawler({ ignoreTlsErrors: true, browserOptions })).toThrow(
+            '`ignoreTlsErrors` cannot be combined',
+        );
+    });
+
+    test.each([
+        [false, 1],
+        [true, 0],
+    ])('forwards ignoreIframes: %s to the inner PlaywrightCrawler', async (ignoreIframes, expectedMatches) => {
+        const matches: number[] = [];
+        const crawler = await makeOneshotCrawler(
+            {
+                browserOptions: { ignoreIframes },
+                renderingTypePredictor: makeRiggedRenderingTypePredictor({
+                    renderingType: 'clientOnly',
+                    detectionProbabilityRecommendation: 0,
+                }),
+                requestHandler: async ({ parseWithCheerio }) => {
+                    matches.push((await parseWithCheerio())('#inner').length);
+                },
+            },
+            [`http://${HOSTNAME}:${port}/iframe`],
+        );
+        await crawler.run();
+
+        expect(matches).toEqual([expectedMatches]);
     });
 
     test('launchContext reaches the browser launched for the browser-rendering path', async () => {
@@ -1533,7 +1822,7 @@ describe('AdaptivePlaywrightCrawler', () => {
             {
                 requestHandler: async () => {},
                 renderingTypePredictor,
-                launchContext: { userAgent: distinctiveUserAgent },
+                browserOptions: { launchContext: { userAgent: distinctiveUserAgent } },
             },
             [`http://${HOSTNAME}:${port}/dynamic`],
         );

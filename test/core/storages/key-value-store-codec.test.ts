@@ -115,6 +115,18 @@ describe('key-value-store-codec', () => {
             const arrayBuffer = source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength);
             expect(parseValue(arrayBuffer, 'application/json')).toEqual({ a: 1 });
         });
+
+        test('valid JSON is parsed strictly, without JSON5 warnings', () => {
+            const warn = vitest.spyOn(console, 'warn').mockImplementation(() => {});
+            const text = 'line\u2028paragraph\u2029end';
+            expect(parseValue(Buffer.from(JSON.stringify({ text })), 'application/json')).toEqual({ text });
+            expect(warn).not.toHaveBeenCalled();
+        });
+
+        test('hand-written JSON5 and a leading BOM still parse', () => {
+            const body = Buffer.from('\uFEFF{\n  // comment\n  foo: "bar",\n}');
+            expect(parseValue(body, 'application/json')).toEqual({ foo: 'bar' });
+        });
     });
 
     describe('round-trips', () => {

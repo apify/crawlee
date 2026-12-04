@@ -14,7 +14,7 @@ import {
     SessionPool,
     ThrottlingRequestManager,
 } from '@crawlee/http';
-import { BaseHttpClient, ResponseWithUrl } from '@crawlee/http-client';
+import { ResponseWithUrl } from '@crawlee/http-client';
 import type { ProxyInfo, SendRequestOptions } from '@crawlee/types';
 import { sleep } from '@crawlee/utils';
 import iconv from 'iconv-lite';
@@ -628,6 +628,46 @@ test('should retry on 403 even with disallowed content-type', async () => {
 });
 
 test.each([
+    ['skipped for its content type', 'application/octet-stream', [], 'served Content-Type application/octet-stream'],
+    [
+        'failed in a post-navigation hook',
+        'text/html',
+        [
+            () => {
+                throw new Error('post-navigation hook failed');
+            },
+        ],
+        'post-navigation hook failed',
+    ],
+])('releases the connection of a response %s', async (_, contentType, postNavigationHooks, expectedError) => {
+    let connectionClosed!: Promise<void>;
+    router.set('/endless', (req, res) => {
+        connectionClosed = new Promise((resolve) => res.on('close', resolve));
+        res.setHeader('content-type', contentType);
+        // Never ends, so only the client giving up on the body closes the connection.
+        res.write(Buffer.alloc(1024));
+    });
+
+    const failed: string[] = [];
+    const crawler = new HttpCrawler({
+        maxRequestRetries: 0,
+        postNavigationHooks,
+        requestHandler: async () => {},
+        failedRequestHandler: async ({ request }) => {
+            failed.push(...request.errorMessages);
+        },
+    });
+
+    await crawler.run([`${url}/endless`]);
+
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toContain(expectedError);
+    await expect(
+        Promise.race([connectionClosed.then(() => 'closed'), sleep(2000).then(() => 'still open')]),
+    ).resolves.toBe('closed');
+});
+
+test.each([
     ['challenge served with a 202 status', '/awsWafChallenge', '#challenge-container'],
     ['CAPTCHA served with a 405 status', '/awsWafCaptcha', '#captcha-container'],
 ])('retryOnBlocked detects the AWS WAF %s', async (_name, path, container) => {
@@ -793,7 +833,7 @@ test('works with a custom HttpClient', async () => {
 
             results.push(await (await sendRequest()).text());
         },
-        httpClient: Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+        httpClient: {
             async sendRequest(request: Request) {
                 return new ResponseWithUrl('<html><head><title>Schmexample Domain</title></head></html>', {
                     url: request.url.toString(),
@@ -801,7 +841,7 @@ test('works with a custom HttpClient', async () => {
                     headers: { 'content-type': 'text/html; charset=utf-8' },
                 });
             },
-        }),
+        },
     });
 
     await crawler.run([url]);
@@ -822,7 +862,7 @@ test('forwards the context proxyInfo url to the HttpClient', async () => {
             },
         ],
         requestHandler: async () => {},
-        httpClient: Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+        httpClient: {
             async sendRequest(request: Request, options?: SendRequestOptions) {
                 proxyUrls.push(options?.proxyUrl);
                 return new ResponseWithUrl('<html></html>', {
@@ -831,7 +871,7 @@ test('forwards the context proxyInfo url to the HttpClient', async () => {
                     headers: { 'content-type': 'text/html; charset=utf-8' },
                 });
             },
-        }),
+        },
     });
 
     await crawler.run([url]);

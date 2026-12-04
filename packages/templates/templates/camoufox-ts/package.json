@@ -5,27 +5,25 @@
     "type": "module",
     "description": "This is an example of a Crawlee project.",
     "dependencies": {
-        "@crawlee/impit-client": "^4.0.0-rc.1",
-        "camoufox-js": "^0.13.0",
-        "crawlee": "^4.0.0-rc.1",
+        "@crawlee/impit-client": "^4.0.0",
+        "camoufox": "^0.5.9",
+        "crawlee": "^4.0.0",
         "playwright": "1.60.0"
     },
     "devDependencies": {
         "@apify/tsconfig": "^0.2.0",
         "@types/fs-extra": "^11",
-        "@types/node": "^24.0.0",
+        "@types/node": "^26.0.0",
         "fs-extra": "^11.3.0",
         "tsx": "^4.4.0",
-        "typescript": "~6.0.0"
+        "typescript": "~7.0.2"
     },
     "scripts": {
         "start": "npm run start:dev",
         "start:prod": "node dist/main.js",
         "start:dev": "tsx src/main.ts",
         "build": "tsc",
-        "test": "echo \"Error: oops, the actor has no tests yet, sad!\" && exit 1",
-        "get-binaries": "camoufox-js fetch",
-        "postinstall": "npm run get-binaries"
+        "test": "echo \"Error: oops, the actor has no tests yet, sad!\" && exit 1"
     },
     "author": "It's not you it's me",
     "license": "ISC"

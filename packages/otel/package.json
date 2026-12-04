@@ -3,7 +3,7 @@
     "version": "4.0.0",
     "description": "OpenTelemetry instrumentation for Crawlee",
     "engines": {
-        "node": ">=22.13.0"
+        "node": ">=22.15.0"
     },
     "type": "module",
     "exports": {
@@ -41,7 +41,7 @@
         "access": "public"
     },
     "dependencies": {
-        "@opentelemetry/instrumentation": "^0.223.2",
+        "@opentelemetry/instrumentation": "^0.301.2",
         "@opentelemetry/semantic-conventions": "^1.45.0"
     },
     "peerDependencies": {
