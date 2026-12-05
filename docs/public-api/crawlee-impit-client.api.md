@@ -19,6 +19,7 @@ export const Browser: {
 export class ImpitHttpClient extends BaseHttpClient {
     constructor(options?: Omit<ImpitOptions, 'proxyUrl' | 'timeout'> & {
         cacheClients?: boolean;
+        maxClientCacheSize?: number;
         logger?: CrawleeLogger;
     });
     // (undocumented)
