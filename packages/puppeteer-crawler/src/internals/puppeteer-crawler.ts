@@ -70,9 +70,10 @@ export interface PuppeteerCrawlerOptions<
     headless?: boolean | 'new' | 'old';
 
     /**
-     * Async functions that are sequentially evaluated before the navigation. Good for setting additional cookies
-     * or browser properties before navigation. The function receives the `crawlingContext`; the options object
-     * forwarded to `page.goto()` is available as `crawlingContext.gotoOptions` and can be mutated in place.
+     * Async functions that are sequentially evaluated after the page is created and before the navigation,
+     * which means the page is typically still at `about:blank`. Good for setting additional cookies or browser
+     * properties before navigation. The function receives the `crawlingContext`; the options object forwarded
+     * to `page.goto()` is available as `crawlingContext.gotoOptions` and can be mutated in place.
      * A hook may optionally return a partial object whose properties are merged into the crawling context
      * (e.g. to override context members for subsequent hooks and pipeline stages).
      * Example:
@@ -91,8 +92,9 @@ export interface PuppeteerCrawlerOptions<
     >[];
 
     /**
-     * Async functions that are sequentially evaluated after the navigation. Good for checking if the navigation was successful.
-     * The function accepts `crawlingContext` as the only parameter. A hook may optionally return a partial object
+     * Async functions that are sequentially evaluated after the navigation and before the `requestHandler`.
+     * Good for checking if the navigation was successful. The function accepts `crawlingContext` as the only parameter.
+     * A hook may optionally return a partial object
      * whose properties are merged into the crawling context (e.g. to override `response` after solving a challenge).
      * Example:
      * ```

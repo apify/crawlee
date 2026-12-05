@@ -209,9 +209,10 @@ export interface BrowserCrawlerOptions<
     failedRequestHandler?: ErrorHandler<CrawlingContext, ExtendedContext>;
 
     /**
-     * Async functions that are sequentially evaluated before the navigation. Good for setting additional cookies
-     * or browser properties before navigation. The function receives the `crawlingContext`; the options object
-     * forwarded to `page.goto()` is available as `crawlingContext.gotoOptions` and can be mutated in place.
+     * Async functions that are sequentially evaluated after the page is created and before the navigation.
+     * The page is typically still at `about:blank`. Good for setting additional cookies or browser properties
+     * before navigation. The function receives the `crawlingContext`; the options object forwarded to
+     * `page.goto()` is available as `crawlingContext.gotoOptions` and can be mutated in place.
      *
      * **Example:**
      *
@@ -229,15 +230,15 @@ export interface BrowserCrawlerOptions<
      * allowing the hook to override context members for subsequent hooks and pipeline stages.
      *
      * The context is built up in the following order: base context (`request`, `session`, helpers, ...) ->
-     * `extendContext` -> `preNavigationHooks` -> navigation -> `postNavigationHooks` -> `requestHandler`.
-     * This means the members added by `extendContext` are already available here, but navigation-dependent
-     * members (e.g. `page`, `response`) are not.
+     * `extendContext` -> page creation -> `preNavigationHooks` -> navigation -> `postNavigationHooks` ->
+     * `requestHandler`. This means the members added by `extendContext` and the created `page` are already
+     * available here; `response` becomes available only after navigation.
      */
     preNavigationHooks?: BrowserHook<Context, ContextExtension>[];
 
     /**
-     * Async functions that are sequentially evaluated after the navigation. Good for checking if the navigation was successful.
-     * The function accepts `crawlingContext` as the only parameter.
+     * Async functions that are sequentially evaluated after the navigation and before the `requestHandler`.
+     * Good for checking if the navigation was successful. The function accepts `crawlingContext` as the only parameter.
      *
      * A hook may optionally return a partial object whose properties are merged into the crawling context.
      * This is useful for overriding context members (e.g. `response`) after solving a challenge.
