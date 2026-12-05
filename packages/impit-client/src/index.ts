@@ -33,6 +33,8 @@ export const Browser = {
     'Firefox': 'firefox',
 } as const;
 
+const DEFAULT_MAX_CLIENT_CACHE_SIZE = 256;
+
 /**
  * A HTTP client implementation based on the `impit` library.
  */
@@ -46,7 +48,7 @@ export class ImpitHttpClient extends BaseHttpClient {
      * a new client for each request breaks TCP connection
      * (and other resources) reuse.
      */
-    #clientCache: LruCache<{ client: Impit; cookieJar: ToughCookieJar }> = new LruCache({ maxLength: 10 });
+    #clientCache: LruCache<{ client: Impit; cookieJar: ToughCookieJar }>;
 
     /**
      * Stable impit impersonation version per fingerprint object, so the same
@@ -77,12 +79,28 @@ export class ImpitHttpClient extends BaseHttpClient {
 
     /**
      * @param options.cacheClients Whether to cache `impit` clients between requests. Defaults to `true`.
+     * @param options.maxClientCacheSize Maximum number of cached `impit` clients retained per
+     *   `ImpitHttpClient` instance (keyed by browser fingerprint, proxy URL, and TLS options).
+     *   Must be a positive integer. Defaults to `256`.
      */
     constructor(
-        options?: Omit<ImpitOptions, 'proxyUrl' | 'timeout'> & { cacheClients?: boolean; logger?: CrawleeLogger },
+        options?: Omit<ImpitOptions, 'proxyUrl' | 'timeout'> & {
+            cacheClients?: boolean;
+            maxClientCacheSize?: number;
+            logger?: CrawleeLogger;
+        },
     ) {
         super({ logger: options?.logger });
-        const { cacheClients = true, logger, ...impitOptions } = options ?? {};
+        const {
+            cacheClients = true,
+            maxClientCacheSize = DEFAULT_MAX_CLIENT_CACHE_SIZE,
+            logger,
+            ...impitOptions
+        } = options ?? {};
+
+        if (!Number.isSafeInteger(maxClientCacheSize) || maxClientCacheSize < 1) {
+            throw new RangeError(`maxClientCacheSize must be a positive integer, got ${maxClientCacheSize}`);
+        }
 
         if (impitOptions.browser) {
             (logger ?? serviceLocator.getLogger()).warningOnce(
@@ -93,6 +111,7 @@ export class ImpitHttpClient extends BaseHttpClient {
 
         this.#impitOptions = impitOptions;
         this.#cacheClients = cacheClients;
+        this.#clientCache = new LruCache({ maxLength: maxClientCacheSize });
     }
 
     /**
