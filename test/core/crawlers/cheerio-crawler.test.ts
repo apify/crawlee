@@ -1324,7 +1324,7 @@ describe('CheerioCrawler', () => {
                 }),
                 preNavigationHooks: [
                     async ({ session, request }) => {
-                        // this should get overriden by the server
+                        // this should get overridden by the server
                         await session.cookieJar.setCookie('foo=bar1', request.url);
                         await session.cookieJar.setCookie('other=cookie1', request.url);
 

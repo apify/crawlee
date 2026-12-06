@@ -34,7 +34,7 @@ let isContainerizedResult: boolean | undefined;
  * Detects if crawlee is running in a containerized environment.
  */
 export async function isContainerized() {
-    // Value is very unlikley to change. Cache the result after the first execution.
+    // Value is very unlikely to change. Cache the result after the first execution.
     if (isContainerizedResult !== undefined) {
         return isContainerizedResult;
     }
