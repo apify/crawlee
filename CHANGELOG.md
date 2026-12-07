@@ -298,6 +298,33 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * **http:** verify TLS certificates by default ([#4317](https://github.com/apify/crawlee/issues/4317))
 
 
+## [3.18.3](https://github.com/apify/crawlee/compare/v3.18.2...v3.18.3) (2026-12-03)
+
+### Bug Fixes
+
+* **basic:** `requestManager` validation ([#4501](https://github.com/apify/crawlee/issues/4501)) ([690caf4](https://github.com/apify/crawlee/commit/690caf4f6dbb90f318893e9d0088ed197522ea21)), closes [#4500](https://github.com/apify/crawlee/issues/4500)
+* **browser-pool:** bind the local proxy server to the loopback interface ([#4443](https://github.com/apify/crawlee/issues/4443)) ([dbc0150](https://github.com/apify/crawlee/commit/dbc0150cb66505e9d21be46c28927e8665ae23d4)), closes [#4441](https://github.com/apify/crawlee/issues/4441)
+* **core:** preserve request error messages without stacks ([#4360](https://github.com/apify/crawlee/issues/4360)) ([e097a2d](https://github.com/apify/crawlee/commit/e097a2d13e0af5b9fcca4b5d58fe3bc1f35b01b2)), closes [#4087](https://github.com/apify/crawlee/issues/4087)
+* expand shadow roots without modifying the page ([#4437](https://github.com/apify/crawlee/issues/4437)) ([51609f7](https://github.com/apify/crawlee/commit/51609f759a82c1b3a056a0d961938c858c4af386)), closes [#4436](https://github.com/apify/crawlee/issues/4436)
+* **http:** release the connection when a post-navigation hook fails ([#4529](https://github.com/apify/crawlee/issues/4529)) ([51bff41](https://github.com/apify/crawlee/commit/51bff415cc9be0771035e2aef4dd4589df380c4a)), closes [#4528](https://github.com/apify/crawlee/issues/4528)
+* **memory-storage:** restore request queue counts from request files on restart ([#4303](https://github.com/apify/crawlee/issues/4303)) ([fbff930](https://github.com/apify/crawlee/commit/fbff9303da31c81fbeddba90cded56b57193add1)), closes [#2465](https://github.com/apify/crawlee/issues/2465)
+* prevent iframe expansion failures in `parseWithCheerio` ([#4444](https://github.com/apify/crawlee/issues/4444)) ([ce6be81](https://github.com/apify/crawlee/commit/ce6be81bebdcb3f54be3808e408a89121c6b077d)), closes [#4442](https://github.com/apify/crawlee/issues/4442) [apify/crawlee#3590](https://github.com/apify/crawlee/issues/3590)
+* **templates:** load v3 templates from the maintenance branch ([#4331](https://github.com/apify/crawlee/issues/4331)) ([0ef9a23](https://github.com/apify/crawlee/commit/0ef9a23575710251d5b5b8e8917a33b41f8a3456))
+* **utils:** hash raw sitemap content once per source, not per url ([#4382](https://github.com/apify/crawlee/issues/4382)) ([4b14318](https://github.com/apify/crawlee/commit/4b143183cc62305f209e9c45ee3aad45a224c907)), closes [#4381](https://github.com/apify/crawlee/issues/4381)
+
+### Features
+
+* **cli:** add `upgrade` command that hands over to `@crawlee/upgrade` ([#4496](https://github.com/apify/crawlee/issues/4496)) ([434b20c](https://github.com/apify/crawlee/commit/434b20c093a5ab9f09ad4cf5506e36b2354c05b0)), closes [#4497](https://github.com/apify/crawlee/issues/4497)
+
+
+## [3.18.2](https://github.com/apify/crawlee/compare/v3.18.1...v3.18.2) (2026-09-29)
+
+### Bug Fixes
+
+* **browser-pool:** survive a page.close() that never settles ([#4108](https://github.com/apify/crawlee/issues/4108)) ([31678af](https://github.com/apify/crawlee/commit/31678afd376aae0994eec2293577ec7e66af65e9)), closes [#1829](https://github.com/apify/crawlee/issues/1829)
+* **core:** notify() no longer leaks a timed-out task's context into the pool loop ([#4096](https://github.com/apify/crawlee/issues/4096)) ([c7ee7e3](https://github.com/apify/crawlee/commit/c7ee7e315c8a7429e7bad8409913182975cef89c)), closes [#4081](https://github.com/apify/crawlee/issues/4081)
+
+
 ## [3.18.1](https://github.com/apify/crawlee/compare/v3.18.0...v3.18.1) (2026-08-12)
 
 ### Bug Fixes

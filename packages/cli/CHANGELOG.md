@@ -22,6 +22,21 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
   Also all the dependencies are updated to the latest versions, including cheerio v1.
 
 
+## [3.18.3](https://github.com/apify/crawlee/compare/v3.18.2...v3.18.3) (2026-12-03)
+
+### Features
+
+* **cli:** add `upgrade` command that hands over to `@crawlee/upgrade` ([#4496](https://github.com/apify/crawlee/issues/4496)) ([434b20c](https://github.com/apify/crawlee/commit/434b20c093a5ab9f09ad4cf5506e36b2354c05b0)), closes [#4497](https://github.com/apify/crawlee/issues/4497)
+
+
+## [3.18.2](https://github.com/apify/crawlee/compare/v3.18.1...v3.18.2) (2026-09-29)
+
+**Note:** Version bump only for package @crawlee/cli
+
+
+
+
+
 ## [3.18.1](https://github.com/apify/crawlee/compare/v3.18.0...v3.18.1) (2026-08-12)
 
 **Note:** Version bump only for package @crawlee/cli

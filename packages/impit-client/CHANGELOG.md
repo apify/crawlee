@@ -29,6 +29,22 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * use native private class fields and remove underscore prefixes ([#3980](https://github.com/apify/crawlee/issues/3980))
 
 
+## [3.18.3](https://github.com/apify/crawlee/compare/v3.18.2...v3.18.3) (2026-12-03)
+
+**Note:** Version bump only for package @crawlee/impit-client
+
+
+
+
+
+## [3.18.2](https://github.com/apify/crawlee/compare/v3.18.1...v3.18.2) (2026-09-29)
+
+**Note:** Version bump only for package @crawlee/impit-client
+
+
+
+
+
 ## [3.18.1](https://github.com/apify/crawlee/compare/v3.18.0...v3.18.1) (2026-08-12)
 
 **Note:** Version bump only for package @crawlee/impit-client

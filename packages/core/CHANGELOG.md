@@ -148,6 +148,21 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 * use native private class fields and remove underscore prefixes ([#3980](https://github.com/apify/crawlee/issues/3980))
 
 
+## [3.18.3](https://github.com/apify/crawlee/compare/v3.18.2...v3.18.3) (2026-12-03)
+
+### Bug Fixes
+
+* **basic:** `requestManager` validation ([#4501](https://github.com/apify/crawlee/issues/4501)) ([690caf4](https://github.com/apify/crawlee/commit/690caf4f6dbb90f318893e9d0088ed197522ea21)), closes [#4500](https://github.com/apify/crawlee/issues/4500)
+* **core:** preserve request error messages without stacks ([#4360](https://github.com/apify/crawlee/issues/4360)) ([e097a2d](https://github.com/apify/crawlee/commit/e097a2d13e0af5b9fcca4b5d58fe3bc1f35b01b2)), closes [#4087](https://github.com/apify/crawlee/issues/4087)
+
+
+## [3.18.2](https://github.com/apify/crawlee/compare/v3.18.1...v3.18.2) (2026-09-29)
+
+### Bug Fixes
+
+* **core:** notify() no longer leaks a timed-out task's context into the pool loop ([#4096](https://github.com/apify/crawlee/issues/4096)) ([c7ee7e3](https://github.com/apify/crawlee/commit/c7ee7e315c8a7429e7bad8409913182975cef89c)), closes [#4081](https://github.com/apify/crawlee/issues/4081)
+
+
 ## [3.18.1](https://github.com/apify/crawlee/compare/v3.18.0...v3.18.1) (2026-08-12)
 
 ### Bug Fixes
