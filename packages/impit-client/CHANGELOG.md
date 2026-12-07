@@ -3,12 +3,30 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
-# [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
+# [4.0.0](https://github.com/apify/crawlee/compare/v3.18.1...v4.0.0) (2026-12-03)
 
-**Note:** Version bump only for package @crawlee/impit-client
+### Bug Fixes
 
+* keep the impit client from timing out before the crawler's deadline ([#4215](https://github.com/apify/crawlee/issues/4215)) ([6655629](https://github.com/apify/crawlee/commit/6655629d7a65de59a80dcc610f56c37743970880)), closes [#4181](https://github.com/apify/crawlee/issues/4181)
+* prefer ImpitHttpClient browser over session fingerprint ([#4262](https://github.com/apify/crawlee/issues/4262)) ([ea99e2f](https://github.com/apify/crawlee/commit/ea99e2fe433c54b55ebf07daaaf4d0175934f6e8)), closes [#4259](https://github.com/apify/crawlee/issues/4259)
 
+### Features
 
+* `fetch` API for custom http clients ([#3326](https://github.com/apify/crawlee/issues/3326)) ([e44f7f3](https://github.com/apify/crawlee/commit/e44f7f3c025e1fc2f2954e33b6b4d5ae74bd4ce7)), closes [#3071](https://github.com/apify/crawlee/issues/3071) [#3314](https://github.com/apify/crawlee/issues/3314)
+* custom `httpClient` implementation for `@crawlee/utils` and `Request` storages ([#3306](https://github.com/apify/crawlee/issues/3306)) ([b96749d](https://github.com/apify/crawlee/commit/b96749ddf2160045119b8b86a5913b6cc97a0c9b)), closes [#3030](https://github.com/apify/crawlee/issues/3030) [#3275](https://github.com/apify/crawlee/issues/3275)
+* make `impit` the default HTTP client ([#3767](https://github.com/apify/crawlee/issues/3767)) ([a63239a](https://github.com/apify/crawlee/commit/a63239aaa85dce20bd4ec0441b0e6e5bc73e553a))
+* replace `got`-specific `HttpRequest` with native `Request` interfaces ([#3295](https://github.com/apify/crawlee/issues/3295)) ([55b4983](https://github.com/apify/crawlee/commit/55b4983cff9f68b5b76a70b4ce0906c179a6e064)), closes [#3275](https://github.com/apify/crawlee/issues/3275) [#3071](https://github.com/apify/crawlee/issues/3071)
+* store browser / HTTP client fingerprint in Session ([#3646](https://github.com/apify/crawlee/issues/3646)) ([342dd44](https://github.com/apify/crawlee/commit/342dd44b024af364f5c440b74dad2705339337c9)), closes [#3628](https://github.com/apify/crawlee/issues/3628)
+* use native `Request` / `Response` interface ([#3163](https://github.com/apify/crawlee/issues/3163)) ([32caa0c](https://github.com/apify/crawlee/commit/32caa0cc9a64f3a5d0f4b3911d91e61bc69aaac4))
+
+### BREAKING CHANGES
+
+* Continued public surface minimization ([#4060](https://github.com/apify/crawlee/issues/4060))
+* The project is now native ESM without a CJS alternative. This is fine since all supported node versions allow `require(esm)`.
+
+  Also all the dependencies are updated to the latest versions, including cheerio v1.
+* use native `Request` / `Response` interface ([#3163](https://github.com/apify/crawlee/issues/3163))
+* use native private class fields and remove underscore prefixes ([#3980](https://github.com/apify/crawlee/issues/3980))
 
 
 ## [3.18.1](https://github.com/apify/crawlee/compare/v3.18.0...v3.18.1) (2026-08-12)

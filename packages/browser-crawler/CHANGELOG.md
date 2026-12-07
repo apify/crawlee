@@ -3,12 +3,67 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
-# [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
+# [4.0.0](https://github.com/apify/crawlee/compare/v3.18.1...v4.0.0) (2026-12-03)
 
-**Note:** Version bump only for package @crawlee/browser
+### Bug Fixes
 
+* **browser-crawler:** persist session cookies after requestHandler ([#3939](https://github.com/apify/crawlee/issues/3939)) ([fb39222](https://github.com/apify/crawlee/commit/fb392227a9b9ca508f71a57381007864602a30db))
+* **core:** make skipNavigation request bookkeeping proxy-safe ([#4099](https://github.com/apify/crawlee/issues/4099)) ([73ee995](https://github.com/apify/crawlee/commit/73ee99530e794b8ac4ba363f5956bba72874add3))
+* declare own `CookieJar` types in `@crawlee/types` ([#3978](https://github.com/apify/crawlee/issues/3978)) ([dd7748d](https://github.com/apify/crawlee/commit/dd7748d649c4056cfdc8532dc8608999bd5c9a7b)), closes [#3945](https://github.com/apify/crawlee/issues/3945)
+* detect the AWS WAF challenge and CAPTCHA with `retryOnBlocked` ([#4184](https://github.com/apify/crawlee/issues/4184)) ([eda7b94](https://github.com/apify/crawlee/commit/eda7b9480c69aa464f66a650fc73d377baad351c)), closes [#4183](https://github.com/apify/crawlee/issues/4183) [#2277](https://github.com/apify/crawlee/issues/2277) [#4170](https://github.com/apify/crawlee/issues/4170) [#2256](https://github.com/apify/crawlee/issues/2256)
+* Fix `skipNavigation` behavior in `HttpCrawler` subclasses ([#3381](https://github.com/apify/crawlee/issues/3381)) ([d9b5fe0](https://github.com/apify/crawlee/commit/d9b5fe08038a26abffd341cf9fe4490174d1059c)), closes [#3304](https://github.com/apify/crawlee/issues/3304)
+* **playwright:** handle adaptive browser responses without a body ([#4387](https://github.com/apify/crawlee/issues/4387)) ([4774033](https://github.com/apify/crawlee/commit/477403367a4adb75967092a06aa6e0dc94c11ae6)), closes [#4384](https://github.com/apify/crawlee/issues/4384) [#4279](https://github.com/apify/crawlee/issues/4279)
+* Run extendContext before navigation hooks ([#3908](https://github.com/apify/crawlee/issues/3908)) ([aeee91d](https://github.com/apify/crawlee/commit/aeee91d608558bc2a5ebc6fe7eb518967222f0ac)), closes [#3420](https://github.com/apify/crawlee/issues/3420)
 
+### Features
 
+* Accept custom extensions in the IStatistics interface ([#3982](https://github.com/apify/crawlee/issues/3982)) ([e00e8ce](https://github.com/apify/crawlee/commit/e00e8ce84fba55422e7314c95d561c4dd920f2ca)), closes [#3525](https://github.com/apify/crawlee/issues/3525)
+* add user data generics to browser navigation hooks ([#3970](https://github.com/apify/crawlee/issues/3970)) ([28e24b4](https://github.com/apify/crawlee/commit/28e24b4152ddac704f9bc9b253de25d3dbf838c8)), closes [#2063](https://github.com/apify/crawlee/issues/2063) [#2063](https://github.com/apify/crawlee/issues/2063)
+* allow navigation hooks to override crawling context members ([#3672](https://github.com/apify/crawlee/issues/3672)) ([a54e308](https://github.com/apify/crawlee/commit/a54e3087f1fa7bb78723f2705511f0c8569bdf3e)), closes [#3660](https://github.com/apify/crawlee/issues/3660)
+* connect to remote browser services ([#3545](https://github.com/apify/crawlee/issues/3545)) ([01ab6bb](https://github.com/apify/crawlee/commit/01ab6bb3172be95829d5bd1748d4b7318d697ece)), closes [#1822](https://github.com/apify/crawlee/issues/1822)
+* custom `httpClient` implementation for `@crawlee/utils` and `Request` storages ([#3306](https://github.com/apify/crawlee/issues/3306)) ([b96749d](https://github.com/apify/crawlee/commit/b96749ddf2160045119b8b86a5913b6cc97a0c9b)), closes [#3030](https://github.com/apify/crawlee/issues/3030) [#3275](https://github.com/apify/crawlee/issues/3275)
+* drop `useSessionPool` option, make `SessionPool` required in all crawlers ([#3478](https://github.com/apify/crawlee/issues/3478)) ([2e1e450](https://github.com/apify/crawlee/commit/2e1e450d1cfc6c0708cab92373fcc1de2109cccd)), closes [#3280](https://github.com/apify/crawlee/issues/3280)
+* export `SessionPool` interface, minimize `ISession`, allow custom implementations ([#3644](https://github.com/apify/crawlee/issues/3644)) ([dcf8d6b](https://github.com/apify/crawlee/commit/dcf8d6bcb62fdb7a018f14209df6b39b0ec5ef18))
+* implement per-domain request throttling (ThrottlingRequestManager) ([#3741](https://github.com/apify/crawlee/issues/3741)) ([7bca635](https://github.com/apify/crawlee/commit/7bca6357956567bd632d9620c6caab462c3f43cd))
+* infer router route map on the crawler & type request inputs ([#3748](https://github.com/apify/crawlee/issues/3748)) ([2070c10](https://github.com/apify/crawlee/commit/2070c102f7b103b0d77970b1955792ee1df4c103)), closes [#3747](https://github.com/apify/crawlee/issues/3747) [#3851](https://github.com/apify/crawlee/issues/3851) [#3082](https://github.com/apify/crawlee/issues/3082)
+* redesign `Configuration` class for v4 ([#3484](https://github.com/apify/crawlee/issues/3484)) ([7b60610](https://github.com/apify/crawlee/commit/7b60610f30fb41475e85c4b0fc54f94c86d85819)), closes [#3080](https://github.com/apify/crawlee/issues/3080)
+* redesign request timeouts and allow per-route overrides ([#3860](https://github.com/apify/crawlee/issues/3860)) ([f01b620](https://github.com/apify/crawlee/commit/f01b6203525552a49d12e6fe3d9d5eeb6a2e8a38)), closes [#2951](https://github.com/apify/crawlee/issues/2951) [#1485](https://github.com/apify/crawlee/issues/1485) [apify/apify-shared-js#669](https://github.com/apify/apify-shared-js/issues/669) [#1485](https://github.com/apify/crawlee/issues/1485) [#2951](https://github.com/apify/crawlee/issues/2951)
+* rename `persistCookiesPerSession` to `saveResponseCookies`, various fixes ([#3606](https://github.com/apify/crawlee/issues/3606)) ([337b54a](https://github.com/apify/crawlee/commit/337b54a75741a1b3974d269509c8311fb13ee6be))
+* reuse `Sessions` correctly in `BasicCrawler` ([#3605](https://github.com/apify/crawlee/issues/3605)) ([1cf1060](https://github.com/apify/crawlee/commit/1cf10603de1457625bf6127a98bd75a2af02e850))
+* share `SessionPool` instance between crawlers ([#3499](https://github.com/apify/crawlee/issues/3499)) ([cb1b984](https://github.com/apify/crawlee/commit/cb1b9848b68b9eef7e681b4cdce43f444879cec9)), closes [#3445](https://github.com/apify/crawlee/issues/3445)
+* split `enqueueLinks` into `extractLinks` + `addRequests` ([#4010](https://github.com/apify/crawlee/issues/4010)) ([6bcd06e](https://github.com/apify/crawlee/commit/6bcd06e66845a1db9efde9cc107b29b6916a1056)), closes [#3081](https://github.com/apify/crawlee/issues/3081)
+* store `ProxyInfo` inside `Session` instances ([#3199](https://github.com/apify/crawlee/issues/3199)) ([14ed530](https://github.com/apify/crawlee/commit/14ed530b3cec246116620780a9e48316a458dc37)), closes [#3198](https://github.com/apify/crawlee/issues/3198)
+* **utils:** split exports into public and /internal entry points ([#3991](https://github.com/apify/crawlee/issues/3991)) ([6a94b86](https://github.com/apify/crawlee/commit/6a94b86a38bd15a06d3f894b65a5df2ae5206bfa)), closes [#3079](https://github.com/apify/crawlee/issues/3079)
+
+### BREAKING CHANGES
+
+* `additionalBlockedStatusCodes` parameter of `Session.retireOnBlockedStatusCodes` method is removed. Use the `blockedStatusCodes` crawler option instead.
+* Continue public API minimization ([#4036](https://github.com/apify/crawlee/issues/4036))
+* Continued public surface minimization ([#4060](https://github.com/apify/crawlee/issues/4060))
+* Extract service management from Configuration into ServiceLocator class ([#3325](https://github.com/apify/crawlee/issues/3325))
+* Finalize transition to IRequestManager and IRequestLoader ([#3719](https://github.com/apify/crawlee/issues/3719))
+* Introduce IBrowserPool interface and utilize it in BrowserCrawler ([#3669](https://github.com/apify/crawlee/issues/3669))
+* Introduce the `ContextPipeline` abstraction ([#3119](https://github.com/apify/crawlee/issues/3119))
+* keep crawler vocabulary out of @crawlee/core's Request ([#4148](https://github.com/apify/crawlee/issues/4148))
+* Make AutoscaledPool internal ([#3947](https://github.com/apify/crawlee/issues/3947))
+* Privatize unintentionally exposed internals ([#3893](https://github.com/apify/crawlee/issues/3893))
+* remove `tieredProxyUrls` support ([#3599](https://github.com/apify/crawlee/issues/3599))
+* remove the `EventEmitter` interface from `SessionPool` ([#3643](https://github.com/apify/crawlee/issues/3643))
+* Rename BasicCrawler.stats to statistics ([#4028](https://github.com/apify/crawlee/issues/4028))
+* replace `browserPoolOptions` with browser pool factories ([#4026](https://github.com/apify/crawlee/issues/4026))
+* Split off ConcurrencySystem from AutoscaledPool ([#3917](https://github.com/apify/crawlee/issues/3917))
+* The crawler following options are removed:
+
+  - `handleRequestFunction` -> `requestHandler`
+  - `handlePageFunction` -> `requestHandler`
+  - `handleRequestTimeoutSecs` -> `requestHandlerTimeoutSecs`
+  - `handleFailedRequestFunction` -> `failedRequestHandler`
+* The project is now native ESM without a CJS alternative. This is fine since all supported node versions allow `require(esm)`.
+
+  Also all the dependencies are updated to the latest versions, including cheerio v1.
+* unify `config` and `configuration` naming ([#3926](https://github.com/apify/crawlee/issues/3926))
+* unify argument validation to zod ([#3935](https://github.com/apify/crawlee/issues/3935))
+* use native private class fields and remove underscore prefixes ([#3980](https://github.com/apify/crawlee/issues/3980))
 
 
 ## [3.18.1](https://github.com/apify/crawlee/compare/v3.18.0...v3.18.1) (2026-08-12)

@@ -3,12 +3,22 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
-# [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
+# [4.0.0](https://github.com/apify/crawlee/compare/v3.18.1...v4.0.0) (2026-12-03)
 
-**Note:** Version bump only for package @crawlee/templates
+### Bug Fixes
 
+* **templates:** depend on crawlee v4 and fix TypeScript 6 builds ([#4338](https://github.com/apify/crawlee/issues/4338)) ([a135a8b](https://github.com/apify/crawlee/commit/a135a8bc2a36ef815ba4bfb7587e9072ff103e39)), closes [#4315](https://github.com/apify/crawlee/issues/4315)
 
+### Features
 
+* simplify `enqueueLinks` interface ([#3533](https://github.com/apify/crawlee/issues/3533)) ([3adf3ae](https://github.com/apify/crawlee/commit/3adf3ae4f1d6d3c0447ec8728ccb75fd27e2ea1b)), closes [#3409](https://github.com/apify/crawlee/issues/3409)
+
+### BREAKING CHANGES
+
+* replace `browserPoolOptions` with browser pool factories ([#4026](https://github.com/apify/crawlee/issues/4026))
+* The project is now native ESM without a CJS alternative. This is fine since all supported node versions allow `require(esm)`.
+
+  Also all the dependencies are updated to the latest versions, including cheerio v1.
 
 
 ## [3.18.1](https://github.com/apify/crawlee/compare/v3.18.0...v3.18.1) (2026-08-12)

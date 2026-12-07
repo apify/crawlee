@@ -3,12 +3,97 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
-# [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
+# [4.0.0](https://github.com/apify/crawlee/compare/v3.18.1...v4.0.0) (2026-12-03)
 
 ### Bug Fixes
 
+* **adaptive-crawler:** Unify deferred cleanup order with BasicCrawler ([#4328](https://github.com/apify/crawlee/issues/4328)) ([8bdd6b0](https://github.com/apify/crawlee/commit/8bdd6b0b9582c96482ad44339fdaefea485169a3))
 * **adaptive:** Handle ignoreTlsErrors, additionalMimeTypes and ignoreIframes options ([#4517](https://github.com/apify/crawlee/issues/4517)) ([54f2463](https://github.com/apify/crawlee/commit/54f2463a31dfd4a7d2917be2d1b6db63707e2b5c)), closes [#4260](https://github.com/apify/crawlee/issues/4260)
 * **basic:** reject duplicate crawler IDs ([#4522](https://github.com/apify/crawlee/issues/4522)) ([af48580](https://github.com/apify/crawlee/commit/af48580c87e4e7a82c40776704f782857b70d758)), closes [#4516](https://github.com/apify/crawlee/issues/4516)
+* close the page of a timed-out adaptive browser attempt right away ([#4371](https://github.com/apify/crawlee/issues/4371)) ([80ec501](https://github.com/apify/crawlee/commit/80ec50162041cac8f85edbcc0031466ae4b68541)), closes [#4370](https://github.com/apify/crawlee/issues/4370)
+* don't ship `idcac-playwright` as a hard dependency ([#3977](https://github.com/apify/crawlee/issues/3977)) ([c596d23](https://github.com/apify/crawlee/commit/c596d23872c11f3d064f01a9589b25b0e230de0a))
+* keep the adaptive crawler's detection rerun from seeing afterStorageCommit writes ([#4310](https://github.com/apify/crawlee/issues/4310)) ([79ae888](https://github.com/apify/crawlee/commit/79ae8889a274af6f2d88116ab06250381064a071)), closes [#4296](https://github.com/apify/crawlee/issues/4296) [#4309](https://github.com/apify/crawlee/issues/4309)
+* let the adaptive crawler's navigation window be set and extended ([#4219](https://github.com/apify/crawlee/issues/4219)) ([7038553](https://github.com/apify/crawlee/commit/7038553c009b2dafc6ebcf48b9396d9480f1245c)), closes [#4182](https://github.com/apify/crawlee/issues/4182) [#4088](https://github.com/apify/crawlee/issues/4088)
+* Make response and enqueueLinks in adaptive crawler context consistent ([#4279](https://github.com/apify/crawlee/issues/4279)) ([a2029cd](https://github.com/apify/crawlee/commit/a2029cdcb15c4e8646a1d9179a8a5fbd101efda6)), closes [#4273](https://github.com/apify/crawlee/issues/4273)
+* **playwright:** add `extractLinks` and type the `enqueueLinks` result on the adaptive crawler context ([#4468](https://github.com/apify/crawlee/issues/4468)) ([7071fcc](https://github.com/apify/crawlee/commit/7071fcca528f8e063b5a1b0642806246068c1cdd)), closes [#4452](https://github.com/apify/crawlee/issues/4452)
+* **playwright:** give the adaptive error handlers the failed attempt's context ([#4389](https://github.com/apify/crawlee/issues/4389)) ([7b0245f](https://github.com/apify/crawlee/commit/7b0245f9f0e705d5ab680fa2f74f961af944c705)), closes [#4386](https://github.com/apify/crawlee/issues/4386) [#3873](https://github.com/apify/crawlee/issues/3873) [#4371](https://github.com/apify/crawlee/issues/4371)
+* **playwright:** handle adaptive browser responses without a body ([#4387](https://github.com/apify/crawlee/issues/4387)) ([4774033](https://github.com/apify/crawlee/commit/477403367a4adb75967092a06aa6e0dc94c11ae6)), closes [#4384](https://github.com/apify/crawlee/issues/4384) [#4279](https://github.com/apify/crawlee/issues/4279)
+* **playwright:** include downloads started by navigation in `listDownloads()` ([#4456](https://github.com/apify/crawlee/issues/4456)) ([c3b2ef4](https://github.com/apify/crawlee/commit/c3b2ef42fa35a40b385e42ee9d7b34c320a7b5c8))
+* **playwright:** keep detecting a Cloudflare challenge that navigates itself ([#4170](https://github.com/apify/crawlee/issues/4170)) ([f90b51c](https://github.com/apify/crawlee/commit/f90b51c9841eb31124e1cd89a1dffd250d842d33))
+* **playwright:** keep repeated headers in the adaptive browser response ([#4321](https://github.com/apify/crawlee/issues/4321)) ([c95035a](https://github.com/apify/crawlee/commit/c95035a114c424542a70d9215f07644a8d21b496))
+* **playwright:** poll for late-rendered Cloudflare challenge markup ([#4031](https://github.com/apify/crawlee/issues/4031)) ([c44bb72](https://github.com/apify/crawlee/commit/c44bb729cbc95c61bea6e7a0ab6e47670c4eff93))
+* **playwright:** track and drain in-flight rendering detections on teardown ([#4100](https://github.com/apify/crawlee/issues/4100)) ([8abbb5d](https://github.com/apify/crawlee/commit/8abbb5d413085a05e3db97235ee3f803dac6e26c))
+* **playwright:** wire browser options through AdaptivePlaywrightCrawler ([#4088](https://github.com/apify/crawlee/issues/4088)) ([6cc2420](https://github.com/apify/crawlee/commit/6cc242028e660832009c1bebdfef473dee856ad6)), closes [#4064](https://github.com/apify/crawlee/issues/4064)
+* Prevent browser-based crawling mode in AdaptivePlaywrightCrawler from swallowing logs ([#3803](https://github.com/apify/crawlee/issues/3803)) ([50293fe](https://github.com/apify/crawlee/commit/50293fe57a73d288a7c14fd188573f98e050d998)), closes [#3447](https://github.com/apify/crawlee/issues/3447)
+* prevent iframe expansion failures in `parseWithCheerio` ([#4442](https://github.com/apify/crawlee/issues/4442)) ([446c689](https://github.com/apify/crawlee/commit/446c6898fdcce155c20964c4ef98972d5ec87c0c)), closes [apify/crawlee#3590](https://github.com/apify/crawlee/issues/3590) [#4436](https://github.com/apify/crawlee/issues/4436)
+* rectify transformRequestFunction precedence rules ([#3372](https://github.com/apify/crawlee/issues/3372)) ([b663940](https://github.com/apify/crawlee/commit/b6639404d96b906010094d2cb5ebdd1e2ca08e0e))
+* Run extendContext before navigation hooks ([#3908](https://github.com/apify/crawlee/issues/3908)) ([aeee91d](https://github.com/apify/crawlee/commit/aeee91d608558bc2a5ebc6fe7eb518967222f0ac)), closes [#3420](https://github.com/apify/crawlee/issues/3420)
+* Track modifications to crawlingContext.request in adaptive crawler ([#4296](https://github.com/apify/crawlee/issues/4296)) ([6c336ab](https://github.com/apify/crawlee/commit/6c336ab5c827d2fe1407d26508d7a19c8a38b377))
+
+### Features
+
+* Accept custom extensions in the IStatistics interface ([#3982](https://github.com/apify/crawlee/issues/3982)) ([e00e8ce](https://github.com/apify/crawlee/commit/e00e8ce84fba55422e7314c95d561c4dd920f2ca)), closes [#3525](https://github.com/apify/crawlee/issues/3525)
+* adaptive crawler result checks get request context, rejections feed the predictor ([#4272](https://github.com/apify/crawlee/issues/4272)) ([0289924](https://github.com/apify/crawlee/commit/02899241d570624a0ce0b77dbcb44b9d58a98ade)), closes [#4135](https://github.com/apify/crawlee/issues/4135)
+* Add skipRequest context helper ([#4158](https://github.com/apify/crawlee/issues/4158)) ([69a2c07](https://github.com/apify/crawlee/commit/69a2c07cdf2d49ed75d1b27d3f6476b3f52f45f6))
+* Add Symbol.asyncDispose to disposable services for DX ([#4032](https://github.com/apify/crawlee/issues/4032)) ([a7b2f1c](https://github.com/apify/crawlee/commit/a7b2f1c74b1d072ddf1a1576ca943e25cb98be35))
+* add user data generics to browser navigation hooks ([#3970](https://github.com/apify/crawlee/issues/3970)) ([28e24b4](https://github.com/apify/crawlee/commit/28e24b4152ddac704f9bc9b253de25d3dbf838c8)), closes [#2063](https://github.com/apify/crawlee/issues/2063) [#2063](https://github.com/apify/crawlee/issues/2063)
+* allow navigation hooks to override crawling context members ([#3672](https://github.com/apify/crawlee/issues/3672)) ([a54e308](https://github.com/apify/crawlee/commit/a54e3087f1fa7bb78723f2705511f0c8569bdf3e)), closes [#3660](https://github.com/apify/crawlee/issues/3660)
+* **core:** pass Request to onSkippedRequest ([#3992](https://github.com/apify/crawlee/issues/3992)) ([d26a7f6](https://github.com/apify/crawlee/commit/d26a7f64abb583ecc5473e2c5b6caf57dadd47d2)), closes [#3867](https://github.com/apify/crawlee/issues/3867) [#3801](https://github.com/apify/crawlee/issues/3801)
+* decouple log configuration from apifylog ([#3399](https://github.com/apify/crawlee/issues/3399)) ([b5bea97](https://github.com/apify/crawlee/commit/b5bea97a156b7a9d2df7fada40f7c7a4245e9e22))
+* drop `useSessionPool` option, make `SessionPool` required in all crawlers ([#3478](https://github.com/apify/crawlee/issues/3478)) ([2e1e450](https://github.com/apify/crawlee/commit/2e1e450d1cfc6c0708cab92373fcc1de2109cccd)), closes [#3280](https://github.com/apify/crawlee/issues/3280)
+* drop the `closeCookieModals` helpers ([#4073](https://github.com/apify/crawlee/issues/4073)) ([0369fed](https://github.com/apify/crawlee/commit/0369fed44c4b72cc833044aa81deb96295d3be50)), closes [#3987](https://github.com/apify/crawlee/issues/3987)
+* Extend RecoverableState API to accommodate future adopters ([#4006](https://github.com/apify/crawlee/issues/4006)) ([0d88042](https://github.com/apify/crawlee/commit/0d880420c7b18fa3578b9e4c3c8edd5be0408c08)), closes [#3984](https://github.com/apify/crawlee/issues/3984)
+* Finalize AdaptivePlaywrightCrawler ([#3907](https://github.com/apify/crawlee/issues/3907)) ([2b07f02](https://github.com/apify/crawlee/commit/2b07f0296a0a3f04d44598516e616ca93c1b11f9)), closes [#2798](https://github.com/apify/crawlee/issues/2798)
+* infer router route map on the crawler & type request inputs ([#3748](https://github.com/apify/crawlee/issues/3748)) ([2070c10](https://github.com/apify/crawlee/commit/2070c102f7b103b0d77970b1955792ee1df4c103)), closes [#3747](https://github.com/apify/crawlee/issues/3747) [#3851](https://github.com/apify/crawlee/issues/3851) [#3082](https://github.com/apify/crawlee/issues/3082)
+* redesign `Configuration` class for v4 ([#3484](https://github.com/apify/crawlee/issues/3484)) ([7b60610](https://github.com/apify/crawlee/commit/7b60610f30fb41475e85c4b0fc54f94c86d85819)), closes [#3080](https://github.com/apify/crawlee/issues/3080)
+* redesign request timeouts and allow per-route overrides ([#3860](https://github.com/apify/crawlee/issues/3860)) ([f01b620](https://github.com/apify/crawlee/commit/f01b6203525552a49d12e6fe3d9d5eeb6a2e8a38)), closes [#2951](https://github.com/apify/crawlee/issues/2951) [#1485](https://github.com/apify/crawlee/issues/1485) [apify/apify-shared-js#669](https://github.com/apify/apify-shared-js/issues/669) [#1485](https://github.com/apify/crawlee/issues/1485) [#2951](https://github.com/apify/crawlee/issues/2951)
+* simplify `enqueueLinks` interface ([#3533](https://github.com/apify/crawlee/issues/3533)) ([3adf3ae](https://github.com/apify/crawlee/commit/3adf3ae4f1d6d3c0447ec8728ccb75fd27e2ea1b)), closes [#3409](https://github.com/apify/crawlee/issues/3409)
+* split `enqueueLinks` into `extractLinks` + `addRequests` ([#4010](https://github.com/apify/crawlee/issues/4010)) ([6bcd06e](https://github.com/apify/crawlee/commit/6bcd06e66845a1db9efde9cc107b29b6916a1056)), closes [#3081](https://github.com/apify/crawlee/issues/3081)
+* Transactional storage access ([#3953](https://github.com/apify/crawlee/issues/3953)) ([bb6fc1d](https://github.com/apify/crawlee/commit/bb6fc1d2c6332e3529248e1be9e9392377072cce)), closes [#3796](https://github.com/apify/crawlee/issues/3796)
+* unify querySelectorAll/querySelectorOne across crawlers ([#4271](https://github.com/apify/crawlee/issues/4271)) ([eaec7ae](https://github.com/apify/crawlee/commit/eaec7ae0b284b7920a581d13bc7f041d89fa9d1b))
+* use native `Request` / `Response` interface ([#3163](https://github.com/apify/crawlee/issues/3163)) ([32caa0c](https://github.com/apify/crawlee/commit/32caa0cc9a64f3a5d0f4b3911d91e61bc69aaac4))
+* **utils:** split exports into public and /internal entry points ([#3991](https://github.com/apify/crawlee/issues/3991)) ([6a94b86](https://github.com/apify/crawlee/commit/6a94b86a38bd15a06d3f894b65a5df2ae5206bfa)), closes [#3079](https://github.com/apify/crawlee/issues/3079)
+
+### Performance Improvements
+
+* import only cheerio/slim in cheerio/http crawlers and utils ([#4114](https://github.com/apify/crawlee/issues/4114)) ([6864be3](https://github.com/apify/crawlee/commit/6864be3a848206c2425aa869024f7e3b4362ffde))
+* lazy-load `cheerio` in `playwright`/`puppeteer` `parseWithCheerio` ([#3968](https://github.com/apify/crawlee/issues/3968)) ([cdab1b1](https://github.com/apify/crawlee/commit/cdab1b175c95004ff8fcb0a3b67dccc767d145c1)), closes [#3836](https://github.com/apify/crawlee/issues/3836) [#3549](https://github.com/apify/crawlee/issues/3549)
+
+### BREAKING CHANGES
+
+* `additionalBlockedStatusCodes` parameter of `Session.retireOnBlockedStatusCodes` method is removed. Use the `blockedStatusCodes` crawler option instead.
+* Accept a pre-configured Statistics instance in crawlers instead of an option bag ([#3966](https://github.com/apify/crawlee/issues/3966))
+* Continue public API minimization ([#4036](https://github.com/apify/crawlee/issues/4036))
+* Continued public surface minimization ([#4060](https://github.com/apify/crawlee/issues/4060))
+* Extract service management from Configuration into ServiceLocator class ([#3325](https://github.com/apify/crawlee/issues/3325))
+* Finalize transition to IRequestManager and IRequestLoader ([#3719](https://github.com/apify/crawlee/issues/3719))
+* import only cheerio/slim in cheerio/http crawlers and utils ([#4114](https://github.com/apify/crawlee/issues/4114))
+* Introduce IBrowserPool interface and utilize it in BrowserCrawler ([#3669](https://github.com/apify/crawlee/issues/3669))
+* Introduce the `ContextPipeline` abstraction ([#3119](https://github.com/apify/crawlee/issues/3119))
+* keep crawler vocabulary out of @crawlee/core's Request ([#4148](https://github.com/apify/crawlee/issues/4148))
+* Make AutoscaledPool internal ([#3947](https://github.com/apify/crawlee/issues/3947))
+* Overhaul the StorageClient interface ([#3570](https://github.com/apify/crawlee/issues/3570))
+* Privatize unintentionally exposed internals ([#3893](https://github.com/apify/crawlee/issues/3893))
+* Rename BasicCrawler.stats to statistics ([#4028](https://github.com/apify/crawlee/issues/4028))
+* rename internal key-value store records ([#4487](https://github.com/apify/crawlee/issues/4487))
+* replace `browserPoolOptions` with browser pool factories ([#4026](https://github.com/apify/crawlee/issues/4026))
+* Split off ConcurrencySystem from AutoscaledPool ([#3917](https://github.com/apify/crawlee/issues/3917))
+* The crawler following options are removed:
+
+  - `handleRequestFunction` -> `requestHandler`
+  - `handlePageFunction` -> `requestHandler`
+  - `handleRequestTimeoutSecs` -> `requestHandlerTimeoutSecs`
+  - `handleFailedRequestFunction` -> `failedRequestHandler`
+* **core:** the crawler-only exports of `@crawlee/core` moved to
+  `@crawlee/basic`.
+* The project is now native ESM without a CJS alternative. This is fine since all supported node versions allow `require(esm)`.
+
+  Also all the dependencies are updated to the latest versions, including cheerio v1.
+* Transactional storage access ([#3953](https://github.com/apify/crawlee/issues/3953))
+* unify `config` and `configuration` naming ([#3926](https://github.com/apify/crawlee/issues/3926))
+* unify argument validation to zod ([#3935](https://github.com/apify/crawlee/issues/3935))
+* use native `Request` / `Response` interface ([#3163](https://github.com/apify/crawlee/issues/3163))
+* use native private class fields and remove underscore prefixes ([#3980](https://github.com/apify/crawlee/issues/3980))
 
 
 ## [3.18.1](https://github.com/apify/crawlee/compare/v3.18.0...v3.18.1) (2026-08-12)

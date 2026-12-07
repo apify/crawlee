@@ -3,16 +3,145 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
-# [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
+# [4.0.0](https://github.com/apify/crawlee/compare/v3.18.1...v4.0.0) (2026-12-03)
 
 ### Bug Fixes
 
+* `sendRequest` uses correct `Session` instance and allows for overrides ([#3313](https://github.com/apify/crawlee/issues/3313)) ([db31875](https://github.com/apify/crawlee/commit/db31875811e08ecc73954c5065da5e72ceed645a)), closes [#3117](https://github.com/apify/crawlee/issues/3117)
 * **basic:** adapt per-domain concurrency after HTTP 429 responses ([#4474](https://github.com/apify/crawlee/issues/4474)) ([10ba99b](https://github.com/apify/crawlee/commit/10ba99b39709c806fadb82f19724fa9c9bf5c542)), closes [#4355](https://github.com/apify/crawlee/issues/4355)
+* **basic:** compile include/exclude patterns once per `addRequests` call ([#4350](https://github.com/apify/crawlee/issues/4350)) ([6df2aa6](https://github.com/apify/crawlee/commit/6df2aa61e2b0e45f8d1b71e804e2a9bf5b35ff21)), closes [#4349](https://github.com/apify/crawlee/issues/4349)
+* **basic:** empty a lazily-opened inner queue in ThrottlingRequestManager.purge() ([#4394](https://github.com/apify/crawlee/issues/4394)) ([377c7a4](https://github.com/apify/crawlee/commit/377c7a4943f1856119e66ff448ffc669f1cd0be2)), closes [#4391](https://github.com/apify/crawlee/issues/4391)
+* **basic:** forward `proxyUrl` from `sendRequest` to the HTTP client ([#4267](https://github.com/apify/crawlee/issues/4267)) ([60c131e](https://github.com/apify/crawlee/commit/60c131e61e6789eaa7b6264f57c616791be14523))
+* **basic:** ignore completed domains when waiting for cooldowns ([#4294](https://github.com/apify/crawlee/issues/4294)) ([09d3ffe](https://github.com/apify/crawlee/commit/09d3ffe5b26848463d03f131dbae7c6fbf2d9d43))
+* **basic:** isolate crawler.run() from the caller's storage transaction ([#4093](https://github.com/apify/crawlee/issues/4093)) ([c3bd464](https://github.com/apify/crawlee/commit/c3bd464ee500c5824748728ecf6b20df64116b24)), closes [#4071](https://github.com/apify/crawlee/issues/4071)
 * **basic:** match every URL against a global or sticky RegExp in include and exclude ([#4514](https://github.com/apify/crawlee/issues/4514)) ([1f6c602](https://github.com/apify/crawlee/commit/1f6c602dc98d322db3540166698020b327892f38)), closes [#4513](https://github.com/apify/crawlee/issues/4513)
+* **basic:** preserve request error messages without stacks ([#4092](https://github.com/apify/crawlee/issues/4092)) ([8086839](https://github.com/apify/crawlee/commit/80868395ebe390d47867a099a1c31608599958d0)), closes [#4087](https://github.com/apify/crawlee/issues/4087)
 * **basic:** reject duplicate crawler IDs ([#4522](https://github.com/apify/crawlee/issues/4522)) ([af48580](https://github.com/apify/crawlee/commit/af48580c87e4e7a82c40776704f782857b70d758)), closes [#4516](https://github.com/apify/crawlee/issues/4516)
+* **basic:** report skips from background add batches ([#4078](https://github.com/apify/crawlee/issues/4078)) ([2436868](https://github.com/apify/crawlee/commit/2436868127ecd184051ada132a622c224d02eddc)), closes [#4072](https://github.com/apify/crawlee/issues/4072) [#4072](https://github.com/apify/crawlee/issues/4072)
+* **basic:** settle teardown during crawler startup ([#4094](https://github.com/apify/crawlee/issues/4094)) ([51a74ca](https://github.com/apify/crawlee/commit/51a74cabc16ff1b80e4e17e8cb033f0465b227d8))
+* **basic:** stop SitemapRequestLoader from looping on cyclic sitemap indexes ([#4172](https://github.com/apify/crawlee/issues/4172)) ([ec5efcc](https://github.com/apify/crawlee/commit/ec5efcc5006e92dc0e3579116792509c5831ba34))
+* check robots.txt only for links that pass the enqueue filters ([#4388](https://github.com/apify/crawlee/issues/4388)) ([80236d9](https://github.com/apify/crawlee/commit/80236d98298054398830fb5e71dd253e807ad8a3)), closes [#4385](https://github.com/apify/crawlee/issues/4385)
+* **core:** keep a single `EventManager` per process ([#4482](https://github.com/apify/crawlee/issues/4482)) ([0f0b7b0](https://github.com/apify/crawlee/commit/0f0b7b05810c98e2c4745a85dd88fef9e0bb1cc8)), closes [#4224](https://github.com/apify/crawlee/issues/4224)
+* **core:** log background request-batch failures instead of swallowing them ([#4103](https://github.com/apify/crawlee/issues/4103)) ([c703230](https://github.com/apify/crawlee/commit/c7032308b2736367dd566938738844361e363664))
+* **core:** make skipNavigation request bookkeeping proxy-safe ([#4099](https://github.com/apify/crawlee/issues/4099)) ([73ee995](https://github.com/apify/crawlee/commit/73ee99530e794b8ac4ba363f5956bba72874add3))
+* **core:** stop draining async iterables after maxNewRequests is exhausted ([#3579](https://github.com/apify/crawlee/issues/3579)) ([5e834e9](https://github.com/apify/crawlee/commit/5e834e96255a76bee131c902bc21b60dba651513))
+* detect the AWS WAF challenge and CAPTCHA with `retryOnBlocked` ([#4184](https://github.com/apify/crawlee/issues/4184)) ([eda7b94](https://github.com/apify/crawlee/commit/eda7b9480c69aa464f66a650fc73d377baad351c)), closes [#4183](https://github.com/apify/crawlee/issues/4183) [#2277](https://github.com/apify/crawlee/issues/2277) [#4170](https://github.com/apify/crawlee/issues/4170) [#2256](https://github.com/apify/crawlee/issues/2256)
 * Do not store proxy passwords in persisted SessionPool state ([#4532](https://github.com/apify/crawlee/issues/4532)) ([f3cc422](https://github.com/apify/crawlee/commit/f3cc422ac30655cc6b6c3998fab171590aef488e))
+* Don't empty the request queue between run() calls ([#4056](https://github.com/apify/crawlee/issues/4056)) ([5656fed](https://github.com/apify/crawlee/commit/5656fed0f54cb4ac3ec91f82270fed25f96e1773))
+* don't give up on a stalled domain while another one is cooling down ([#4325](https://github.com/apify/crawlee/issues/4325)) ([d10a420](https://github.com/apify/crawlee/commit/d10a4200aa1ee69a4dbf51b1f384bf368ab5745f))
 * don't hang on requests that cannot be loaded from the queue ([#4305](https://github.com/apify/crawlee/issues/4305)) ([f890fa6](https://github.com/apify/crawlee/commit/f890fa635d0edafe4a9d61fa460031ddc5cd0e7b)), closes [#4304](https://github.com/apify/crawlee/issues/4304)
+* fetch robots.txt through the crawler's HTTP client like a browser ([#4218](https://github.com/apify/crawlee/issues/4218)) ([e4c8964](https://github.com/apify/crawlee/commit/e4c89640d25d5c123d7ffab6e7f35085fc5ff559))
+* Fix `skipNavigation` behavior in `HttpCrawler` subclasses ([#3381](https://github.com/apify/crawlee/issues/3381)) ([d9b5fe0](https://github.com/apify/crawlee/commit/d9b5fe08038a26abffd341cf9fe4490174d1059c)), closes [#3304](https://github.com/apify/crawlee/issues/3304)
+* Fix AutoscaledPool.pause time units ([#4461](https://github.com/apify/crawlee/issues/4461)) ([b01618d](https://github.com/apify/crawlee/commit/b01618dfa6e23db411e5d860acdb5a0c930b5b99)), closes [#4448](https://github.com/apify/crawlee/issues/4448)
+* Fix ErrorHandler type ([#3881](https://github.com/apify/crawlee/issues/3881)) ([5098248](https://github.com/apify/crawlee/commit/50982482e9c39152432a08b7f6152aa0cac7f7fd)), closes [#3424](https://github.com/apify/crawlee/issues/3424)
+* give each crawler without an `id` its own `useState()` state ([#4508](https://github.com/apify/crawlee/issues/4508)) ([09f3e92](https://github.com/apify/crawlee/commit/09f3e9251db3e4d5ce05472957eea0ea6dc93d47)), closes [#3024](https://github.com/apify/crawlee/issues/3024)
+* honor `followRedirect` in `sendRequest` and drop the unused `encoding` option ([#4469](https://github.com/apify/crawlee/issues/4469)) ([ae4e1c0](https://github.com/apify/crawlee/commit/ae4e1c09ee457cd52070e8c2a301c3f315b564cc)), closes [#4449](https://github.com/apify/crawlee/issues/4449)
+* Invoke deferred cleanup after error handling ([#3876](https://github.com/apify/crawlee/issues/3876)) ([de94603](https://github.com/apify/crawlee/commit/de946038debb7b7b5917936e5eaa71544479c7e2)), closes [#3873](https://github.com/apify/crawlee/issues/3873)
+* log warning on sharing `useState()`, add `id` option to `BasicCrawler` ([#3309](https://github.com/apify/crawlee/issues/3309)) ([58eb9fa](https://github.com/apify/crawlee/commit/58eb9fa29bbffd30d7247022c1b8ce15023e2633)), closes [#3024](https://github.com/apify/crawlee/issues/3024)
+* pass restored `ProxyInfo` to `newProxyInfo` ([#4198](https://github.com/apify/crawlee/issues/4198)) ([d401355](https://github.com/apify/crawlee/commit/d401355e3810511e227af2100686f1fc83f91db2)), closes [apify/apify-sdk-js#760](https://github.com/apify/apify-sdk-js/issues/760)
+* **playwright:** include downloads started by navigation in `listDownloads()` ([#4456](https://github.com/apify/crawlee/issues/4456)) ([c3b2ef4](https://github.com/apify/crawlee/commit/c3b2ef42fa35a40b385e42ee9d7b34c320a7b5c8))
+* Rectify inconsistencies in the StorageClient interface family ([#3800](https://github.com/apify/crawlee/issues/3800)) ([a57768b](https://github.com/apify/crawlee/commit/a57768bfad089c6310e368f32275bd076bb5b23c))
+* rectify transformRequestFunction precedence rules ([#3372](https://github.com/apify/crawlee/issues/3372)) ([b663940](https://github.com/apify/crawlee/commit/b6639404d96b906010094d2cb5ebdd1e2ca08e0e))
+* Remove mostly unused Request.userData.forefront field ([#4157](https://github.com/apify/crawlee/issues/4157)) ([761be27](https://github.com/apify/crawlee/commit/761be275c6ceb9c26f292d7939c9e9eccb88da91)), closes [#4139](https://github.com/apify/crawlee/issues/4139)
+* remove noisy implicit configuration warning from service locator ([#3837](https://github.com/apify/crawlee/issues/3837)) ([ffd1dab](https://github.com/apify/crawlee/commit/ffd1dabaad99fe7899bb5fca6f326932a37ab0be)), closes [#3582](https://github.com/apify/crawlee/issues/3582)
+* replace a retired session in `SessionPool.addSession()` ([#4165](https://github.com/apify/crawlee/issues/4165)) ([a97a311](https://github.com/apify/crawlee/commit/a97a31133e7ff6eed1ad1279ac9d1d92d2e5b738)), closes [#4143](https://github.com/apify/crawlee/issues/4143)
+* Reset consecutive http 429 count on crawl progress ([#4354](https://github.com/apify/crawlee/issues/4354)) ([ddd9491](https://github.com/apify/crawlee/commit/ddd9491bc1eb0a1155daa22730b83d8d7535a68e))
+* Run extendContext before navigation hooks ([#3908](https://github.com/apify/crawlee/issues/3908)) ([aeee91d](https://github.com/apify/crawlee/commit/aeee91d608558bc2a5ebc6fe7eb518967222f0ac)), closes [#3420](https://github.com/apify/crawlee/issues/3420)
+* Throw when proxyConfiguration and sessionPool are configured at once ([#4488](https://github.com/apify/crawlee/issues/4488)) ([8dcb2ac](https://github.com/apify/crawlee/commit/8dcb2ac7e6988b403c6c67e1bcc0ed6479e0a379))
+* use one enqueue strategy implementation for enqueueLinks, sitemaps and robots.txt ([#4345](https://github.com/apify/crawlee/issues/4345)) ([b98c573](https://github.com/apify/crawlee/commit/b98c573555318c3e233a9b5bec961b89385e4be7))
 * When using FetchHttpClient, crash on requests with proxyUrl ([#4510](https://github.com/apify/crawlee/issues/4510)) ([ecee2b4](https://github.com/apify/crawlee/commit/ecee2b4e320b5a8d90ba6e16936b1d7ea758a56b)), closes [#4504](https://github.com/apify/crawlee/issues/4504)
+
+### Features
+
+* `fetch` API for custom http clients ([#3326](https://github.com/apify/crawlee/issues/3326)) ([e44f7f3](https://github.com/apify/crawlee/commit/e44f7f3c025e1fc2f2954e33b6b4d5ae74bd4ce7)), closes [#3071](https://github.com/apify/crawlee/issues/3071) [#3314](https://github.com/apify/crawlee/issues/3314)
+* Accept custom extensions in the IStatistics interface ([#3982](https://github.com/apify/crawlee/issues/3982)) ([e00e8ce](https://github.com/apify/crawlee/commit/e00e8ce84fba55422e7314c95d561c4dd920f2ca)), closes [#3525](https://github.com/apify/crawlee/issues/3525)
+* add `AbortSignal` and rename `timeout` → `timeoutMillis` in `SendRequestOptions` ([#3457](https://github.com/apify/crawlee/issues/3457)) ([c3e5697](https://github.com/apify/crawlee/commit/c3e56970a601d791d0c8b2199dc510527834d84b))
+* add `initialConcurrency` crawler option ([#4067](https://github.com/apify/crawlee/issues/4067)) ([45565e2](https://github.com/apify/crawlee/commit/45565e276d5511be4232c0b2c9c667db26c6a54e)), closes [#4066](https://github.com/apify/crawlee/issues/4066)
+* Add an afterCommit context helper ([#4110](https://github.com/apify/crawlee/issues/4110)) ([14bbc17](https://github.com/apify/crawlee/commit/14bbc172ee9941c416472ac6443bae03818de586)), closes [#4065](https://github.com/apify/crawlee/issues/4065)
+* Add skipRequest context helper ([#4158](https://github.com/apify/crawlee/issues/4158)) ([69a2c07](https://github.com/apify/crawlee/commit/69a2c07cdf2d49ed75d1b27d3f6476b3f52f45f6))
+* allow binding a Session instance to a Request ([#3518](https://github.com/apify/crawlee/issues/3518)) ([52bc273](https://github.com/apify/crawlee/commit/52bc273110c577b0822977a50c4532b9deb25b33)), closes [#3446](https://github.com/apify/crawlee/issues/3446)
+* allow navigation hooks to override crawling context members ([#3672](https://github.com/apify/crawlee/issues/3672)) ([a54e308](https://github.com/apify/crawlee/commit/a54e3087f1fa7bb78723f2705511f0c8569bdf3e)), closes [#3660](https://github.com/apify/crawlee/issues/3660)
+* **basic-crawler:** update request retry statistics in real-time ([#3773](https://github.com/apify/crawlee/issues/3773)) ([b0237d1](https://github.com/apify/crawlee/commit/b0237d1de4a8eaab1f2f97a11b75d73bb1cfc266))
+* **basic:** pass onCleanup to extendContext callbacks ([#4293](https://github.com/apify/crawlee/issues/4293)) ([a85394e](https://github.com/apify/crawlee/commit/a85394e90740bc7b7768361c39eb8dae0e6a654e))
+* **core:** pass Request to onSkippedRequest ([#3992](https://github.com/apify/crawlee/issues/3992)) ([d26a7f6](https://github.com/apify/crawlee/commit/d26a7f64abb583ecc5473e2c5b6caf57dadd47d2)), closes [#3867](https://github.com/apify/crawlee/issues/3867) [#3801](https://github.com/apify/crawlee/issues/3801)
+* custom `httpClient` implementation for `@crawlee/utils` and `Request` storages ([#3306](https://github.com/apify/crawlee/issues/3306)) ([b96749d](https://github.com/apify/crawlee/commit/b96749ddf2160045119b8b86a5913b6cc97a0c9b)), closes [#3030](https://github.com/apify/crawlee/issues/3030) [#3275](https://github.com/apify/crawlee/issues/3275)
+* decouple log configuration from apifylog ([#3399](https://github.com/apify/crawlee/issues/3399)) ([b5bea97](https://github.com/apify/crawlee/commit/b5bea97a156b7a9d2df7fada40f7c7a4245e9e22))
+* drop `useSessionPool` option, make `SessionPool` required in all crawlers ([#3478](https://github.com/apify/crawlee/issues/3478)) ([2e1e450](https://github.com/apify/crawlee/commit/2e1e450d1cfc6c0708cab92373fcc1de2109cccd)), closes [#3280](https://github.com/apify/crawlee/issues/3280)
+* export `SessionPool` interface, minimize `ISession`, allow custom implementations ([#3644](https://github.com/apify/crawlee/issues/3644)) ([dcf8d6b](https://github.com/apify/crawlee/commit/dcf8d6bcb62fdb7a018f14209df6b39b0ec5ef18))
+* extend the request lock from `extendTimeout` ([#4041](https://github.com/apify/crawlee/issues/4041)) ([1b31982](https://github.com/apify/crawlee/commit/1b31982541e4cf02e07457812e40accc261dc4f5))
+* implement per-domain request throttling (ThrottlingRequestManager) ([#3741](https://github.com/apify/crawlee/issues/3741)) ([7bca635](https://github.com/apify/crawlee/commit/7bca6357956567bd632d9620c6caab462c3f43cd))
+* Implement storage aliases ([#3636](https://github.com/apify/crawlee/issues/3636)) ([7edc793](https://github.com/apify/crawlee/commit/7edc79397ccf48e5077615996189ac872660a2f2)), closes [#3074](https://github.com/apify/crawlee/issues/3074)
+* Improve sameDomainDelaySecs implementation via ThrottlingRequestManager ([#4017](https://github.com/apify/crawlee/issues/4017)) ([d50177c](https://github.com/apify/crawlee/commit/d50177c0142ba3b74c36a245ba3a721c4880486b)), closes [#3997](https://github.com/apify/crawlee/issues/3997) [#3148](https://github.com/apify/crawlee/issues/3148)
+* infer router route map on the crawler & type request inputs ([#3748](https://github.com/apify/crawlee/issues/3748)) ([2070c10](https://github.com/apify/crawlee/commit/2070c102f7b103b0d77970b1955792ee1df4c103)), closes [#3747](https://github.com/apify/crawlee/issues/3747) [#3851](https://github.com/apify/crawlee/issues/3851) [#3082](https://github.com/apify/crawlee/issues/3082)
+* instrumentation based opentelemetry collection ([#3361](https://github.com/apify/crawlee/issues/3361)) ([3a2c288](https://github.com/apify/crawlee/commit/3a2c28835eace21d42bc8cc90d2fcb3e730da801)), closes [#2955](https://github.com/apify/crawlee/issues/2955)
+* lazy-initialize `SessionPool`, drop `SessionPool.open()` ([#3513](https://github.com/apify/crawlee/issues/3513)) ([a23e79b](https://github.com/apify/crawlee/commit/a23e79bc2eddc4a987f4e3cd898952adc6357287)), closes [#3499](https://github.com/apify/crawlee/issues/3499)
+* make `impit` the default HTTP client ([#3767](https://github.com/apify/crawlee/issues/3767)) ([a63239a](https://github.com/apify/crawlee/commit/a63239aaa85dce20bd4ec0441b0e6e5bc73e553a))
+* Parallel sitemap discovery ([#3571](https://github.com/apify/crawlee/issues/3571)) ([9b310c7](https://github.com/apify/crawlee/commit/9b310c77d23ab01bc56f3c28351612529d82da21))
+* Pass task identifiers from AutoscaledPool to IConcurrencySystem ([#4130](https://github.com/apify/crawlee/issues/4130)) ([7eb0881](https://github.com/apify/crawlee/commit/7eb08812271e334a5edb0fd0e941688d1e4cc6dd))
+* redesign request timeouts and allow per-route overrides ([#3860](https://github.com/apify/crawlee/issues/3860)) ([f01b620](https://github.com/apify/crawlee/commit/f01b6203525552a49d12e6fe3d9d5eeb6a2e8a38)), closes [#2951](https://github.com/apify/crawlee/issues/2951) [#1485](https://github.com/apify/crawlee/issues/1485) [apify/apify-shared-js#669](https://github.com/apify/apify-shared-js/issues/669) [#1485](https://github.com/apify/crawlee/issues/1485) [#2951](https://github.com/apify/crawlee/issues/2951)
+* replace `got`-specific `HttpRequest` with native `Request` interfaces ([#3295](https://github.com/apify/crawlee/issues/3295)) ([55b4983](https://github.com/apify/crawlee/commit/55b4983cff9f68b5b76a70b4ce0906c179a6e064)), closes [#3275](https://github.com/apify/crawlee/issues/3275) [#3071](https://github.com/apify/crawlee/issues/3071)
+* reuse `Sessions` correctly in `BasicCrawler` ([#3605](https://github.com/apify/crawlee/issues/3605)) ([1cf1060](https://github.com/apify/crawlee/commit/1cf10603de1457625bf6127a98bd75a2af02e850))
+* share `SessionPool` instance between crawlers ([#3499](https://github.com/apify/crawlee/issues/3499)) ([cb1b984](https://github.com/apify/crawlee/commit/cb1b9848b68b9eef7e681b4cdce43f444879cec9)), closes [#3445](https://github.com/apify/crawlee/issues/3445)
+* split `enqueueLinks` into `extractLinks` + `addRequests` ([#4010](https://github.com/apify/crawlee/issues/4010)) ([6bcd06e](https://github.com/apify/crawlee/commit/6bcd06e66845a1db9efde9cc107b29b6916a1056)), closes [#3081](https://github.com/apify/crawlee/issues/3081)
+* store `ProxyInfo` inside `Session` instances ([#3199](https://github.com/apify/crawlee/issues/3199)) ([14ed530](https://github.com/apify/crawlee/commit/14ed530b3cec246116620780a9e48316a458dc37)), closes [#3198](https://github.com/apify/crawlee/issues/3198)
+* Transactional storage access ([#3953](https://github.com/apify/crawlee/issues/3953)) ([bb6fc1d](https://github.com/apify/crawlee/commit/bb6fc1d2c6332e3529248e1be9e9392377072cce)), closes [#3796](https://github.com/apify/crawlee/issues/3796)
+* use crawler id for `Statistics` and non-default `RequestQueue`s ([#3834](https://github.com/apify/crawlee/issues/3834)) ([bf20a15](https://github.com/apify/crawlee/commit/bf20a152d7f403c4eb16f297ba490bdadc724db1)), closes [#3714](https://github.com/apify/crawlee/issues/3714)
+* use native `Request` / `Response` interface ([#3163](https://github.com/apify/crawlee/issues/3163)) ([32caa0c](https://github.com/apify/crawlee/commit/32caa0cc9a64f3a5d0f4b3911d91e61bc69aaac4))
+* **utils:** split exports into public and /internal entry points ([#3991](https://github.com/apify/crawlee/issues/3991)) ([6a94b86](https://github.com/apify/crawlee/commit/6a94b86a38bd15a06d3f894b65a5df2ae5206bfa)), closes [#3079](https://github.com/apify/crawlee/issues/3079)
+
+### Performance Improvements
+
+* lazy-load `file-type` and `csv-stringify` ([#3989](https://github.com/apify/crawlee/issues/3989)) ([60c4b55](https://github.com/apify/crawlee/commit/60c4b55491ad634724f804819b9d1b22f70cf154)), closes [#3549](https://github.com/apify/crawlee/issues/3549)
+
+### BREAKING CHANGES
+
+* Accept a pre-configured Statistics instance in crawlers instead of an option bag ([#3966](https://github.com/apify/crawlee/issues/3966))
+* Add checkReadiness() and recordPacingSignal() to IRequestManager to fix leaky abstraction of ThrottlingRequestManager ([#4061](https://github.com/apify/crawlee/issues/4061))
+* Align `RequestQueueClient` interface with its Python counterpart ([#3729](https://github.com/apify/crawlee/issues/3729))
+* Consolidate request manager timeouts and retries ([#4509](https://github.com/apify/crawlee/issues/4509))
+* Continue public API minimization ([#4036](https://github.com/apify/crawlee/issues/4036))
+* Continued public surface minimization ([#4060](https://github.com/apify/crawlee/issues/4060))
+* Don't empty the request queue between run() calls ([#4056](https://github.com/apify/crawlee/issues/4056))
+* Extract service management from Configuration into ServiceLocator class ([#3325](https://github.com/apify/crawlee/issues/3325))
+* Finalize transition to IRequestManager and IRequestLoader ([#3719](https://github.com/apify/crawlee/issues/3719))
+* give each crawler without an `id` its own `useState()` state ([#4508](https://github.com/apify/crawlee/issues/4508))
+* Improve statistics-related naming ([#4109](https://github.com/apify/crawlee/issues/4109))
+* Introduce the `ContextPipeline` abstraction ([#3119](https://github.com/apify/crawlee/issues/3119))
+* **core:** keep a single `EventManager` per process ([#4482](https://github.com/apify/crawlee/issues/4482))
+* keep crawler vocabulary out of @crawlee/core's Request ([#4148](https://github.com/apify/crawlee/issues/4148))
+* Make AutoscaledPool internal ([#3947](https://github.com/apify/crawlee/issues/3947))
+* Move status message handling from StorageClient to the event system ([#3818](https://github.com/apify/crawlee/issues/3818))
+* Overhaul the StorageClient interface ([#3570](https://github.com/apify/crawlee/issues/3570))
+* **core:** persist RequestList and SessionPool state through RecoverableState ([#4068](https://github.com/apify/crawlee/issues/4068))
+* Privatize unintentionally exposed internals ([#3893](https://github.com/apify/crawlee/issues/3893))
+* Remove mostly unused Request.userData.forefront field ([#4157](https://github.com/apify/crawlee/issues/4157))
+* remove persistState from IRequestLoader interface ([#4042](https://github.com/apify/crawlee/issues/4042))
+* remove the `EventEmitter` interface from `SessionPool` ([#3643](https://github.com/apify/crawlee/issues/3643))
+* Rename `StorageClient` to `StorageBackend` ([#3825](https://github.com/apify/crawlee/issues/3825))
+* Rename BasicCrawler.stats to statistics ([#4028](https://github.com/apify/crawlee/issues/4028))
+* rename internal key-value store records ([#4487](https://github.com/apify/crawlee/issues/4487))
+* Rename StorageManager to StorageInstanceManager and use it to centralize storage instance caching ([#3584](https://github.com/apify/crawlee/issues/3584))
+* Split off ConcurrencySystem from AutoscaledPool ([#3917](https://github.com/apify/crawlee/issues/3917))
+* The crawler following options are removed:
+
+  - `handleRequestFunction` -> `requestHandler`
+  - `handlePageFunction` -> `requestHandler`
+  - `handleRequestTimeoutSecs` -> `requestHandlerTimeoutSecs`
+  - `handleFailedRequestFunction` -> `failedRequestHandler`
+* **core:** the crawler-only exports of `@crawlee/core` moved to
+  `@crawlee/basic`.
+* The crawling context no longer includes the `Error` object for failed requests. Use the second parameter of the `errorHandler` or `failedRequestHandler` callbacks to access the error.
+
+  Previously, the crawling context extended a `Record` type, allowing to access any property. This was changed to a strict type, which means that you can only access properties that are defined in the context.
+* The project is now native ESM without a CJS alternative. This is fine since all supported node versions allow `require(esm)`.
+
+  Also all the dependencies are updated to the latest versions, including cheerio v1.
+* Transactional storage access ([#3953](https://github.com/apify/crawlee/issues/3953))
+* treat session errors as regular request retries ([#3631](https://github.com/apify/crawlee/issues/3631))
+* unify `config` and `configuration` naming ([#3926](https://github.com/apify/crawlee/issues/3926))
+* unify argument validation to zod ([#3935](https://github.com/apify/crawlee/issues/3935))
+* use native `Request` / `Response` interface ([#3163](https://github.com/apify/crawlee/issues/3163))
+* use native private class fields and remove underscore prefixes ([#3980](https://github.com/apify/crawlee/issues/3980))
 
 
 ## [3.18.1](https://github.com/apify/crawlee/compare/v3.18.0...v3.18.1) (2026-08-12)

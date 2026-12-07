@@ -3,12 +3,78 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
-# [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
+# [4.0.0](https://github.com/apify/crawlee/compare/v3.18.1...v4.0.0) (2026-12-03)
 
-**Note:** Version bump only for package @crawlee/utils
+### Bug Fixes
 
+* **basic:** forward `proxyUrl` from `sendRequest` to the HTTP client ([#4267](https://github.com/apify/crawlee/issues/4267)) ([60c131e](https://github.com/apify/crawlee/commit/60c131e61e6789eaa7b6264f57c616791be14523))
+* Deflake tests under high concurrency ([#4059](https://github.com/apify/crawlee/issues/4059)) ([73ee2b8](https://github.com/apify/crawlee/commit/73ee2b87dbda28ff694683b98058d5213009e8b7))
+* detect the AWS WAF challenge and CAPTCHA with `retryOnBlocked` ([#4184](https://github.com/apify/crawlee/issues/4184)) ([eda7b94](https://github.com/apify/crawlee/commit/eda7b9480c69aa464f66a650fc73d377baad351c)), closes [#4183](https://github.com/apify/crawlee/issues/4183) [#2277](https://github.com/apify/crawlee/issues/2277) [#4170](https://github.com/apify/crawlee/issues/4170) [#2256](https://github.com/apify/crawlee/issues/2256)
+* expand shadow roots without modifying the page ([#4436](https://github.com/apify/crawlee/issues/4436)) ([9336059](https://github.com/apify/crawlee/commit/93360590d460f3581ccc90efb89974b21b262528))
+* fetch robots.txt through the crawler's HTTP client like a browser ([#4218](https://github.com/apify/crawlee/issues/4218)) ([e4c8964](https://github.com/apify/crawlee/commit/e4c89640d25d5c123d7ffab6e7f35085fc5ff559))
+* prevent iframe expansion failures in `parseWithCheerio` ([#4442](https://github.com/apify/crawlee/issues/4442)) ([446c689](https://github.com/apify/crawlee/commit/446c6898fdcce155c20964c4ef98972d5ec87c0c)), closes [apify/crawlee#3590](https://github.com/apify/crawlee/issues/3590) [#4436](https://github.com/apify/crawlee/issues/4436)
+* remove old system info implementation ([db404a1](https://github.com/apify/crawlee/commit/db404a1f0190016a2b6c62dae8d23e4446f700ac))
+* Track modifications to crawlingContext.request in adaptive crawler ([#4296](https://github.com/apify/crawlee/issues/4296)) ([6c336ab](https://github.com/apify/crawlee/commit/6c336ab5c827d2fe1407d26508d7a19c8a38b377))
+* use one enqueue strategy implementation for enqueueLinks, sitemaps and robots.txt ([#4345](https://github.com/apify/crawlee/issues/4345)) ([b98c573](https://github.com/apify/crawlee/commit/b98c573555318c3e233a9b5bec961b89385e4be7))
+* **utils:** accept tel links with a one-digit country code, parameters or percent-encoding ([#4336](https://github.com/apify/crawlee/issues/4336)) ([69487ea](https://github.com/apify/crawlee/commit/69487eac918455882327fe22a0be18bc1b884623))
+* **utils:** count a microdata property once when itemref reaches it again ([#4344](https://github.com/apify/crawlee/issues/4344)) ([cf98a4a](https://github.com/apify/crawlee/commit/cf98a4a3ce2dad56701bba0d7af1fbafac96b394))
+* **utils:** decode downloadListOfUrls with every Node.js encoding ([#4418](https://github.com/apify/crawlee/issues/4418)) ([0e8556f](https://github.com/apify/crawlee/commit/0e8556f22ffea506e2a8f438e6105d44929207d3)), closes [#3306](https://github.com/apify/crawlee/issues/3306)
+* **utils:** don't fetch a sitemap more than once in parseSitemap ([#4412](https://github.com/apify/crawlee/issues/4412)) ([93fdd49](https://github.com/apify/crawlee/commit/93fdd490d7d1f8e93c525ef9dbcc9a902f433a78))
+* **utils:** drop query string and fragment from guessed sitemap urls ([#4132](https://github.com/apify/crawlee/issues/4132)) ([91291b2](https://github.com/apify/crawlee/commit/91291b2b443ee3663783788607d000476c58f7e4))
+* **utils:** extract URLs with internationalized top-level domains ([#4380](https://github.com/apify/crawlee/issues/4380)) ([019689a](https://github.com/apify/crawlee/commit/019689a733ac12ead5ed349ca3182e70b1cb0d3d))
+* **utils:** hash raw sitemap content once per source, not per url ([#4381](https://github.com/apify/crawlee/issues/4381)) ([d2d2ad5](https://github.com/apify/crawlee/commit/d2d2ad569afb639a773bfbe076e1bf80af57028a))
+* **utils:** ignore microdata inside `<template>` elements ([#4400](https://github.com/apify/crawlee/issues/4400)) ([7416673](https://github.com/apify/crawlee/commit/74166737df053eff7ad064f39087455c3663d4ad)), closes [#4399](https://github.com/apify/crawlee/issues/4399)
+* **utils:** keep sitemap URLs written as CDATA surrounded by whitespace ([#4250](https://github.com/apify/crawlee/issues/4250)) ([829fd57](https://github.com/apify/crawlee/commit/829fd5743355279c5ed0047a371ef55764866fdc)), closes [#2709](https://github.com/apify/crawlee/issues/2709)
+* **utils:** keep sitemap.txt lines apart when a chunk ends on a line break ([#4329](https://github.com/apify/crawlee/issues/4329)) ([d01f814](https://github.com/apify/crawlee/commit/d01f814904a25deabed5c4072a63650eeb1c6123))
+* **utils:** keep urls from the other sitemaps when one sitemap is malformed ([#4249](https://github.com/apify/crawlee/issues/4249)) ([9e6d897](https://github.com/apify/crawlee/commit/9e6d897a3e138784df54c2975209afb0a0d35fd5))
+* **utils:** keep whitespace of elements nested in `<pre>` in htmlToText ([#4348](https://github.com/apify/crawlee/issues/4348)) ([b04cf00](https://github.com/apify/crawlee/commit/b04cf00cdb2aaff0aebc706a715e4faa57b1f99c))
+* **utils:** leave iframe, noembed and noframes fallback text out of htmlToText ([#4435](https://github.com/apify/crawlee/issues/4435)) ([aeae028](https://github.com/apify/crawlee/commit/aeae0284cb4fa6725a4e76a236d984d3045425b4))
+* **utils:** load SAX parser from CommonJS default export ([#4186](https://github.com/apify/crawlee/issues/4186)) ([5d55386](https://github.com/apify/crawlee/commit/5d55386965de74514f32808663050160b2205df2))
+* **utils:** order microdata properties reached through itemref in tree order ([#4410](https://github.com/apify/crawlee/issues/4410)) ([16f5e26](https://github.com/apify/crawlee/commit/16f5e264c2ccbf2ff2a2ea36e2715806673e5828))
+* **utils:** parse gzipped sitemaps with no inner file extension ([#4330](https://github.com/apify/crawlee/issues/4330)) ([3ecbb9a](https://github.com/apify/crawlee/commit/3ecbb9a842a74274e6cecd4a4c531034c73c8a50))
+* **utils:** parse sitemaps whose elements use a namespace prefix ([#4393](https://github.com/apify/crawlee/issues/4393)) ([2587878](https://github.com/apify/crawlee/commit/258787857d0b36ca17bb19a2a9fd131b35b658ab))
+* **utils:** read mailto links with a query or several recipients ([#4335](https://github.com/apify/crawlee/issues/4335)) ([b18c587](https://github.com/apify/crawlee/commit/b18c587f83d267bd5995c07043fcc7be02681500))
+* **utils:** read sitemap values split by CDATA sections or comments ([#4434](https://github.com/apify/crawlee/issues/4434)) ([6aed6f2](https://github.com/apify/crawlee/commit/6aed6f204add3976d7471a3f61d8702a54fdba5e)), closes [#4250](https://github.com/apify/crawlee/issues/4250)
+* **utils:** separate HTML5 block elements and table headers in htmlToText ([#4366](https://github.com/apify/crawlee/issues/4366)) ([589621f](https://github.com/apify/crawlee/commit/589621f0d33b99d30426cf7bd6c2dafa5a6f18f4))
+* **utils:** skip `<template>` content in htmlToText ([#4399](https://github.com/apify/crawlee/issues/4399)) ([1ef2a93](https://github.com/apify/crawlee/commit/1ef2a93bc3ac9932c22035228eac9936a7b71d52))
+* **utils:** treat a missing robots.txt (HTTP 404) as allow-all ([#4171](https://github.com/apify/crawlee/issues/4171)) ([f3fd764](https://github.com/apify/crawlee/commit/f3fd76482f2e2f1c983160fc79bf942c0ec4b694))
 
+### Features
 
+* `fetch` API for custom http clients ([#3326](https://github.com/apify/crawlee/issues/3326)) ([e44f7f3](https://github.com/apify/crawlee/commit/e44f7f3c025e1fc2f2954e33b6b4d5ae74bd4ce7)), closes [#3071](https://github.com/apify/crawlee/issues/3071) [#3314](https://github.com/apify/crawlee/issues/3314)
+* add `AbortSignal` and rename `timeout` → `timeoutMillis` in `SendRequestOptions` ([#3457](https://github.com/apify/crawlee/issues/3457)) ([c3e5697](https://github.com/apify/crawlee/commit/c3e56970a601d791d0c8b2199dc510527834d84b))
+* custom `httpClient` implementation for `@crawlee/utils` and `Request` storages ([#3306](https://github.com/apify/crawlee/issues/3306)) ([b96749d](https://github.com/apify/crawlee/commit/b96749ddf2160045119b8b86a5913b6cc97a0c9b)), closes [#3030](https://github.com/apify/crawlee/issues/3030) [#3275](https://github.com/apify/crawlee/issues/3275)
+* implement per-domain request throttling (ThrottlingRequestManager) ([#3741](https://github.com/apify/crawlee/issues/3741)) ([7bca635](https://github.com/apify/crawlee/commit/7bca6357956567bd632d9620c6caab462c3f43cd))
+* make `cheerio` and `proxy-chain` imports dynamic ([#3836](https://github.com/apify/crawlee/issues/3836)) ([fcca6fe](https://github.com/apify/crawlee/commit/fcca6fee894b92735242a817d07126c2842dae79))
+* move autoscaling helpers to `@crawlee/core` ([#3835](https://github.com/apify/crawlee/issues/3835)) ([e614738](https://github.com/apify/crawlee/commit/e614738e6544e2efdbcb86a434928b8cc19b7585))
+* **utils:** add `extractMicrodata` helper ([#3233](https://github.com/apify/crawlee/issues/3233)) ([a6961b2](https://github.com/apify/crawlee/commit/a6961b21779e5659aecd5b73bbbdee71810c4e05)), closes [#276](https://github.com/apify/crawlee/issues/276)
+* **utils:** split exports into public and /internal entry points ([#3991](https://github.com/apify/crawlee/issues/3991)) ([6a94b86](https://github.com/apify/crawlee/commit/6a94b86a38bd15a06d3f894b65a5df2ae5206bfa)), closes [#3079](https://github.com/apify/crawlee/issues/3079)
+
+### Performance Improvements
+
+* **core:** compile the per-request zod schemas ([#4123](https://github.com/apify/crawlee/issues/4123)) ([8c8ac17](https://github.com/apify/crawlee/commit/8c8ac17d2b5d9e9f0608b61331eff1755ecbaaa1))
+* import only cheerio/slim in cheerio/http crawlers and utils ([#4114](https://github.com/apify/crawlee/issues/4114)) ([6864be3](https://github.com/apify/crawlee/commit/6864be3a848206c2425aa869024f7e3b4362ffde))
+* lazy-load `file-type` and `csv-stringify` ([#3989](https://github.com/apify/crawlee/issues/3989)) ([60c4b55](https://github.com/apify/crawlee/commit/60c4b55491ad634724f804819b9d1b22f70cf154)), closes [#3549](https://github.com/apify/crawlee/issues/3549)
+* **utils:** lazily import sax ([#4001](https://github.com/apify/crawlee/issues/4001)) ([e09444c](https://github.com/apify/crawlee/commit/e09444c88f8a4fcc4218c6bb29a8ad654b1a8ee0)), closes [#3549](https://github.com/apify/crawlee/issues/3549)
+* **utils:** make htmlToText linear in the number of nodes ([#4322](https://github.com/apify/crawlee/issues/4322)) ([4030aa9](https://github.com/apify/crawlee/commit/4030aa95239ba5b8fd8de5e00fc9e4cb4a2a575f))
+
+### BREAKING CHANGES
+
+* Centralize KVS value semantics in @crawlee/core ([#3774](https://github.com/apify/crawlee/issues/3774))
+* Continue public API minimization ([#4036](https://github.com/apify/crawlee/issues/4036))
+* Continued public surface minimization ([#4060](https://github.com/apify/crawlee/issues/4060))
+* import only cheerio/slim in cheerio/http crawlers and utils ([#4114](https://github.com/apify/crawlee/issues/4114))
+* Privatize unintentionally exposed internals ([#3893](https://github.com/apify/crawlee/issues/3893))
+* remove the Google Sheets URL rewrite from `downloadListOfUrls` ([#4377](https://github.com/apify/crawlee/issues/4377))
+* remove unused exports from `@crawlee/utils` ([#3929](https://github.com/apify/crawlee/issues/3929))
+* Rename `StorageClient` to `StorageBackend` ([#3825](https://github.com/apify/crawlee/issues/3825))
+* **core:** the crawler-only exports of `@crawlee/core` moved to
+  `@crawlee/basic`.
+* The project is now native ESM without a CJS alternative. This is fine since all supported node versions allow `require(esm)`.
+
+  Also all the dependencies are updated to the latest versions, including cheerio v1.
+* unify argument validation to zod ([#3935](https://github.com/apify/crawlee/issues/3935))
+* use native private class fields and remove underscore prefixes ([#3980](https://github.com/apify/crawlee/issues/3980))
 
 
 ## [3.18.1](https://github.com/apify/crawlee/compare/v3.18.0...v3.18.1) (2026-08-12)
