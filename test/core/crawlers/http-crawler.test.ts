@@ -115,7 +115,20 @@ router.set('/header-utf16le', (req, res) => {
     const text = 'caf\u00e9';
     const html = `<html><head><title>utf16le</title></head><body><p>${text}</p></body></html>`;
     res.setHeader('content-type', 'text/html; charset=utf-16le');
-    res.end(Buffer.from(html, 'utf16le'));
+    res.end(Buffer.from(`﻿${html}`, 'utf16le'));
+});
+
+router.set('/header-utf8-bom', (req, res) => {
+    const text = 'café';
+    const html = `<html><head><title>utf8 bom</title></head><body><p>${text}</p></body></html>`;
+    res.setHeader('content-type', 'text/html; charset=utf-8');
+    res.end(Buffer.from(`﻿${html}`, 'utf8'));
+});
+
+router.set('/500-utf16le', (req, res) => {
+    res.statusCode = 500;
+    res.setHeader('content-type', 'text/html; charset=utf-16le');
+    res.end(Buffer.from('café', 'utf16le'));
 });
 
 // the AWS WAF challenge interstitial, as served in October 2026: a `202` with an empty title and no content
@@ -453,7 +466,7 @@ test('decodes charset from HTML5 meta charset attribute when absent in HTTP head
     expect(results[0]).toContain('Žluťoučký kůň');
 });
 
-test.each(['/header-latin1', '/header-utf16le'])(
+test.each(['/header-latin1', '/header-utf16le', '/header-utf8-bom'])(
     'decodes HTML using the Buffer charset in the header: %s',
     async (path) => {
         const results: { body: string; text: string }[] = [];
@@ -470,10 +483,27 @@ test.each(['/header-latin1', '/header-utf16le'])(
         await crawler.run([`${url}${path}`]);
 
         expect(results).toHaveLength(1);
+        expect(results[0].body).toMatch(/^<html>/);
         expect(results[0].body).toContain(expected);
         expect(results[0].text).toBe(expected);
     },
 );
+
+test('decodes error responses using the charset in the header', async () => {
+    const errors: string[] = [];
+
+    const crawler = new HttpCrawler({
+        maxRequestRetries: 0,
+        requestHandler: () => {},
+        failedRequestHandler: (_context, error) => {
+            errors.push(error.message);
+        },
+    });
+
+    await crawler.run([`${url}/500-utf16le`]);
+
+    expect(errors).toEqual(['500 - Internal Server Error: café']);
+});
 
 test('handles cookies from redirects', async () => {
     const results: string[] = [];
