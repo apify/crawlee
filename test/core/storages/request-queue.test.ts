@@ -4,7 +4,14 @@ import { resolve } from 'node:path';
 
 import type { LoadedRequest } from '@crawlee/basic';
 import { CrawlingRequest, NavigationSkippedError, skippedNavigationRequest } from '@crawlee/basic';
-import { MemoryStorageBackend, ProxyConfiguration, Request, RequestQueue, serviceLocator } from '@crawlee/core';
+import {
+    EventType,
+    MemoryStorageBackend,
+    ProxyConfiguration,
+    Request,
+    RequestQueue,
+    serviceLocator,
+} from '@crawlee/core';
 import { FileSystemStorageBackend } from '@crawlee/fs-storage';
 import { sleep } from '@crawlee/utils';
 
@@ -337,6 +344,18 @@ describe('RequestQueue remote', () => {
         await queue.drop();
         expect(dropMock).toHaveBeenCalledTimes(1);
         expect(dropMock).toHaveBeenLastCalledWith();
+    });
+
+    test('drop() removes the MIGRATING listener the queue registered', async () => {
+        const events = serviceLocator.getEventManager();
+        const before = events.listenerCount(EventType.MIGRATING);
+
+        const queue = await RequestQueue.open('dropped-queue');
+        expect(events.listenerCount(EventType.MIGRATING)).toBe(before + 1);
+
+        await queue.drop();
+        // The event manager outlives the queue, so a listener left behind keeps it reachable.
+        expect(events.listenerCount(EventType.MIGRATING)).toBe(before);
     });
 
     test('Request.userData.__crawlee internal object is non-enumerable and always defined', async () => {
