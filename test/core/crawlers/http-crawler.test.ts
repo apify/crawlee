@@ -983,6 +983,52 @@ describe('stops the download of a body that is never read', () => {
     });
 });
 
+test.each(['windows-1252', 'utf-8'])(
+    'a %s page that outlasts the navigation timeout only times out',
+    async (charset) => {
+        // Sends its headers and the start of its body at once, then keeps sending for longer than the navigation timeout.
+        router.set(`/slow-${charset}`, (req, res) => {
+            res.setHeader('content-type', `text/html; charset=${charset}`);
+            res.write('<html><head><title>Slow</title></head><body>');
+            const more = setInterval(() => res.write('<p>more</p>'), 100);
+            const end = setTimeout(() => res.end('</body></html>'), 5_000);
+            res.on('close', () => {
+                clearInterval(more);
+                clearTimeout(end);
+            });
+        });
+
+        const uncaught: unknown[] = [];
+        const onUncaught = (error: unknown) => uncaught.push(error);
+        process.on('uncaughtException', onUncaught);
+
+        const errors: string[] = [];
+        const handled: string[] = [];
+        const crawler = new HttpCrawler({
+            maxRequestRetries: 0,
+            navigationTimeoutSecs: 1,
+            requestHandler: async ({ request }) => {
+                handled.push(new URL(request.url).pathname);
+            },
+            failedRequestHandler: async (_context, error) => {
+                errors.push(error.message);
+            },
+        });
+
+        try {
+            await crawler.run([`${url}/slow-${charset}`, `${url}/hello.html`]);
+            // The aborted download reports its error on a later tick.
+            await sleep(200);
+        } finally {
+            process.off('uncaughtException', onUncaught);
+        }
+
+        expect(errors).toEqual(['Navigation timed out after 1 seconds.']);
+        expect(handled).toEqual(['/hello.html']);
+        expect(uncaught).toEqual([]);
+    },
+);
+
 test('forwards the context proxyInfo url to the HttpClient', async () => {
     const proxyUrls: (string | undefined)[] = [];
 
