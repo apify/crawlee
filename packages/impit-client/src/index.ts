@@ -46,7 +46,7 @@ export class ImpitHttpClient extends BaseHttpClient {
      * a new client for each request breaks TCP connection
      * (and other resources) reuse.
      */
-    #clientCache: LruCache<{ client: Impit; cookieJar: ToughCookieJar }> = new LruCache({ maxLength: 10 });
+    #clientCache: LruCache<{ client: Impit; cookieJar: ToughCookieJar }> = new LruCache({ maxLength: 256 });
 
     /**
      * Stable impit impersonation version per fingerprint object, so the same

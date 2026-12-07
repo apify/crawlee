@@ -128,4 +128,70 @@ describe('ImpitHttpClient', () => {
 
         expect(Impit).toHaveBeenCalledWith(expect.objectContaining({ browser: expect.stringMatching(/^firefox/) }));
     });
+
+    test('caches all 15 default browser profiles without eviction when no proxies are configured', async () => {
+        const httpClient = new ImpitHttpClient();
+        const randomSpy = vi.spyOn(Math, 'random');
+
+        // Deterministically hit all 11 Chrome profiles and all 4 Firefox profiles.
+        const sessions: ISession[] = [
+            ...Array.from({ length: 11 }, (_, i) => {
+                randomSpy.mockReturnValueOnce(i / 11);
+                return { fingerprint: { browser: 'chrome' } } as ISession;
+            }),
+            ...Array.from({ length: 4 }, (_, i) => {
+                randomSpy.mockReturnValueOnce(i / 4);
+                return { fingerprint: { browser: 'firefox' } } as ISession;
+            }),
+        ];
+
+        for (const session of sessions) {
+            await httpClient.sendRequest(new Request('http://example.com'), { session });
+        }
+
+        const constructedBrowsers = vi.mocked(Impit).mock.calls.map(([opts]) => opts?.browser);
+        expect(constructedBrowsers).toHaveLength(15);
+        expect(new Set(constructedBrowsers).size).toBe(15);
+
+        // Replaying every session must hit the cache with zero new Impit constructions.
+        for (const session of sessions) {
+            await httpClient.sendRequest(new Request('http://example.com'), { session });
+        }
+
+        expect(Impit).toHaveBeenCalledTimes(15);
+        randomSpy.mockRestore();
+    });
+
+    test('caches all 150 proxy and browser profile combinations under the default limit', async () => {
+        const httpClient = new ImpitHttpClient();
+        const randomSpy = vi.spyOn(Math, 'random');
+
+        const pairs: { session: ISession; proxyUrl: string }[] = [];
+        for (let p = 0; p < 10; p++) {
+            const proxyUrl = `http://proxy-${p}.example.com:8000`;
+            for (let i = 0; i < 11; i++) {
+                randomSpy.mockReturnValueOnce(i / 11);
+                pairs.push({ session: { fingerprint: { browser: 'chrome' } } as ISession, proxyUrl });
+            }
+            for (let i = 0; i < 4; i++) {
+                randomSpy.mockReturnValueOnce(i / 4);
+                pairs.push({ session: { fingerprint: { browser: 'firefox' } } as ISession, proxyUrl });
+            }
+        }
+
+        for (const { session, proxyUrl } of pairs) {
+            await httpClient.sendRequest(new Request('http://example.com'), { session, proxyUrl });
+        }
+
+        const constructedTuples = vi.mocked(Impit).mock.calls.map(([opts]) => `${opts?.proxyUrl}|${opts?.browser}`);
+        expect(constructedTuples).toHaveLength(150);
+        expect(new Set(constructedTuples).size).toBe(150);
+
+        for (const { session, proxyUrl } of pairs) {
+            await httpClient.sendRequest(new Request('http://example.com'), { session, proxyUrl });
+        }
+
+        expect(Impit).toHaveBeenCalledTimes(150);
+        randomSpy.mockRestore();
+    });
 });
