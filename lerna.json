@@ -6,6 +6,7 @@
   "command": {
     "version": {
       "conventionalCommits": true,
+      "changelogPreset": "./scripts/changelog-preset.js",
       "createRelease": "github",
       "message": "chore(release): %s"
     },
