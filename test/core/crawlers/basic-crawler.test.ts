@@ -5330,6 +5330,48 @@ describe('BasicCrawler', () => {
             expect(caught).toBeInstanceOf(RequestValidationError);
         });
 
+        test('a label set through the add options or `userData.label` is validated against its own schema', async () => {
+            const router = Router.create({
+                DETAIL: z.object({ id: z.string() }),
+                [defaultRoute]: z.object({ page: z.number().optional() }),
+            });
+            router.addHandler('DETAIL', async () => {});
+            router.addDefaultHandler(async () => {});
+            const crawler = new BasicCrawler({ requestHandler: router });
+
+            // The `label` option (also used by `enqueueLinks`) and a source's `userData.label` both end up
+            // in `userData`, and the request is routed by it.
+            await crawler.addRequests(['https://example.com/a'], { label: 'DETAIL', userData: { id: 'a' } });
+            await crawler.addRequests([{ url: 'https://example.com/b', userData: { label: 'DETAIL', id: 'b' } }]);
+
+            const queue = await crawler.getRequestQueue();
+            expect((await queue.fetchNextRequest())?.userData).toMatchObject({ label: 'DETAIL', id: 'a' });
+            expect((await queue.fetchNextRequest())?.userData).toMatchObject({ label: 'DETAIL', id: 'b' });
+
+            await expect(
+                crawler.addRequests([{ url: 'https://example.com/c', userData: { label: 'DETAIL', id: 123 } }]),
+            ).rejects.toThrow(RequestValidationError);
+        });
+
+        test('a request added with the `label` option reaches its handler when a default-route schema is set', async () => {
+            const router = Router.create({
+                DETAIL: z.object({ id: z.string() }),
+                [defaultRoute]: z.object({ page: z.number().optional() }),
+            });
+            const handled: string[] = [];
+            router.addDefaultHandler(async ({ request, addRequests }) => {
+                handled.push(`default ${request.url}`);
+                await addRequests(['https://example.com/detail'], { label: 'DETAIL', userData: { id: 'ok' } });
+            });
+            router.addHandler('DETAIL', async ({ request }) => {
+                handled.push(`DETAIL ${request.url} ${request.userData.id}`);
+            });
+
+            await new BasicCrawler({ requestHandler: router }).run(['https://example.com/start']);
+
+            expect(handled).toEqual(['default https://example.com/start', 'DETAIL https://example.com/detail ok']);
+        });
+
         test('requests with a label that has no registered schema are not validated', async () => {
             const crawler = makeCrawler();
 
