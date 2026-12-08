@@ -134,16 +134,16 @@
             "oxfmt --write --no-error-on-unmatched-pattern"
         ]
     },
-    "packageManager": "pnpm@12.26.0",
+    "packageManager": "pnpm@12.28.0",
     "devEngines": {
         "packageManager": {
             "name": "pnpm",
-            "version": "12.26.0",
+            "version": "12.28.0",
             "onFail": "error"
         }
     },
     "volta": {
         "node": "26.14.0",
-        "pnpm": "12.26.0"
+        "pnpm": "12.28.0"
     }
 }
