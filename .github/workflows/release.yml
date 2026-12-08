@@ -66,7 +66,7 @@ jobs:
                     restore-keys: |
                         turbo-${{ github.job }}-${{ github.ref_name }}-
 
-            -   uses: apify/actions/pnpm-install@v1.10.0
+            -   uses: apify/actions/pnpm-install@v1.11.0
 
             -   name: Install Playwright browsers
                 run: pnpm exec playwright install --with-deps
@@ -112,7 +112,7 @@ jobs:
                     restore-keys: |
                         turbo-${{ github.job }}-${{ github.ref_name }}-
 
-            -   uses: apify/actions/pnpm-install@v1.10.0
+            -   uses: apify/actions/pnpm-install@v1.11.0
 
             -   name: Build
                 run: pnpm ci:build
@@ -152,7 +152,7 @@ jobs:
                   pull: '--rebase --autostash'
 
             -   name: Publish packages
-                uses: apify/actions/execute-workflow@v1.10.0
+                uses: apify/actions/execute-workflow@v1.11.0
                 with:
                     workflow: publish-to-npm.yml
                     inputs: >
@@ -194,7 +194,7 @@ jobs:
             -   name: Install jq
                 run: sudo apt-get install jq
 
-            -   uses: apify/actions/pnpm-install@v1.10.0
+            -   uses: apify/actions/pnpm-install@v1.11.0
 
             -   name: Snapshot the current version
                 run: |

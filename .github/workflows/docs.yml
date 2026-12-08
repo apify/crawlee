@@ -23,7 +23,7 @@ jobs:
                     node-version: 26
                     package-manager-cache: false
 
-            -   uses: apify/actions/pnpm-install@v1.10.0
+            -   uses: apify/actions/pnpm-install@v1.11.0
 
             -   name: Build & deploy docs
                 run: |

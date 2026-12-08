@@ -1,10 +1,16 @@
 import { FetchHttpClient } from '@crawlee/http-client';
 import type { CrawleeLogger, IHttpClient, ISession } from '@crawlee/types';
-import type { Robot } from 'robots-parser';
 import robotsParser from 'robots-parser';
 
 import { Sitemap } from './sitemap.js';
 import { type EnqueueStrategy, filterUrl } from './url.js';
+
+// Not imported from robots-parser: 3.1 stopped exporting `Robot`
+interface Robot {
+    isAllowed(url: string, ua?: string): boolean | undefined;
+    getSitemaps(): string[];
+    getCrawlDelay(ua?: string): number | undefined;
+}
 
 export interface RobotsTxtFileSitemapsOptions {
     /**
@@ -35,16 +41,11 @@ export interface RobotsTxtFileSitemapsOptions {
  */
 export class RobotsTxtFile {
     #url: string;
-    #robots: Pick<Robot, 'isAllowed' | 'getSitemaps' | 'getCrawlDelay'>;
+    #robots: Robot;
     #proxyUrl?: string;
     #logger?: CrawleeLogger;
 
-    private constructor(
-        url: string,
-        robots: Pick<Robot, 'isAllowed' | 'getSitemaps' | 'getCrawlDelay'>,
-        proxyUrl?: string,
-        logger?: CrawleeLogger,
-    ) {
+    private constructor(url: string, robots: Robot, proxyUrl?: string, logger?: CrawleeLogger) {
         this.#url = url;
         this.#robots = robots;
         this.#proxyUrl = proxyUrl;
