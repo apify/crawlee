@@ -1059,8 +1059,8 @@ importers:
         specifier: ^21.3.4
         version: 21.3.4(supports-color@8.1.1)
       robots-parser:
-        specifier: 3.0.1
-        version: 3.0.1
+        specifier: 3.1.2
+        version: 3.1.2
       sax:
         specifier: ^1.6.1
         version: 1.6.1
@@ -10860,8 +10860,8 @@ packages:
     engines: {node: 20 || >=22}
     hasBin: true
 
-  robots-parser@3.0.1:
-    resolution: {integrity: sha512-s+pyvQeIKIZ0dx5iJiQk1tPLJAWln39+MI5jtM8wnyws+G5azk+dMnMX0qfbqNetKKNgcWWOdi0sfm+FbQbgdQ==}
+  robots-parser@3.1.2:
+    resolution: {integrity: sha512-smea6j7PZr2EACspuJLX6wlA1OfRSYcLjmMPiQOttvXaSjju8NLfi5xScYYM2tqz0011OUOYO+QDiLD1Z53UgA==}
     engines: {node: '>=10.0.0'}
 
   robust-predicates@3.0.3:
@@ -24369,7 +24369,7 @@ snapshots:
       glob: 14.0.7
       package-json-from-dist: 1.0.1
 
-  robots-parser@3.0.1: {}
+  robots-parser@3.1.2: {}
 
   robust-predicates@3.0.3: {}
 
