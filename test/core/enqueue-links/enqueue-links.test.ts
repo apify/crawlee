@@ -600,6 +600,34 @@ describe('enqueueLinks()', () => {
                 expect(enqueued[1].userData).toEqual({ label: 'global-label' });
             });
 
+            test('transformRequestFunction changes to the global userData stay with their own request', async () => {
+                const { enqueued, requestQueue } = await createRequestQueueMock();
+                const userData = { source: 'listing' };
+
+                await runCheerioEnqueueLinks(
+                    {
+                        selector: '.click',
+                        include: [/example\.com/],
+                        userData,
+                        transformRequestFunction: (request) => {
+                            if (request.url.includes('/a/b/first')) {
+                                request.label = 'DETAIL';
+                                request.userData!.position = 1;
+                            }
+                            return request;
+                        },
+                    },
+                    { requestManager: requestQueue },
+                );
+
+                expect(enqueued).toHaveLength(2);
+                expect(enqueued[0].url).toBe('https://example.com/a/b/first');
+                expect(enqueued[0].userData).toEqual({ source: 'listing', label: 'DETAIL', position: 1 });
+                expect(enqueued[1].url).toBe('https://example.com/a/b/third');
+                expect(enqueued[1].userData).toEqual({ source: 'listing' });
+                expect(userData).toEqual({ source: 'listing' });
+            });
+
             test('transformRequestFunction can override global label for all requests', async () => {
                 const { enqueued, requestQueue } = await createRequestQueueMock();
 

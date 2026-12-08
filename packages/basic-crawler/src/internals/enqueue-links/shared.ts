@@ -275,7 +275,9 @@ export function createRequestOptions(
             if (!isAbsoluteUrl(requestOptions.url)) {
                 requestOptions.url = new URL(requestOptions.url, options.baseUrl).href;
             }
-            requestOptions.userData ??= options.userData ?? {};
+            // A copy per request, so that `transformRequestFunction` can change one request's `userData`
+            // without changing it for the other requests and for the caller.
+            requestOptions.userData ??= { ...options.userData };
 
             if (typeof options.label === 'string') {
                 requestOptions.userData = {
