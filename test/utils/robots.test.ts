@@ -167,7 +167,7 @@ describe('RobotsTxtFile', () => {
     });
 
     it('parses allow/deny directives from explicitly provided robots.txt contents', async () => {
-        const contents = `User-agent: *',
+        const contents = `User-agent: *
 Disallow: *deny_all/
 crawl-delay: 10
 User-agent: Googlebot
@@ -176,6 +176,6 @@ Disallow: *deny_googlebot/`;
         expect(robots.isAllowed('http://not-exists.com/something/page.html')).toBe(true);
         expect(robots.isAllowed('http://not-exists.com/deny_googlebot/page.html')).toBe(true);
         expect(robots.isAllowed('http://not-exists.com/deny_googlebot/page.html', 'Googlebot')).toBe(false);
-        expect(robots.isAllowed('http://not-exists.com/deny_all/page.html')).toBe(true);
+        expect(robots.isAllowed('http://not-exists.com/deny_all/page.html')).toBe(false);
     });
 });
