@@ -139,7 +139,7 @@ export class FileDownload extends BasicCrawler<FileDownloadCrawlingContext> {
 
         const { type, charset: encoding } = parseContentTypeFromResponse(response);
 
-        context.request.url = response.url;
+        context.request.loadedUrl = response.url;
 
         const { response: trackedResponse, bodyDrained, stop } = trackBodyConsumption(response);
 
