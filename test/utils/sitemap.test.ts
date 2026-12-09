@@ -1206,4 +1206,111 @@ describe('discoverValidSitemaps', () => {
         expect(urls).toEqual(['http://slow-site.com/sitemap.xml']);
         expect(elapsed).toBeLessThan(2_000);
     });
+
+    it('skips HEAD probe for well-known sitemap already listed in robots.txt', async () => {
+        const scope = nock('http://sitemap-discovery.com')
+            .get('/robots.txt')
+            .reply(200, 'Sitemap: http://sitemap-discovery.com/sitemap.xml')
+            .head('/sitemap.txt')
+            .reply(404, '')
+            .head('/sitemap_index.xml')
+            .reply(404, '');
+
+        const httpClient = new FetchHttpClient();
+        const sendRequestSpy = vitest.spyOn(httpClient, 'sendRequest');
+
+        const urls = [];
+        for await (const url of discoverValidSitemaps(['http://sitemap-discovery.com'], { httpClient })) {
+            urls.push(url);
+        }
+
+        expect(urls).toEqual(['http://sitemap-discovery.com/sitemap.xml']);
+        expect(scope.isDone()).toBe(true);
+        const requestedMethodsAndUrls = sendRequestSpy.mock.calls.map(([req]) => `${req.method} ${req.url}`);
+        expect(requestedMethodsAndUrls).not.toContain('HEAD http://sitemap-discovery.com/sitemap.xml');
+        expect(requestedMethodsAndUrls).toContain('HEAD http://sitemap-discovery.com/sitemap.txt');
+        expect(requestedMethodsAndUrls).toContain('HEAD http://sitemap-discovery.com/sitemap_index.xml');
+    });
+
+    it('skips all guessed HEAD probes when robots.txt already lists all well-known paths', async () => {
+        const scope = nock('http://sitemap-discovery.com')
+            .get('/robots.txt')
+            .reply(
+                200,
+                [
+                    'Sitemap: http://sitemap-discovery.com/sitemap.xml',
+                    'Sitemap: http://sitemap-discovery.com/sitemap.txt',
+                    'Sitemap: http://sitemap-discovery.com/sitemap_index.xml',
+                ].join('\n'),
+            );
+
+        const httpClient = new FetchHttpClient();
+        const sendRequestSpy = vitest.spyOn(httpClient, 'sendRequest');
+
+        const urls = [];
+        for await (const url of discoverValidSitemaps(['http://sitemap-discovery.com'], { httpClient })) {
+            urls.push(url);
+        }
+
+        expect(urls).toEqual([
+            'http://sitemap-discovery.com/sitemap.xml',
+            'http://sitemap-discovery.com/sitemap.txt',
+            'http://sitemap-discovery.com/sitemap_index.xml',
+        ]);
+        expect(scope.isDone()).toBe(true);
+        expect(sendRequestSpy.mock.calls.map(([req]) => `${req.method} ${req.url}`)).toEqual([
+            'GET http://sitemap-discovery.com/robots.txt',
+        ]);
+    });
+
+    it('still probes remaining well-known paths when robots.txt lists one well-known path', async () => {
+        const scope = nock('http://sitemap-discovery.com')
+            .get('/robots.txt')
+            .reply(200, 'Sitemap: http://sitemap-discovery.com/sitemap.xml')
+            .head('/sitemap.txt')
+            .reply(404, '')
+            .head('/sitemap_index.xml')
+            .reply(200, '');
+
+        const httpClient = new FetchHttpClient();
+        const sendRequestSpy = vitest.spyOn(httpClient, 'sendRequest');
+
+        const urls = [];
+        for await (const url of discoverValidSitemaps(['http://sitemap-discovery.com'], { httpClient })) {
+            urls.push(url);
+        }
+
+        expect(urls).toEqual([
+            'http://sitemap-discovery.com/sitemap.xml',
+            'http://sitemap-discovery.com/sitemap_index.xml',
+        ]);
+        expect(scope.isDone()).toBe(true);
+        expect(sendRequestSpy.mock.calls.map(([req]) => `${req.method} ${req.url}`)).not.toContain(
+            'HEAD http://sitemap-discovery.com/sitemap.xml',
+        );
+    });
+
+    it('matches robots.txt sitemaps canonically when host casing differs', async () => {
+        const scope = nock('http://sitemap-discovery.com')
+            .get('/robots.txt')
+            .reply(200, 'Sitemap: http://SITEMAP-DISCOVERY.COM/sitemap.xml')
+            .head('/sitemap.txt')
+            .reply(404, '')
+            .head('/sitemap_index.xml')
+            .reply(404, '');
+
+        const httpClient = new FetchHttpClient();
+        const sendRequestSpy = vitest.spyOn(httpClient, 'sendRequest');
+
+        const urls = [];
+        for await (const url of discoverValidSitemaps(['http://sitemap-discovery.com'], { httpClient })) {
+            urls.push(url);
+        }
+
+        expect(urls).toEqual(['http://SITEMAP-DISCOVERY.COM/sitemap.xml']);
+        expect(scope.isDone()).toBe(true);
+        expect(sendRequestSpy.mock.calls.map(([req]) => `${req.method} ${req.url}`)).not.toContain(
+            'HEAD http://sitemap-discovery.com/sitemap.xml',
+        );
+    });
 });
