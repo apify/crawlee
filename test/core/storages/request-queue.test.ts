@@ -402,6 +402,16 @@ describe('RequestQueue remote', () => {
         expect(second.sessionId).toBeUndefined();
     });
 
+    test('the `label` option does not write into the userData object the request was created from', () => {
+        const userData: Record<string, unknown> = { source: 'listing' };
+        const detail = new Request({ url: 'http://example.com/1', userData, label: 'DETAIL' });
+        const other = new Request({ url: 'http://example.com/2', userData });
+
+        expect(detail.label).toBe('DETAIL');
+        expect(other.label).toBeUndefined();
+        expect(userData).toEqual({ source: 'listing' });
+    });
+
     describe('setExpectedRequestProcessingTime', () => {
         test('forwards the value to the client, but only ever raises it', async () => {
             const queue = await RequestQueue.open();
