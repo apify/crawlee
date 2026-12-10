@@ -98,7 +98,7 @@
         "@vitest/coverage-v8": "^5.1.2",
         "apify": "*",
         "apify-node-curl-impersonate": "^1.0.33",
-        "apify-test-tools": "github:apify/apify-test-tools#f768dba6c464564469984040731ac376109bd7ee",
+        "apify-test-tools": "github:apify/apify-test-tools#d72da68ea0ca818507392824e95b78a081b0f655",
         "basic-auth-parser": "^0.0.2",
         "body-parser": "^2.4.0",
         "camoufox": "^0.5.9",
