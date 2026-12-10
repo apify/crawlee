@@ -8,7 +8,8 @@ workflows:
         - 'github/gh-actions-lock@verify/v0.5.1'
     '.github/workflows/check-pr-title.yml':
         - 'apify/actions@v1.14.0'
-    '.github/workflows/deploy-nginx.yml': []
+    '.github/workflows/deploy-nginx.yml':
+        - 'apify/actions@v1.14.0'
     '.github/workflows/docs.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/configure-pages@v6.0.0'

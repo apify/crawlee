@@ -55,6 +55,15 @@ jobs:
             -   name: Deploy artifact to GitHub Pages
                 uses: actions/deploy-pages@v5.0.1
 
+            -   name: Get Docs Deployer token
+                id: app-token
+                uses: apify/actions/get-github-app-token@v1.14.0
+                with:
+                    app: apify-docs-deployer
+                    repositories: apify-docs-private
+                    permissions: |
+                        actions: write
+
             -   name: Invalidate CloudFront cache
                 run: |
                     gh workflow run invalidate-cloudfront.yml \
@@ -62,4 +71,4 @@ jobs:
                         --field deployment=crawlee-web
                     echo "✅ CloudFront cache invalidation workflow triggered successfully"
                 env:
-                    GITHUB_TOKEN: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                    GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
