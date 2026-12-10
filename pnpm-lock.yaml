@@ -386,8 +386,8 @@ importers:
         specifier: ^2.2.0
         version: 2.2.0(supports-color@8.1.1)
       puppeteer:
-        specifier: 26.0.0
-        version: 26.0.0(bufferutil@4.2.0)
+        specifier: 26.1.0
+        version: 26.1.0(bufferutil@4.2.0)
       rimraf:
         specifier: ^6.1.4
         version: 6.1.4
@@ -468,10 +468,10 @@ importers:
         version: 4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1)
       puppeteer-extra:
         specifier: ^3.3.6
-        version: 3.3.6(puppeteer-core@26.0.0(bufferutil@4.2.0))(puppeteer@26.0.0(bufferutil@4.2.0))(supports-color@8.1.1)
+        version: 3.3.6(puppeteer-core@26.1.0(bufferutil@4.2.0))(puppeteer@26.1.0(bufferutil@4.2.0))(supports-color@8.1.1)
       puppeteer-extra-plugin-stealth:
         specifier: ^2.11.2
-        version: 2.11.2(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.0.0(bufferutil@4.2.0))(puppeteer@26.0.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
+        version: 2.11.2(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.1.0(bufferutil@4.2.0))(puppeteer@26.1.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
       winston:
         specifier: ^3.19.0
         version: 3.19.0
@@ -560,7 +560,7 @@ importers:
         version: 1.65.2
       puppeteer:
         specifier: '*'
-        version: 26.0.0(bufferutil@4.2.0)
+        version: 26.1.0(bufferutil@4.2.0)
       tslib:
         specifier: ^2.9.1
         version: 2.9.1
@@ -587,7 +587,7 @@ importers:
         version: 3.0.0
       fingerprint-injector:
         specifier: ^3.0.0
-        version: 3.0.0(playwright@1.65.2)(puppeteer@26.0.0(bufferutil@4.2.0))
+        version: 3.0.0(playwright@1.65.2)(puppeteer@26.1.0(bufferutil@4.2.0))
       lodash.merge:
         specifier: ^4.6.2
         version: 4.6.2
@@ -605,7 +605,7 @@ importers:
         version: 2.7.1(supports-color@8.1.1)
       puppeteer:
         specifier: '*'
-        version: 26.0.0(bufferutil@4.2.0)
+        version: 26.1.0(bufferutil@4.2.0)
       quick-lru:
         specifier: ^8.0.0
         version: 8.0.0
@@ -770,7 +770,7 @@ importers:
         version: 1.65.2
       puppeteer:
         specifier: '*'
-        version: 26.0.0(bufferutil@4.2.0)
+        version: 26.1.0(bufferutil@4.2.0)
       tslib:
         specifier: ^2.9.1
         version: 2.9.1
@@ -975,7 +975,7 @@ importers:
         version: 3.8.0
       puppeteer:
         specifier: '*'
-        version: 26.0.0(bufferutil@4.2.0)
+        version: 26.1.0(bufferutil@4.2.0)
       tslib:
         specifier: ^2.9.1
         version: 2.9.1
@@ -6822,8 +6822,8 @@ packages:
   devtools-protocol@0.0.1464554:
     resolution: {integrity: sha512-CAoP3lYfwAGQTaAXYvA6JZR0fjGUb7qec1qf4mToyoH2TZgUFeIqYcjh6f9jNuhHfuZiEdH+PONHYrLhRQX6aw==}
 
-  devtools-protocol@0.0.1724436:
-    resolution: {integrity: sha512-GcO1782pvzpmY4pQO1zjr8WZ95Wv8GodOs0v5J9QWwLGulTzfYIYECEd9iUsnqJmcehu+VMKxZquvjY8T2jhAA==}
+  devtools-protocol@0.0.1734725:
+    resolution: {integrity: sha512-MR4wa1X950I/Xah+jSm5WyquFKm/7vWX1tzTCxqDlu2Oxb7sGHkZ3kMk/xKpCbJt1iwSvKTxwV6PSnJNw73Xqg==}
 
   devtools-protocol@0.0.1748923:
     resolution: {integrity: sha512-KFwlaWIdfsMyRIk/FHx7bJ7MPHPTnbF7z+uUla5TNSnBx//uTOxsGPQp+obZPJR98ilw5lTd7xgGbcgiNUludg==}
@@ -10458,8 +10458,8 @@ packages:
     resolution: {integrity: sha512-cHArnywCiAAVXa3t4GGL2vttNxh7GqXtIYGym99egkNJ3oG//wL9LkvO4WE8W1TJe95t1F1ocu9X4xWaGsOKOA==}
     engines: {node: '>=18'}
 
-  puppeteer-core@26.0.0:
-    resolution: {integrity: sha512-GNnGKv4g7uXepoXMsQGt8ghgongs9MKF/lzN5RDlbpEY0IOY9G46NfHZmw1IcEUyB9ufeAZh+PZ6NdvJkHzvBQ==}
+  puppeteer-core@26.1.0:
+    resolution: {integrity: sha512-zDIIi8ja5hGSg4uujrrUELLe2neNDSwRIdmzRCjVMGyUJyf72cpMxYvVZUW8PG1mjQSaflcBM++4aZe4ZRIOrA==}
     engines: {node: '>=22.12.0'}
 
   puppeteer-extra-plugin-stealth@2.11.2:
@@ -10525,8 +10525,8 @@ packages:
       puppeteer-core:
         optional: true
 
-  puppeteer@26.0.0:
-    resolution: {integrity: sha512-68uLqSYpk1DZ2sSjmlrmnPIACEbyRYSyuKOhl0pCFXcR49wZ5YzaAHBdBnUMwOGj4JBQZcuzWg0+Xz9MLy5F0w==}
+  puppeteer@26.1.0:
+    resolution: {integrity: sha512-Jrw9dAKNSF59GE8uLPeb1ep6YVnXQSGVtoLcETh4EzZgr/s0fwA1PAUov3rwlQqmN1fGOticlpU8lNJCJxeP+A==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -18418,9 +18418,9 @@ snapshots:
       zod: 3.23.8
     optional: true
 
-  chromium-bidi@157.0.8090-0(devtools-protocol@0.0.1724436):
+  chromium-bidi@157.0.8090-0(devtools-protocol@0.0.1734725):
     dependencies:
-      devtools-protocol: 0.0.1724436
+      devtools-protocol: 0.0.1734725
       mitt: 3.0.1
       zod: 4.6.7
 
@@ -19178,7 +19178,7 @@ snapshots:
 
   devtools-protocol@0.0.1464554: {}
 
-  devtools-protocol@0.0.1724436: {}
+  devtools-protocol@0.0.1734725: {}
 
   devtools-protocol@0.0.1748923: {}
 
@@ -20099,13 +20099,13 @@ snapshots:
       header-generator: 3.0.0
       tslib: 2.9.1
 
-  fingerprint-injector@3.0.0(playwright@1.65.2)(puppeteer@26.0.0(bufferutil@4.2.0)):
+  fingerprint-injector@3.0.0(playwright@1.65.2)(puppeteer@26.1.0(bufferutil@4.2.0)):
     dependencies:
       fingerprint-generator: 3.0.0
       tslib: 2.9.1
     optionalDependencies:
       playwright: 1.65.2
-      puppeteer: 26.0.0(bufferutil@4.2.0)
+      puppeteer: 26.1.0(bufferutil@4.2.0)
 
   flat-cache@3.2.0:
     dependencies:
@@ -23860,11 +23860,11 @@ snapshots:
       - yauzl
     optional: true
 
-  puppeteer-core@26.0.0(bufferutil@4.2.0):
+  puppeteer-core@26.1.0(bufferutil@4.2.0):
     dependencies:
       '@puppeteer/browsers': 3.3.1
-      chromium-bidi: 157.0.8090-0(devtools-protocol@0.0.1724436)
-      devtools-protocol: 0.0.1724436
+      chromium-bidi: 157.0.8090-0(devtools-protocol@0.0.1734725)
+      devtools-protocol: 0.0.1734725
       typed-query-selector: 2.12.4
       webdriver-bidi-protocol: 1.0.2
       ws: 8.23.1(bufferutil@4.2.0)
@@ -23874,70 +23874,70 @@ snapshots:
       - utf-8-validate
       - yauzl
 
-  puppeteer-extra-plugin-stealth@2.11.2(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.0.0(bufferutil@4.2.0))(puppeteer@26.0.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
+  puppeteer-extra-plugin-stealth@2.11.2(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.1.0(bufferutil@4.2.0))(puppeteer@26.1.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:
       debug: 4.4.3(supports-color@8.1.1)
-      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.0.0(bufferutil@4.2.0))(puppeteer@26.0.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
-      puppeteer-extra-plugin-user-preferences: 2.4.1(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.0.0(bufferutil@4.2.0))(puppeteer@26.0.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
+      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.1.0(bufferutil@4.2.0))(puppeteer@26.1.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
+      puppeteer-extra-plugin-user-preferences: 2.4.1(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.1.0(bufferutil@4.2.0))(puppeteer@26.1.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
     optionalDependencies:
       playwright-extra: 4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1)
-      puppeteer-extra: 3.3.6(puppeteer-core@26.0.0(bufferutil@4.2.0))(puppeteer@26.0.0(bufferutil@4.2.0))(supports-color@8.1.1)
+      puppeteer-extra: 3.3.6(puppeteer-core@26.1.0(bufferutil@4.2.0))(puppeteer@26.1.0(bufferutil@4.2.0))(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer-extra-plugin-user-data-dir@2.4.1(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.0.0(bufferutil@4.2.0))(puppeteer@26.0.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
+  puppeteer-extra-plugin-user-data-dir@2.4.1(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.1.0(bufferutil@4.2.0))(puppeteer@26.1.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:
       debug: 4.4.3(supports-color@8.1.1)
       fs-extra: 10.1.0
-      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.0.0(bufferutil@4.2.0))(puppeteer@26.0.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
+      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.1.0(bufferutil@4.2.0))(puppeteer@26.1.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
       rimraf: 3.0.2
     optionalDependencies:
       playwright-extra: 4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1)
-      puppeteer-extra: 3.3.6(puppeteer-core@26.0.0(bufferutil@4.2.0))(puppeteer@26.0.0(bufferutil@4.2.0))(supports-color@8.1.1)
+      puppeteer-extra: 3.3.6(puppeteer-core@26.1.0(bufferutil@4.2.0))(puppeteer@26.1.0(bufferutil@4.2.0))(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer-extra-plugin-user-preferences@2.4.1(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.0.0(bufferutil@4.2.0))(puppeteer@26.0.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
+  puppeteer-extra-plugin-user-preferences@2.4.1(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.1.0(bufferutil@4.2.0))(puppeteer@26.1.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:
       debug: 4.4.3(supports-color@8.1.1)
       deepmerge: 4.3.1
-      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.0.0(bufferutil@4.2.0))(puppeteer@26.0.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
-      puppeteer-extra-plugin-user-data-dir: 2.4.1(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.0.0(bufferutil@4.2.0))(puppeteer@26.0.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
+      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.1.0(bufferutil@4.2.0))(puppeteer@26.1.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
+      puppeteer-extra-plugin-user-data-dir: 2.4.1(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.1.0(bufferutil@4.2.0))(puppeteer@26.1.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
     optionalDependencies:
       playwright-extra: 4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1)
-      puppeteer-extra: 3.3.6(puppeteer-core@26.0.0(bufferutil@4.2.0))(puppeteer@26.0.0(bufferutil@4.2.0))(supports-color@8.1.1)
+      puppeteer-extra: 3.3.6(puppeteer-core@26.1.0(bufferutil@4.2.0))(puppeteer@26.1.0(bufferutil@4.2.0))(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer-extra-plugin@3.2.3(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.0.0(bufferutil@4.2.0))(puppeteer@26.0.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
+  puppeteer-extra-plugin@3.2.3(playwright-extra@4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.1.0(bufferutil@4.2.0))(puppeteer@26.1.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:
       '@types/debug': 4.1.13
       debug: 4.4.3(supports-color@8.1.1)
       merge-deep: 3.0.3
     optionalDependencies:
       playwright-extra: 4.3.6(playwright-core@1.65.2)(playwright@1.65.2)(supports-color@8.1.1)
-      puppeteer-extra: 3.3.6(puppeteer-core@26.0.0(bufferutil@4.2.0))(puppeteer@26.0.0(bufferutil@4.2.0))(supports-color@8.1.1)
+      puppeteer-extra: 3.3.6(puppeteer-core@26.1.0(bufferutil@4.2.0))(puppeteer@26.1.0(bufferutil@4.2.0))(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer-extra@3.3.6(puppeteer-core@26.0.0(bufferutil@4.2.0))(puppeteer@26.0.0(bufferutil@4.2.0))(supports-color@8.1.1):
+  puppeteer-extra@3.3.6(puppeteer-core@26.1.0(bufferutil@4.2.0))(puppeteer@26.1.0(bufferutil@4.2.0))(supports-color@8.1.1):
     dependencies:
       '@types/debug': 4.1.13
       debug: 4.4.3(supports-color@8.1.1)
       deepmerge: 4.3.1
     optionalDependencies:
-      puppeteer: 26.0.0(bufferutil@4.2.0)
-      puppeteer-core: 26.0.0(bufferutil@4.2.0)
+      puppeteer: 26.1.0(bufferutil@4.2.0)
+      puppeteer-core: 26.1.0(bufferutil@4.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer@26.0.0(bufferutil@4.2.0):
+  puppeteer@26.1.0(bufferutil@4.2.0):
     dependencies:
       '@puppeteer/browsers': 3.3.1
-      chromium-bidi: 157.0.8090-0(devtools-protocol@0.0.1724436)
-      devtools-protocol: 0.0.1724436
+      chromium-bidi: 157.0.8090-0(devtools-protocol@0.0.1734725)
+      devtools-protocol: 0.0.1734725
       lilconfig: 3.1.5
-      puppeteer-core: 26.0.0(bufferutil@4.2.0)
+      puppeteer-core: 26.1.0(bufferutil@4.2.0)
       typed-query-selector: 2.12.4
     transitivePeerDependencies:
       - bufferutil
