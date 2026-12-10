@@ -168,7 +168,7 @@ export abstract class BaseHttpClient implements IHttpClient {
             nextMethod = 'GET';
             nextBody = null;
         } else if (currentRequest.body !== null) {
-            // Not replayed once an earlier redirect switched the method to GET and dropped the body
+            // `currentRequest.body` is null once an earlier redirect switched the method to GET and dropped the body
             const clonedRequest = initialRequest.clone();
             nextBody = clonedRequest.body;
         }
