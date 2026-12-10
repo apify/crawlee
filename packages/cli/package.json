@@ -47,7 +47,7 @@
     "dependencies": {
         "@crawlee/templates": "4.0.0",
         "@crawlee/upgrade": "4.0.0",
-        "@inquirer/prompts": "^8.8.2",
+        "@inquirer/prompts": "^9.0.0",
         "ansi-colors": "^4.1.3",
         "tslib": "^2.9.1",
         "yargs": "^18.2.0"
