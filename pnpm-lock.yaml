@@ -326,8 +326,8 @@ importers:
         specifier: ^1.0.34
         version: 1.0.34
       apify-test-tools:
-        specifier: github:apify/apify-test-tools#d72da68ea0ca818507392824e95b78a081b0f655
-        version: https://codeload.github.com/apify/apify-test-tools/tar.gz/d72da68ea0ca818507392824e95b78a081b0f655(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)(typescript@7.0.2)(vitest@5.1.2)
+        specifier: github:apify/apify-test-tools#499bd096299fedebff5f9b685472fd28a469c7cd
+        version: https://codeload.github.com/apify/apify-test-tools/tar.gz/499bd096299fedebff5f9b685472fd28a469c7cd(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)(typescript@7.0.2)(vitest@5.1.2)
       basic-auth-parser:
         specifier: ^0.0.2
         version: 0.0.2
@@ -5930,8 +5930,8 @@ packages:
   apify-node-curl-impersonate@1.0.34:
     resolution: {integrity: sha512-oDwOAnmUEqmcEKB+9WJ+Jc14r8OU+hubFYfiKPrggjMj1NlZ9iR2u9IkYUhs1pyB9MuS3gsK5oYGQoKPM+nb8w==}
 
-  apify-test-tools@https://codeload.github.com/apify/apify-test-tools/tar.gz/d72da68ea0ca818507392824e95b78a081b0f655:
-    resolution: {gitHosted: true, integrity: sha512-gDh8g+DycGPDGD1Mm6thRk8rfZ+hJnbH/5NlKzqGnYXkJq1anMmObIl7D77f7AxJvMXXHsxy0oXOqQrrN7XFkg==, tarball: https://codeload.github.com/apify/apify-test-tools/tar.gz/d72da68ea0ca818507392824e95b78a081b0f655}
+  apify-test-tools@https://codeload.github.com/apify/apify-test-tools/tar.gz/499bd096299fedebff5f9b685472fd28a469c7cd:
+    resolution: {gitHosted: true, integrity: sha512-K9bBuP/dHzzXGDA8LIUKoHz2J6qA+a5AppqWd8O5yJrwNE+rNnuwq9LlokCU+P+1SZDpogrlZIyGYM3T/HlJJQ==, tarball: https://codeload.github.com/apify/apify-test-tools/tar.gz/499bd096299fedebff5f9b685472fd28a469c7cd}
     version: 1.0.1
     engines: {node: ^22.12.0 || ^24.0.0 || >=26.0.0}
     hasBin: true
@@ -18438,7 +18438,7 @@ snapshots:
 
   apify-node-curl-impersonate@1.0.34: {}
 
-  apify-test-tools@https://codeload.github.com/apify/apify-test-tools/tar.gz/d72da68ea0ca818507392824e95b78a081b0f655(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)(typescript@7.0.2)(vitest@5.1.2):
+  apify-test-tools@https://codeload.github.com/apify/apify-test-tools/tar.gz/499bd096299fedebff5f9b685472fd28a469c7cd(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)(typescript@7.0.2)(vitest@5.1.2):
     dependencies:
       '@apify/consts': 3.3.1
       '@crawlee/fs-storage-native': 0.2.2
