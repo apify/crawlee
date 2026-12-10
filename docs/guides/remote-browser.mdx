@@ -2,7 +2,7 @@
 id: remote-browser
 title: "Remote browser services"
 sidebar_label: "Remote browsers"
-description: Connect Crawlee crawlers to remote browser services like Browser Use, Browserbase, Browserless, or Steel.
+description: Connect Crawlee crawlers to remote browser services like Browser Use, Browserbase, Browserless, Steel, or TinyFish.
 ---
 
 import ApiLink from '@site/src/components/ApiLink';
@@ -12,7 +12,7 @@ import RemoteBrowserConfigSource from '!!raw-loader!./remote-browser-config.ts';
 import RemoteBrowserProviderSource from '!!raw-loader!./remote-browser-provider.ts';
 import RemoteBrowserPuppeteerSource from '!!raw-loader!./remote-browser-puppeteer.ts';
 
-Instead of launching a local browser, Crawlee can connect to a remote browser service like [Browser Use](https://browser-use.com/), [Browserbase](https://browserbase.com/), [Browserless](https://browserless.io/), [Steel](https://steel.dev/), or any service that exposes a WebSocket/CDP endpoint. The crawler manages session rotation and the request lifecycle the same way it does locally — only the browser itself runs elsewhere.
+Instead of launching a local browser, Crawlee can connect to a remote browser service like [Browser Use](https://browser-use.com/), [Browserbase](https://browserbase.com/), [Browserless](https://browserless.io/), [Steel](https://steel.dev/), [TinyFish](https://www.tinyfish.ai/), or any service that exposes a WebSocket/CDP endpoint. The crawler manages session rotation and the request lifecycle the same way it does locally — only the browser itself runs elsewhere.
 
 Use this when you need IPs in specific regions, want to offload CPU/memory from your runner, or need stealth features the service provides.
 
@@ -45,6 +45,8 @@ Point the pool at the local endpoint with `endpoint: 'ws://localhost:3000'`.
 For services with a session-create / session-release lifecycle, extend <ApiLink to="browser-pool/class/RemoteBrowserProvider">`RemoteBrowserProvider`</ApiLink> and pass the instance as the `endpoint`. `connect()` runs once per browser launch and returns the connection URL plus an optional `context` object passed back to `release()`. `maxOpenBrowsers` set on the provider is adopted by the crawler's pool.
 
 <CodeBlock language="ts" title="src/main.ts">{RemoteBrowserProviderSource}</CodeBlock>
+
+Other services with a session API work the same way. For example, with [TinyFish](https://docs.tinyfish.ai/browser-api/reference), `connect()` creates a session with `POST https://api.browser.tinyfish.ai` and returns the `cdp_url` from the response, and `release()` ends it with `DELETE https://api.browser.tinyfish.ai/{session_id}`. Both calls take an `X-API-Key` header. A TinyFish session holds one browser context, so give each page its own session: pass the provider to <ApiLink to="playwright-crawler/function/playwrightBrowserPool">`playwrightBrowserPool()`</ApiLink> with `maxOpenPagesPerBrowser: 1` and `retireBrowserAfterPageCount: 1`.
 
 ## Puppeteer
 
