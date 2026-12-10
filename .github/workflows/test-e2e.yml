@@ -26,7 +26,7 @@ jobs:
             -   name: Use Node.js 24
                 uses: actions/setup-node@v7.2.0
                 with:
-                    node-version: 24
+                    node-version: 26
                     package-manager-cache: false
 
             -   name: Turbo cache
@@ -38,7 +38,7 @@ jobs:
                     restore-keys: |
                         turbo-${{ github.job }}-${{ github.ref_name }}-
 
-            -   uses: apify/actions/pnpm-install@v1.10.0
+            -   uses: apify/actions/pnpm-install@v1.12.0
 
             -   name: Build
                 run: pnpm ci:build

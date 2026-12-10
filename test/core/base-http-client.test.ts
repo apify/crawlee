@@ -180,6 +180,10 @@ describe('BaseHttpClient credentials on redirects', () => {
                 res.writeHead(302, { location: `${targetUrl}/echo` }).end();
             } else if (pathname === '/same-origin') {
                 res.writeHead(302, { location: '/echo' }).end();
+            } else if (pathname === '/with-body') {
+                res.writeHead(302, { 'location': '/echo', 'content-type': 'text/html' }).end(
+                    '<html><body>Moved <a href="/echo">here</a></body></html>',
+                );
             } else if (pathname === '/set-cookie') {
                 res.writeHead(302, { 'location': '/echo', 'set-cookie': 'session=new' }).end();
             } else {
@@ -209,6 +213,44 @@ describe('BaseHttpClient credentials on redirects', () => {
 
         expect(response.status).toBe(302);
         expect(response.headers.get('location')).toBe('/echo');
+    });
+
+    describe('redirect response bodies', () => {
+        class CapturingHttpClient extends FetchHttpClient {
+            responses: Response[] = [];
+
+            protected override async fetch(
+                request: Request,
+                options?: RequestInit & CustomFetchOptions,
+            ): Promise<Response> {
+                const response = await super.fetch(request, options);
+                this.responses.push(response);
+                return response;
+            }
+        }
+
+        test('releases the body of a redirect response it follows', async () => {
+            const client = new CapturingHttpClient();
+
+            const response = await client.sendRequest(new Request(`${redirectorUrl}/with-body`));
+
+            expect(response.status).toBe(200);
+            expect(client.responses.map((r) => r.status)).toEqual([302, 200]);
+            expect(client.responses[0].bodyUsed).toBe(true);
+            expect(client.responses[1].bodyUsed).toBe(false);
+        });
+
+        test("leaves the body of a redirect response returned with `redirect: 'manual'` readable", async () => {
+            const client = new CapturingHttpClient();
+
+            const response = await client.sendRequest(
+                new Request(`${redirectorUrl}/with-body`, { redirect: 'manual' }),
+            );
+
+            expect(response.status).toBe(302);
+            expect(response.bodyUsed).toBe(false);
+            expect(await response.text()).toContain('Moved');
+        });
     });
 
     test("rejects on a redirect for a request with `redirect: 'error'`", async () => {
@@ -392,5 +434,38 @@ describe('BaseHttpClient redirects that keep the request body', () => {
 
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual({ method: 'POST', body: 'hello' });
+    });
+});
+
+describe('BaseHttpClient URL scheme restriction', () => {
+    test.each(['file:///etc/passwd', 'data:text/plain,hello', 'ftp://example.com/file.txt'])(
+        'rejects a request to %s without fetching it',
+        async (target) => {
+            const fetchSpy = vitest.spyOn(httpClient as any, 'fetch');
+
+            try {
+                await expect(httpClient.sendRequest(new Request(target))).rejects.toThrow(/unsupported URL scheme/);
+                expect(fetchSpy).not.toBeCalled();
+            } finally {
+                fetchSpy.mockRestore();
+            }
+        },
+    );
+
+    test('rejects a redirect to a non-http(s) URL', async () => {
+        const redirectServer = http.createServer((_req, res) => {
+            res.statusCode = 302;
+            res.setHeader('location', 'file:///etc/passwd');
+            res.end();
+        });
+
+        await new Promise<void>((r) => redirectServer.listen(r));
+        const redirectUrl = `http://127.0.0.1:${(redirectServer.address() as AddressInfo).port}`;
+
+        try {
+            await expect(httpClient.sendRequest(new Request(redirectUrl))).rejects.toThrow(/unsupported URL scheme/);
+        } finally {
+            await new Promise((r) => redirectServer.close(r));
+        }
     });
 });

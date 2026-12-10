@@ -38,6 +38,17 @@ export interface CustomFetchOptions {
     ignoreTlsErrors?: boolean;
 }
 
+/** URL schemes `sendRequest` fetches, including redirect targets. */
+const ALLOWED_SCHEMES: ReadonlySet<string> = new Set(['http:', 'https:']);
+
+function assertAllowedUrlScheme(url: string): void {
+    const { protocol } = new URL(url);
+
+    if (!ALLOWED_SCHEMES.has(protocol)) {
+        throw new Error(`Invalid request URL '${url}': unsupported URL scheme (only http and https are allowed).`);
+    }
+}
+
 /**
  * Base HTTP client that provides fetch-like `sendRequest` with Crawlee-managed
  * behaviors (redirect handling, proxy and cookie handling). Concrete clients
@@ -199,6 +210,8 @@ export abstract class BaseHttpClient implements IHttpClient {
         currentRequest = initialRequest.clone();
 
         while (true) {
+            assertAllowedUrlScheme(currentRequest.url);
+
             // Like `fetch`, set the jar cookies on a copy, so that the next redirect hop does not inherit them
             const response = await this.fetch(await this.#applyCookies(new Request(currentRequest), cookieJar), {
                 signal,
@@ -215,6 +228,8 @@ export abstract class BaseHttpClient implements IHttpClient {
                 if (initialRequest.redirect === 'manual') {
                     return response;
                 }
+                // Release the unread body, or its connection and any pipe through the abort signal stay open.
+                await response.body?.cancel().catch(() => {});
                 if (initialRequest.redirect === 'error') {
                     throw new Error(`Unexpected redirect while requesting ${currentRequest.url}`);
                 }

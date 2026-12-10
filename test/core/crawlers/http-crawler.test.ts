@@ -14,7 +14,8 @@ import {
     SessionPool,
     ThrottlingRequestManager,
 } from '@crawlee/http';
-import { ResponseWithUrl } from '@crawlee/http-client';
+import type { CustomFetchOptions } from '@crawlee/http-client';
+import { FetchHttpClient, ResponseWithUrl } from '@crawlee/http-client';
 import type { ProxyInfo, SendRequestOptions } from '@crawlee/types';
 import { sleep } from '@crawlee/utils';
 import iconv from 'iconv-lite';
@@ -101,6 +102,33 @@ router.set('/meta-charset-html5', (req, res) => {
     const html = `<html><head><meta charset="windows-1250"></head><body>${text}</body></html>`;
     res.setHeader('content-type', 'text/html'); // no charset in HTTP header
     res.end(iconv.encode(html, 'windows-1250'));
+});
+
+router.set('/header-latin1', (req, res) => {
+    const text = 'caf\u00e9';
+    const html = `<html><head><title>latin1</title></head><body><p>${text}</p></body></html>`;
+    res.setHeader('content-type', 'text/html; charset=latin1');
+    res.end(Buffer.from(html, 'latin1'));
+});
+
+router.set('/header-utf16le', (req, res) => {
+    const text = 'caf\u00e9';
+    const html = `<html><head><title>utf16le</title></head><body><p>${text}</p></body></html>`;
+    res.setHeader('content-type', 'text/html; charset=utf-16le');
+    res.end(Buffer.from(`﻿${html}`, 'utf16le'));
+});
+
+router.set('/header-utf8-bom', (req, res) => {
+    const text = 'café';
+    const html = `<html><head><title>utf8 bom</title></head><body><p>${text}</p></body></html>`;
+    res.setHeader('content-type', 'text/html; charset=utf-8');
+    res.end(Buffer.from(`﻿${html}`, 'utf8'));
+});
+
+router.set('/500-utf16le', (req, res) => {
+    res.statusCode = 500;
+    res.setHeader('content-type', 'text/html; charset=utf-16le');
+    res.end(Buffer.from('café', 'utf16le'));
 });
 
 // the AWS WAF challenge interstitial, as served in October 2026: a `202` with an empty title and no content
@@ -436,6 +464,45 @@ test('decodes charset from HTML5 meta charset attribute when absent in HTTP head
     await crawler.run([`${url}/meta-charset-html5`]);
 
     expect(results[0]).toContain('Žluťoučký kůň');
+});
+
+test.each(['/header-latin1', '/header-utf16le', '/header-utf8-bom'])(
+    'decodes HTML using the Buffer charset in the header: %s',
+    async (path) => {
+        const results: { body: string; text: string }[] = [];
+        const expected = 'caf\u00e9';
+
+        const crawler = new HttpCrawler({
+            maxRequestRetries: 0,
+            requestHandler: async ({ body, parseWithCheerio }) => {
+                const $ = await parseWithCheerio();
+                results.push({ body: body as string, text: $('p').text() });
+            },
+        });
+
+        await crawler.run([`${url}${path}`]);
+
+        expect(results).toHaveLength(1);
+        expect(results[0].body).toMatch(/^<html>/);
+        expect(results[0].body).toContain(expected);
+        expect(results[0].text).toBe(expected);
+    },
+);
+
+test('decodes error responses using the charset in the header', async () => {
+    const errors: string[] = [];
+
+    const crawler = new HttpCrawler({
+        maxRequestRetries: 0,
+        requestHandler: () => {},
+        failedRequestHandler: (_context, error) => {
+            errors.push(error.message);
+        },
+    });
+
+    await crawler.run([`${url}/500-utf16le`]);
+
+    expect(errors).toEqual(['500 - Internal Server Error: café']);
 });
 
 test('handles cookies from redirects', async () => {
@@ -848,6 +915,72 @@ test('works with a custom HttpClient', async () => {
 
     expect(results[0].includes('Schmexample Domain')).toBeTruthy();
     expect(results[1].includes('Schmexample Domain')).toBeTruthy();
+});
+
+describe('stops the download of a body that is never read', () => {
+    const signals = new Map<string, AbortSignal>();
+    class CapturingHttpClient extends FetchHttpClient {
+        protected override async fetch(request: Request, options?: RequestInit & CustomFetchOptions) {
+            if (options?.signal) signals.set(new URL(request.url).pathname, options.signal);
+            return super.fetch(request, options);
+        }
+    }
+
+    beforeEach(() => {
+        signals.clear();
+    });
+
+    test('for an unsupported content type', async () => {
+        router.set('/unsupported-content-type', (req, res) => {
+            res.setHeader('content-type', 'application/pdf');
+            res.end(`%PDF-${'x'.repeat(100_000)}`);
+        });
+
+        const errors: string[] = [];
+        const crawler = new HttpCrawler({
+            maxRequestRetries: 0,
+            httpClient: new CapturingHttpClient(),
+            requestHandler: async () => {},
+            failedRequestHandler: async (_context, error) => {
+                errors.push(error.message);
+            },
+        });
+
+        await crawler.run([`${url}/unsupported-content-type`, `${url}/hello.html`]);
+
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toMatch(/Skipping resource/);
+        expect(signals.get('/unsupported-content-type')?.aborted).toBe(true);
+        expect(signals.get('/hello.html')?.aborted).toBe(false);
+    });
+
+    test('when a post-navigation hook throws', async () => {
+        router.set('/blocked', (req, res) => {
+            res.setHeader('content-type', 'text/html');
+            res.end(`<html><body>${'x'.repeat(100_000)}</body></html>`);
+        });
+
+        const errors: string[] = [];
+        const crawler = new HttpCrawler({
+            maxRequestRetries: 0,
+            httpClient: new CapturingHttpClient(),
+            postNavigationHooks: [
+                ({ request }) => {
+                    if (request.url.endsWith('/blocked')) throw new Error('Blocked');
+                },
+            ],
+            requestHandler: async () => {},
+            failedRequestHandler: async (_context, error) => {
+                errors.push(error.message);
+            },
+        });
+
+        await crawler.run([`${url}/blocked`, `${url}/hello.html`]);
+
+        expect(errors).toEqual(['Blocked']);
+        expect(signals.get('/blocked')?.aborted).toBe(true);
+        expect(signals.get('/hello.html')?.aborted).toBe(false);
+    });
 });
 
 test('forwards the context proxyInfo url to the HttpClient', async () => {

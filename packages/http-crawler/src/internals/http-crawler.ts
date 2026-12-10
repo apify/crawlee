@@ -3,6 +3,7 @@ import util from 'node:util';
 
 import type {
     BasicCrawlerOptions,
+    CleanupRegistrar,
     ConcurrencySystem,
     ConcurrencySystemOptions,
     ContextMiddleware,
@@ -519,8 +520,16 @@ export class HttpCrawler<
             .compose(this.#handleBlockedRequestByContent.bind(this));
     }
 
-    async #prepareHttpRequest(crawlingContext: CrawlingContext): Promise<Partial<CrawlingContextWithResponse>> {
+    async #prepareHttpRequest(
+        crawlingContext: CrawlingContext,
+        onCleanup: CleanupRegistrar,
+    ): Promise<Partial<CrawlingContextWithResponse>> {
         const { request } = crawlingContext;
+
+        // A failed request never reads the rest of the body, so stop its download.
+        onCleanup((error) => {
+            if (error !== undefined) this.#downloadAbortControllers.get(request)?.abort();
+        });
 
         if (request.skipNavigation) {
             return {
@@ -769,8 +778,8 @@ export class HttpCrawler<
         }
 
         if (this.isErrorStatusCode(status)) {
-            const { response: decoded } = this.#encodeResponse(request, response, charset);
-            const body = await decoded.text(); // TODO - this always uses UTF-8 (see https://developer.mozilla.org/en-US/docs/Web/API/Request/text)
+            const { response: decoded, encoding } = this.#encodeResponse(request, response, charset);
+            const body = iconv.decode(Buffer.from(await decoded.arrayBuffer()), encoding);
 
             // Errors are often sent as JSON, so attempt to parse them,
             // despite Accept header being set to text/html.
@@ -805,7 +814,8 @@ export class HttpCrawler<
         const contentType = { type, encoding };
 
         if (HTML_AND_XML_MIME_TYPES.includes(type)) {
-            return { response, contentType, body: await reencodedResponse.text() };
+            const body = iconv.decode(Buffer.from(await reencodedResponse.arrayBuffer()), encoding);
+            return { response, contentType, body };
         }
 
         return {
