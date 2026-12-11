@@ -650,8 +650,17 @@ export async function* discoverValidSitemaps(
         }
     }
 
+    const canonicalizeSitemapUrl = (url: string): string => {
+        try {
+            return new URL(url).toString();
+        } catch {
+            return url;
+        }
+    };
+
     const signal = controller.signal;
     const sitemapUrls = new Set<string>();
+    const canonicalSitemapUrls = new Set<string>();
 
     const addSitemapUrl = (url: string): string | undefined => {
         const sizeBefore = sitemapUrls.size;
@@ -659,6 +668,7 @@ export async function* discoverValidSitemaps(
         sitemapUrls.add(url);
 
         if (sitemapUrls.size > sizeBefore) {
+            canonicalSitemapUrls.add(canonicalizeSitemapUrl(url));
             return url;
         }
 
@@ -718,10 +728,17 @@ export async function* discoverValidSitemaps(
             firstUrl.search = '';
             firstUrl.hash = '';
             const possibleSitemapPathnames = ['/sitemap.xml', '/sitemap.txt', '/sitemap_index.xml'];
-            const candidateSitemapUrls = possibleSitemapPathnames.map((pathname) => {
-                firstUrl.pathname = pathname;
-                return firstUrl.toString();
-            });
+            const candidateSitemapUrls = possibleSitemapPathnames
+                .map((pathname) => {
+                    firstUrl.pathname = pathname;
+                    return firstUrl.toString();
+                })
+                .filter((url) => !canonicalSitemapUrls.has(url));
+
+            if (candidateSitemapUrls.length === 0) {
+                return;
+            }
+
             const candidateResults = await Promise.allSettled(candidateSitemapUrls.map(urlExists));
 
             for (const [index, result] of candidateResults.entries()) {
