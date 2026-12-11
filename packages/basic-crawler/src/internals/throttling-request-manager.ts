@@ -19,7 +19,15 @@ import type {
     RequestSourceStatus,
     StorageOpenOptions,
 } from '@crawlee/core';
-import { KeyValueStore, Request, RequestQueue, serviceLocator } from '@crawlee/core';
+import {
+    claimOrderedName,
+    describeComponent,
+    KeyValueStore,
+    Request,
+    RequestQueue,
+    registerOrderedOwner,
+    serviceLocator,
+} from '@crawlee/core';
 import {
     asyncifyIterable,
     drainRequestBatches,
@@ -331,6 +339,7 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
     readonly #throttleBy: 'hostname' | 'registrableDomain';
     readonly #maxThrottledDomains: number;
     readonly #persistStateKey: string;
+    readonly #idFromOrder: boolean;
     readonly #configuration: Configuration;
 
     readonly #subManagers = new Map<string, Promise<T>>();
@@ -417,6 +426,12 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
         this.#throttleBy = options.throttleBy ?? 'hostname';
         this.#maxThrottledDomains = options.maxThrottledDomains ?? 100;
         this.id = options.id != null ? String(options.id) : String(ThrottlingRequestManager.#nextId++);
+        this.#idFromOrder = options.id == null;
+
+        if (this.#idFromOrder) {
+            registerOrderedOwner(this, (manager) => describeComponent(manager));
+        }
+
         this.#persistStateKey = options.persistStateKey ?? `${PERSIST_STATE_KEY}_${this.id}`;
         this.#log = serviceLocator.getLogger().child({ prefix: 'ThrottlingRequestManager' });
 
@@ -626,6 +641,11 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
 
     async #ensureSubManagers(): Promise<void> {
         this.#subManagersReady ??= (async () => {
+            // The per-domain queues are named by the ID as well, not just the record.
+            if (this.#idFromOrder) {
+                await claimOrderedName(describeComponent(this), `${PERSIST_STATE_KEY}_${this.id}`, this.#configuration);
+            }
+
             if (this.#throttlesEveryDomain) {
                 this.#domainListStore = await KeyValueStore.open(null, { configuration: this.#configuration });
 

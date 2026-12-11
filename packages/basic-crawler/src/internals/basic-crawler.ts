@@ -18,6 +18,7 @@ import type {
 } from '@crawlee/core';
 import {
     bindMethodsToServiceLocator,
+    claimOrderedName,
     Configuration,
     createStorageTransaction,
     Request,
@@ -29,6 +30,8 @@ import {
     getObjectType,
     KeyValueStore,
     log,
+    markBuiltBy,
+    registerOrderedOwner,
     NonRetryableError,
     OwnedOrInjected,
     purgeDefaultStorages,
@@ -724,6 +727,9 @@ interface CrawlerIdentity {
     readonly hasExplicitId: boolean;
 }
 
+/** The alias `RequestQueue.open()` resolves the default request queue to. */
+const DEFAULT_STORAGE_ALIAS = '__default__';
+
 export class BasicCrawler<
     Context extends CrawlingContext = CrawlingContext,
     ContextExtension = Dictionary<never>,
@@ -732,6 +738,9 @@ export class BasicCrawler<
     StatisticStateExtension extends object = {},
 > {
     static readonly #CRAWLEE_STATE_KEY = 'CRAWLEE_STATE';
+
+    /** Settles once this crawler's `useState()` record is claimed - see {@apilink claimOrderedName}. */
+    #stateClaim?: Promise<string>;
 
     /**
      * Tracks the number of crawler instances created. The first crawler uses the default
@@ -745,12 +754,6 @@ export class BasicCrawler<
      * this namespace.
      */
     static readonly #idsInUse = new Map<string, CrawlerIdentity>();
-
-    /**
-     * Tracks crawler instances that accessed their state without having an explicit id.
-     * Used to detect and warn about multiple crawlers whose state keys depend on their creation order.
-     */
-    static #useStateAnonymousIndices = new Set<number>();
 
     /** Backs the {@apilink BasicCrawler.statistics|`statistics`} getter. */
     #statisticsDep: OwnedOrInjected<IStatistics<StatisticStateExtension>, Statistics<StatisticStateExtension>>;
@@ -1132,15 +1135,17 @@ export class BasicCrawler<
             // Built here rather than at first use so it can sit *inside* the tandem below, which is where a
             // loader's transferred requests pass through it.
             const writableManager = pacerNeeded
-                ? new ThrottlingRequestManager({
-                      domains: 'all',
-                      minCrawlDelaySecs: sameDomainDelaySecs,
-                      throttleBy: 'registrableDomain',
-                      // Only an explicit ID, as the creation index would collide with the manager's own generated IDs.
-                      id,
-                      // A factory, because the default queue is only opened on first use.
-                      inner: suppliedManager ?? (() => this.#openOwnedRequestQueue()),
-                  })
+                ? this.markBuilt(
+                      new ThrottlingRequestManager({
+                          domains: 'all',
+                          minCrawlDelaySecs: sameDomainDelaySecs,
+                          throttleBy: 'registrableDomain',
+                          // Only an explicit ID, as the creation index would collide with the manager's own generated IDs.
+                          id,
+                          // A factory, because the default queue is only opened on first use.
+                          inner: suppliedManager ?? (() => this.#openOwnedRequestQueue()),
+                      }),
+                  )
                 : suppliedManager;
 
             if (requestList !== undefined) {
@@ -1200,12 +1205,14 @@ export class BasicCrawler<
                 // only be satisfied by an injected instance carrying the matching `state`, so this branch does
                 // not run in that case - hence the cast.
                 () =>
-                    new Statistics({
-                        logMessage: `${this.constructor.name} request statistics:`,
-                        log: this.log,
-                        // Only an explicit ID, as the creation index would collide with the statistics' own generated IDs.
-                        id,
-                    }) as Statistics<StatisticStateExtension>,
+                    this.markBuilt(
+                        new Statistics({
+                            logMessage: `${this.constructor.name} request statistics:`,
+                            log: this.log,
+                            // Only an explicit ID, as the creation index would collide with the statistics' own generated IDs.
+                            id,
+                        }),
+                    ) as Statistics<StatisticStateExtension>,
             );
 
             if (sessionPool && proxyConfiguration) {
@@ -1216,9 +1223,8 @@ export class BasicCrawler<
                 );
             }
 
-            this.#sessionPoolDep = OwnedOrInjected.resolve(
-                sessionPool,
-                () =>
+            this.#sessionPoolDep = OwnedOrInjected.resolve(sessionPool, () =>
+                this.markBuilt(
                     new SessionPool({
                         // Only an explicit ID, as the creation index would collide with the pool's own generated IDs.
                         id,
@@ -1230,6 +1236,7 @@ export class BasicCrawler<
                                     : opts?.sessionOptions?.proxyInfo,
                             }),
                     }),
+                ),
             );
 
             this.blockedStatusCodes = new Set(blockedStatusCodesInput ?? BLOCKED_STATUS_CODES);
@@ -1398,6 +1405,9 @@ export class BasicCrawler<
         } finally {
             serviceLocatorScope.exitScope();
         }
+
+        registerOrderedOwner(this, (crawler) => crawler.#queueOwner());
+        registerOrderedOwner(this, (crawler) => crawler.#stateOwner());
     }
 
     /**
@@ -1988,13 +1998,53 @@ export class BasicCrawler<
 
     /**
      * Opens the default {@apilink RequestQueue} — the crawler's own, read from when the caller supplied nothing.
+     *
+     * The first crawler instance uses the default queue, subsequent ones get their own via a unique alias. A crawler
+     * with an `id` reopens the queue recorded for that `id`, wherever its creation order puts it now.
      */
     async #openOwnedRequestQueue(): Promise<RequestQueue> {
-        // The first crawler instance uses the default queue (null identifier);
-        // subsequent instances get their own queue via a unique alias so they don't collide.
-        const identifier = this.#identity.instanceIndex === 0 ? null : { alias: `__default_${this.#identity.id}__` };
+        const { id, hasExplicitId, instanceIndex } = this.#identity;
+        const owner = this.#queueOwner();
+        const ownAlias = `__default_${id}__`;
 
-        return RequestQueue.open(identifier, { configuration: serviceLocator.getConfiguration() });
+        const alias = await claimOrderedName(owner, (owners) =>
+            hasExplicitId
+                ? (Object.keys(owners).find((key) => owners[key] === owner) ??
+                  (instanceIndex === 0 && owners[DEFAULT_STORAGE_ALIAS] === undefined
+                      ? DEFAULT_STORAGE_ALIAS
+                      : ownAlias))
+                : instanceIndex === 0
+                  ? DEFAULT_STORAGE_ALIAS
+                  : ownAlias,
+        );
+
+        return RequestQueue.open({ alias }, { configuration: serviceLocator.getConfiguration() });
+    }
+
+    /** How the crawler is described as the owner of what it persists - see {@apilink claimOrderedName}. */
+    #describe(): string {
+        if (this.#identity.hasExplicitId) {
+            return `crawler '${this.#identity.id}'`;
+        }
+
+        const routes = (this.requestHandler as Partial<RouterHandler>).getLabels?.() ?? [];
+        return `${this.constructor.name} without an id with routes [${routes.join(', ')}]`;
+    }
+
+    #queueOwner(): string {
+        return `request queue of ${this.#describe()}`;
+    }
+
+    #stateOwner(): string {
+        return `useState() state of ${this.#describe()}`;
+    }
+
+    /**
+     * Marks a component the crawler builds as its own, so that the component's records are claimed for the crawler.
+     * @internal
+     */
+    protected markBuilt<T extends object>(component: T): T {
+        return markBuiltBy(component, () => this.#describe());
     }
 
     /**
@@ -2051,21 +2101,9 @@ export class BasicCrawler<
 
         const stateKey = `${BasicCrawler.#CRAWLEE_STATE_KEY}_${this.#identity.id}`;
 
-        if (this.#identity.hasExplicitId) {
-            return kvs.getAutoSavedValue<State>(stateKey, defaultValue);
-        }
-
-        BasicCrawler.#useStateAnonymousIndices.add(this.#identity.instanceIndex);
-
-        if (BasicCrawler.#useStateAnonymousIndices.size > 1) {
-            serviceLocator
-                .getLogger()
-                .warningOnce(
-                    'Multiple crawler instances are calling useState() without an explicit `id` option. \n' +
-                        'The crawler states are separate, but Crawlee cannot ensure correct storage mapping in case of a reboot or storage reuse. \n' +
-                        'To fix this, provide a unique `id` option to each crawler instance. \n' +
-                        'Example: new BasicCrawler({ id: "my-crawler-1", ... })',
-                );
+        if (!this.#identity.hasExplicitId) {
+            this.#stateClaim ??= claimOrderedName(this.#stateOwner(), stateKey);
+            await this.#stateClaim;
         }
 
         return kvs.getAutoSavedValue<State>(stateKey, defaultValue);

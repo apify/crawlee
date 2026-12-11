@@ -15,6 +15,10 @@ A single process can run several crawlers at once. A common setup is a fast <Api
 
 Only the first crawler created in a process uses the default request queue. Every crawler after it opens a queue of its own, so `crawler.run(urls)` and `crawler.addRequests()` never leak requests into a sibling crawler.
 
+Crawlee records which crawler owns which queue in the `CRAWLEE_PERSISTENCE_OWNERS` record of the default key-value store. After a restart or an Actor migration, a crawler with an `id` gets its queue back even if the script now creates the crawlers in a different order, or skips one it created before. A crawler without an `id` is recognized only by its class and route labels, and its queue, `useState()` state, statistics, session pool, throttled per-domain queues and rendering type predictor are numbered in creation order. Crawlee throws instead of handing any of them to another crawler, and warns when two crawlers without an `id` cannot be told apart. The same goes for a `Statistics`, `SessionPool`, `ThrottlingRequestManager` or `RenderingTypePredictor` you create without an `id`.
+
+Because the class and routes identify a crawler without an `id`, resuming a crawl on kept storage after changing either, e.g. with `CRAWLEE_PURGE_ON_START=0` or when resurrecting a run with a new build, throws as well. Delete the `CRAWLEE_PERSISTENCE_OWNERS` record to continue, as the queue and the other records are left intact. Give each crawler a stable `id` before starting a long crawl to avoid this altogether.
+
 Sometimes we need to reference a crawler's queue ourselves, for example to check on it from outside the crawler or to keep it between runs. In that case, we open the queue with an alias and pass it as the <ApiLink to="basic-crawler/interface/BasicCrawlerOptions#requestManager">`requestManager`</ApiLink> option:
 
 ```js

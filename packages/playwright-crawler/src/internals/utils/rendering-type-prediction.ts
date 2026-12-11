@@ -1,5 +1,5 @@
 import type { RecoverableStatePersistenceOptions, Request } from '@crawlee/core';
-import { RecoverableState } from '@crawlee/core';
+import { describeComponent, RecoverableState } from '@crawlee/core';
 import type { Awaitable } from '@crawlee/types';
 import LogisticRegression from 'ml-logistic-regression';
 import { Matrix } from 'ml-matrix';
@@ -147,6 +147,10 @@ export class RenderingTypePredictor implements IRenderingTypePredictor {
             serialize: (state) => stateCodec.encode(state),
             persistStateKey: `CRAWLEE_RENDERING_TYPE_PREDICTOR_STATE_${this.id}`,
             persistenceEnabled: true,
+            orderedKeyOwner:
+                id == null && persistenceOptions?.persistStateKey === undefined
+                    ? () => describeComponent(this)
+                    : undefined,
             ...persistenceOptions,
         });
     }
