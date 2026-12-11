@@ -1,0 +1,33 @@
+import { testActor } from '@apify/test-tools';
+
+import { scenario } from './harness.js';
+
+export const main = async () => {
+    const { Actor, Dataset, KeyValueStore } = await import('apify');
+
+    await Actor.main(async () => {
+        const kv = await KeyValueStore.open();
+        const dataset = await Dataset.open();
+        await kv.setValue('storageObject', {
+            keyValueStorageObject: { id: kv.id, name: kv.name ?? null },
+            datasetStorageObject: { id: dataset.id, name: dataset.name ?? null },
+        });
+    });
+};
+
+const actor = scenario('storage-open-return-storage-object', import.meta.filename, main, { memory: 4096 });
+
+testActor(actor, 'opened storages expose their storage object', async ({ expect, run }) => {
+    const result = await run();
+
+    expect(result.status).toBe('SUCCEEDED');
+    const record = await result.getKeyValueStoreClient().getRecord('storageObject');
+    const { datasetStorageObject, keyValueStorageObject } = record!.value as Record<
+        string,
+        { id: unknown; name: unknown }
+    >;
+    expect(datasetStorageObject.id).not.toBeNull();
+    expect([null, 'default']).toContain(datasetStorageObject.name);
+    expect(keyValueStorageObject.id).not.toBeNull();
+    expect([null, 'default']).toContain(keyValueStorageObject.name);
+});

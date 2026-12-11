@@ -48,7 +48,6 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
         - 'apify/actions@v1.14.0'
-        - 'apify/setup-apify-cli-action@main'
     '.github/workflows/test-integration.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
@@ -137,13 +136,6 @@ dependencies:
         commit: 'sha1-fdcde7e606040a4668377b94402d43f37acd5b19'
         owner_id: 24586296
         repo_id: 1238646352
-    'apify/setup-apify-cli-action@main':
-        ref: 'main'
-        commit: 'sha1-8b19e6a52312e8948b3b10cdb06bd3fa39e8db4a'
-        owner_id: 24586296
-        repo_id: 1040685080
-        uses:
-            - 'jdx/mise-action@v4'
     'crate-ci/typos@512fc24f32f44ab01972217aaaf3dc86ec234d53':
         ref: 'v1.50.2'
         commit: 'sha1-512fc24f32f44ab01972217aaaf3dc86ec234d53'
@@ -159,11 +151,6 @@ dependencies:
         commit: 'sha1-5fa07d19c267d19e29f4341f10fdf7f516375038'
         owner_id: 9919
         repo_id: 1217640442
-    'jdx/mise-action@v4':
-        ref: 'v4'
-        commit: 'sha1-c2a87611a18de5b3828c5652fe268e992400cb5c'
-        owner_id: 216188
-        repo_id: 738284564
     'nick-fields/retry@v4.0.0':
         ref: 'v4.0.0'
         commit: 'sha1-ad984534de44a9489a53aefd81eb77f87c70dc60'
