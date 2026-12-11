@@ -17,6 +17,9 @@ jobs:
     build_and_test:
         name: Build & Test
         runs-on: ubuntu-26.04
+        environment:
+            name: e2e-tests
+            deployment: false
 
         strategy:
             fail-fast: false
@@ -85,6 +88,5 @@ jobs:
                     STORAGE_IMPLEMENTATION: ${{ matrix.storage }}
                     # Provided explicitly: the CLI may store the token in the OS keyring, where the tests can't read it.
                     APIFY_TOKEN: ${{ secrets.APIFY_SCRAPER_TESTS_API_TOKEN }}
-                    APIFY_HTTPBIN_TOKEN: ${{ secrets.APIFY_HTTPBIN_TOKEN }}
                     ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
                     GITHUB_TOKEN: ${{ github.token }}
