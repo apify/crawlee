@@ -9,18 +9,30 @@ on:
     paths:
       - 'website/nginx.conf'
 
-# The dispatch goes through the service account token, the job token is not used.
+# The dispatch goes through the Docs Deployer token, the job token is not used.
 permissions: {}
 
 jobs:
   trigger-deployment:
     name: Trigger Nginx deployment
     runs-on: ubuntu-latest
-    # Only for the service account token, this job is not a Pages deployment.
+    # The token policy in apify-docs-private only allows this workflow in this environment; this job is not a Pages deployment.
     environment:
       name: github-pages
       deployment: false
+    permissions:
+      # For the Docs Deployer token.
+      id-token: write
     steps:
+      - name: Get Docs Deployer token
+        id: app-token
+        uses: apify/actions/get-github-app-token@v1.15.0
+        with:
+          app: apify-docs-deployer
+          repositories: apify-docs-private
+          permissions: |
+            actions: write
+
       - name: Trigger deployment workflow in apify-docs-private
         run: |
           gh workflow run deploy-nginx.yml \
@@ -28,4 +40,4 @@ jobs:
             --field deployment=crawlee-web
           echo "✅ Deployment workflow triggered successfully"
         env:
-          GITHUB_TOKEN: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}

@@ -3459,6 +3459,32 @@ describe('BasicCrawler', () => {
             expect(captured).toEqual([{ method: 'POST', body: 'foo=bar' }]);
         });
 
+        test('does not send the payload of the crawled request with a GET or HEAD method override', async () => {
+            const captured: { method: string; body: string }[] = [];
+
+            const crawler = new BasicCrawler({
+                maxRequestRetries: 0,
+                httpClient: {
+                    async sendRequest(request: globalThis.Request) {
+                        captured.push({ method: request.method, body: await request.text() });
+                        return new Response('ok');
+                    },
+                },
+                async requestHandler({ sendRequest }) {
+                    await sendRequest({ method: 'GET' });
+                    await sendRequest({ method: 'HEAD' });
+                },
+            });
+
+            const stats = await crawler.run([{ url, method: 'POST', payload: 'foo=bar' }]);
+
+            expect(stats.requestsFailed).toBe(0);
+            expect(captured).toEqual([
+                { method: 'GET', body: '' },
+                { method: 'HEAD', body: '' },
+            ]);
+        });
+
         test('forwards timeout, signal and cookieJar from the request options to the http client', async () => {
             const captured: { timeoutMillis?: number; signal?: AbortSignal; cookieJar?: unknown }[] = [];
             const { signal } = new AbortController();

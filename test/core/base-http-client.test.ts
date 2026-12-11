@@ -380,7 +380,11 @@ describe('BaseHttpClient redirects that keep the request body', () => {
 
             if (pathname === '/redirect') {
                 req.resume();
-                res.writeHead(Number(searchParams.get('status')), { location: '/echo' });
+                // `then` chains one more redirect with that status
+                const then = searchParams.get('then');
+                res.writeHead(Number(searchParams.get('status')), {
+                    location: then ? `/redirect?status=${then}` : '/echo',
+                });
                 res.end();
                 return;
             }
@@ -435,6 +439,33 @@ describe('BaseHttpClient redirects that keep the request body', () => {
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual({ method: 'POST', body: 'hello' });
     });
+
+    test('resends the body through consecutive 307 and 308 redirects', async () => {
+        const response = await httpClient.sendRequest(
+            new Request(`${redirectUrl}/redirect?status=307&then=308`, { method: 'POST', body: 'hello' }),
+        );
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ method: 'POST', body: 'hello' });
+    });
+
+    test.each([
+        [302, 301],
+        [303, 307],
+    ])(
+        'sends no body once a %i redirect switched a POST to GET, through a following %i redirect',
+        async (first, second) => {
+            const response = await httpClient.sendRequest(
+                new Request(`${redirectUrl}/redirect?status=${first}&then=${second}`, {
+                    method: 'POST',
+                    body: 'hello',
+                }),
+            );
+
+            expect(response.status).toBe(200);
+            expect(await response.json()).toEqual({ method: 'GET', body: '' });
+        },
+    );
 });
 
 describe('BaseHttpClient URL scheme restriction', () => {
