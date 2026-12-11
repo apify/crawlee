@@ -1,56 +1,52 @@
 {
-	"extends": ["config:recommended", ":semanticCommitTypeAll(chore)"],
-	"rangeStrategy": "replace",
-	"separateMajorMinor": false,
-	"dependencyDashboard": false,
-	"semanticCommits": "enabled",
-	"lockFileMaintenance": {
-		"enabled": true,
-		"schedule": ["before 2am"],
-		"automerge": true,
-		"automergeType": "branch"
-	},
-	"packageRules": [
-		{
-			"description": "Freeze eslint tooling until oxlint lands in v4",
-			"matchPackageNames": ["/eslint/"],
-			"enabled": false
-		},
-		{
-			"matchUpdateTypes": ["patch", "minor"],
-			"matchCurrentVersion": "!/^0/",
-			"groupName": "patch/minor dependencies",
-			"groupSlug": "all-non-major",
-			"automerge": true,
-			"automergeType": "branch"
-		},
-		{
-			"description": "camoufox-js dictates the compatible Playwright/Firefox build; do not bump Playwright in the Camoufox template until Camoufox supports the newer version",
-			"matchFileNames": [
-				"packages/templates/templates/camoufox-ts/package.json"
-			],
-			"matchPackageNames": ["playwright"],
-			"enabled": false
-		},
-		{
-			"description": "tsx 4.21.1+ breaks chaining with the OpenTelemetry module hook (silent exit until 4.22.2, unresolved `.js` -> `.ts` re-exports since 4.22.3)",
-			"matchPackageNames": ["tsx"],
-			"allowedVersions": "<=4.21.0"
-		},
-		{
-			"matchPackageNames": [
-				"@apify/*",
-				"@crawlee/*",
-				"apify-client",
-				"apify",
-				"crawlee",
-				"got-scraping"
-			],
-			"minimumReleaseAge": "0 days"
-		}
-	],
-	"schedule": ["every weekday"],
-	"minimumReleaseAge": "1 day",
-	"internalChecksFilter": "strict",
-	"ignoreDeps": ["crawlee", "cheerio", "yarn", "@browserbasehq/stagehand"]
+    "extends": ["config:recommended", ":semanticCommitTypeAll(chore)"],
+    "rangeStrategy": "replace",
+    "separateMajorMinor": false,
+    "dependencyDashboard": false,
+    "semanticCommits": "enabled",
+    "lockFileMaintenance": {
+        "enabled": true,
+        "schedule": ["before 2am"],
+        "automerge": true,
+        "automergeType": "branch"
+    },
+    "packageRules": [
+        {
+            "description": "Freeze eslint tooling until oxlint lands in v4",
+            "matchPackageNames": ["/eslint/"],
+            "enabled": false
+        },
+        {
+            "matchUpdateTypes": ["patch", "minor"],
+            "matchCurrentVersion": "!/^0/",
+            "groupName": "patch/minor dependencies",
+            "groupSlug": "all-non-major",
+            "automerge": true,
+            "automergeType": "branch"
+        },
+        {
+            "description": "camoufox-js dictates the compatible Playwright/Firefox build; do not bump Playwright in the Camoufox template until Camoufox supports the newer version",
+            "matchFileNames": ["packages/templates/templates/camoufox-ts/package.json"],
+            "matchPackageNames": ["playwright"],
+            "enabled": false
+        },
+        {
+            "description": "Keep typescript-v5 on the minimum supported TypeScript 5.9.x line",
+            "matchDepNames": ["typescript-v5"],
+            "allowedVersions": "<6.0.0"
+        },
+        {
+            "description": "tsx 4.21.1+ breaks chaining with the OpenTelemetry module hook (silent exit until 4.22.2, unresolved `.js` -> `.ts` re-exports since 4.22.3)",
+            "matchPackageNames": ["tsx"],
+            "allowedVersions": "<=4.21.0"
+        },
+        {
+            "matchPackageNames": ["@apify/*", "@crawlee/*", "apify-client", "apify", "crawlee", "got-scraping"],
+            "minimumReleaseAge": "0 days"
+        }
+    ],
+    "schedule": ["every weekday"],
+    "minimumReleaseAge": "1 day",
+    "internalChecksFilter": "strict",
+    "ignoreDeps": ["crawlee", "cheerio", "yarn", "@browserbasehq/stagehand"]
 }
