@@ -1,5 +1,5 @@
 import type { Dictionary } from '@crawlee/types';
-import { testActor } from 'apify-test-tools';
+import { testActor } from '@apify/test-tools';
 
 import { eachRuntime, getStats, scenario } from './harness.js';
 

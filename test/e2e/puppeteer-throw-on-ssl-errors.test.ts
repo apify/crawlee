@@ -2,7 +2,7 @@ import type { RequestListener, Server as HttpServer } from 'node:http';
 import type { Server as HttpsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 
-import { testActor } from 'apify-test-tools';
+import { testActor } from '@apify/test-tools';
 
 import { eachRuntime, getStats, scenario } from './harness.js';
 

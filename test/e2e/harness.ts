@@ -2,8 +2,8 @@ import { join } from 'node:path';
 
 import type { StatisticPersistedState } from '@crawlee/basic';
 import { URL_NO_COMMAS_REGEX } from '@crawlee/utils/internal';
-import { defineActor, type RunOutcome, type RunTestResult } from 'apify-test-tools';
-import { ActorSource, inlineMain } from 'apify-test-tools/ad-hoc';
+import { defineActor, type RunOutcome, type RunTestResult } from '@apify/test-tools';
+import { ActorSource, inlineMain } from '@apify/test-tools/ad-hoc';
 import { describe, inject } from 'vitest';
 
 type ScenarioOptions = Pick<Parameters<typeof defineActor>[1], 'memory' | 'permissions' | 'env'> & { image?: string };

@@ -1,4 +1,4 @@
-import { testActor } from 'apify-test-tools';
+import { testActor } from '@apify/test-tools';
 
 import { getStats, scenario, validateDataset } from './harness.js';
 

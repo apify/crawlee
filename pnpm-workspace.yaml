@@ -42,7 +42,7 @@ overrides:
 # proceed when new build-requesting deps appear without a manual entry).
 allowBuilds:
   # Installed from GitHub until the local-runs work is released; the key pins the commit, so it changes with it.
-  "apify-test-tools@https://codeload.github.com/apify/apify-test-tools/tar.gz/499bd096299fedebff5f9b685472fd28a469c7cd": true
+  "@apify/test-tools@https://codeload.github.com/apify/apify-test-tools/tar.gz/64b978ae3098c854086403dea80746a88e051f12": true
   "@apify/ui-icons": true
   '@google/genai': set this to true or false
   "@playwright/browser-chromium": true

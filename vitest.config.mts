@@ -119,7 +119,7 @@ const baseConfig = defineConfig({
                     globalSetup: ['./test/e2e/global-setup.ts'],
                     // Runs take 4-16 GB each; keep the sum under the account's memory limit.
                     maxWorkers: 8,
-                    // apify-test-tools prunes old builds in an `afterAll` without a timeout of its own.
+                    // `@apify/test-tools` prunes old builds in an `afterAll` without a timeout of its own.
                     hookTimeout: 30 * 60_000,
                 },
             },

@@ -211,6 +211,9 @@ importers:
       '@apify/oxlint-config':
         specifier: ^0.4.1
         version: 0.4.1(oxlint@1.97.0(oxlint-tsgolint@7.0.2009))
+      '@apify/test-tools':
+        specifier: github:apify/apify-test-tools#64b978ae3098c854086403dea80746a88e051f12
+        version: https://codeload.github.com/apify/apify-test-tools/tar.gz/64b978ae3098c854086403dea80746a88e051f12(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)(typescript@7.0.2)(vitest@5.1.2)
       '@apify/tsconfig':
         specifier: ^0.2.0
         version: 0.2.0
@@ -325,9 +328,6 @@ importers:
       apify-node-curl-impersonate:
         specifier: ^1.0.34
         version: 1.0.34
-      apify-test-tools:
-        specifier: github:apify/apify-test-tools#499bd096299fedebff5f9b685472fd28a469c7cd
-        version: https://codeload.github.com/apify/apify-test-tools/tar.gz/499bd096299fedebff5f9b685472fd28a469c7cd(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)(typescript@7.0.2)(vitest@5.1.2)
       basic-auth-parser:
         specifier: ^0.0.2
         version: 0.0.2
@@ -1435,6 +1435,18 @@ packages:
   '@apify/pseudo_url@3.0.6':
     resolution: {integrity: sha512-5yXh8H/lghavIa5Su692Hblg7lFNLutpksdaCmhNpVNTMFsAeae7S5PDN6/l6JmV6YYgmjYAIeRCvicl+6f/9Q==}
     engines: {node: '>=22'}
+
+  '@apify/test-tools@https://codeload.github.com/apify/apify-test-tools/tar.gz/64b978ae3098c854086403dea80746a88e051f12':
+    resolution: {gitHosted: true, integrity: sha512-p0r3YGERjeAKTGJTNRvfJfHUX8ZXGjWD7sDTkzAZSmPTa/rg0pCf+uKIQoKIA/LfMfPtlivTE+fCtqlHp/RnWg==, tarball: https://codeload.github.com/apify/apify-test-tools/tar.gz/64b978ae3098c854086403dea80746a88e051f12}
+    version: 1.0.1
+    engines: {node: ^22.12.0 || ^24.0.0 || >=26.0.0}
+    hasBin: true
+    peerDependencies:
+      typescript: '>=5'
+      vitest: '>=5.0.0'
+    peerDependenciesMeta:
+      typescript:
+        optional: true
 
   '@apify/timeout@1.1.0':
     resolution: {integrity: sha512-IM6gh7Q+2mH1kQnx0Jr0OmD+XajTktRcZDImPuFQtOmOobBWr52l64/RpVzHv5qdvwfA7AolbRvRs5IJ/KXSVw==}
@@ -5929,18 +5941,6 @@ packages:
 
   apify-node-curl-impersonate@1.0.34:
     resolution: {integrity: sha512-oDwOAnmUEqmcEKB+9WJ+Jc14r8OU+hubFYfiKPrggjMj1NlZ9iR2u9IkYUhs1pyB9MuS3gsK5oYGQoKPM+nb8w==}
-
-  apify-test-tools@https://codeload.github.com/apify/apify-test-tools/tar.gz/499bd096299fedebff5f9b685472fd28a469c7cd:
-    resolution: {gitHosted: true, integrity: sha512-K9bBuP/dHzzXGDA8LIUKoHz2J6qA+a5AppqWd8O5yJrwNE+rNnuwq9LlokCU+P+1SZDpogrlZIyGYM3T/HlJJQ==, tarball: https://codeload.github.com/apify/apify-test-tools/tar.gz/499bd096299fedebff5f9b685472fd28a469c7cd}
-    version: 1.0.1
-    engines: {node: ^22.12.0 || ^24.0.0 || >=26.0.0}
-    hasBin: true
-    peerDependencies:
-      typescript: '>=5'
-      vitest: '>=5.0.0'
-    peerDependenciesMeta:
-      typescript:
-        optional: true
 
   apify@4.0.0:
     resolution: {integrity: sha512-5Kocn73DYCGQXRU6VvzUMasjb9/WU8dZb7LomrcCKHAmNWozT15rdCxGpprYNqh3agFvmv1hSe+mw4R8qDAvEQ==}
@@ -13030,6 +13030,26 @@ snapshots:
     dependencies:
       '@apify/log': 3.1.3
 
+  '@apify/test-tools@https://codeload.github.com/apify/apify-test-tools/tar.gz/64b978ae3098c854086403dea80746a88e051f12(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)(typescript@7.0.2)(vitest@5.1.2)':
+    dependencies:
+      '@apify/consts': 3.3.1
+      '@crawlee/fs-storage-native': 0.2.2
+      '@slack/web-api': 8.7.0
+      adm-zip: 0.6.1
+      apify-client: 2.26.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
+      ignore: 7.0.17
+      oxc-parser: 0.156.0
+      oxc-transform: 0.156.0
+      picomatch: 4.0.7
+      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.27.7)(jiti@1.21.7)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))
+      yargs: 18.2.1
+      zod: 4.6.7
+    optionalDependencies:
+      typescript: 7.0.2
+    transitivePeerDependencies:
+      - debug
+      - supports-color
+
   '@apify/timeout@1.1.0': {}
 
   '@apify/tsconfig@0.2.0': {}
@@ -18445,26 +18465,6 @@ snapshots:
       axios: 1.22.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
 
   apify-node-curl-impersonate@1.0.34: {}
-
-  apify-test-tools@https://codeload.github.com/apify/apify-test-tools/tar.gz/499bd096299fedebff5f9b685472fd28a469c7cd(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)(typescript@7.0.2)(vitest@5.1.2):
-    dependencies:
-      '@apify/consts': 3.3.1
-      '@crawlee/fs-storage-native': 0.2.2
-      '@slack/web-api': 8.7.0
-      adm-zip: 0.6.1
-      apify-client: 2.26.1(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
-      ignore: 7.0.17
-      oxc-parser: 0.156.0
-      oxc-transform: 0.156.0
-      picomatch: 4.0.7
-      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(vite@8.4.2(@types/node@26.6.11)(esbuild@0.27.7)(jiti@1.21.7)(terser@5.51.4)(tsx@4.21.0)(yaml@2.9.1))
-      yargs: 18.2.1
-      zod: 4.6.7
-    optionalDependencies:
-      typescript: 7.0.2
-    transitivePeerDependencies:
-      - debug
-      - supports-color
 
   apify@4.0.0(axios@1.22.0(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1))(bufferutil@4.2.0):
     dependencies:

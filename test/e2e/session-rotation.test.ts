@@ -1,5 +1,5 @@
 import type { Session } from '@crawlee/playwright';
-import { testActor } from 'apify-test-tools';
+import { testActor } from '@apify/test-tools';
 
 import { eachRuntime, scenario } from './harness.js';
 

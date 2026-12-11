@@ -1,5 +1,5 @@
 import type { AdaptivePlaywrightCrawler } from '@crawlee/playwright';
-import { testActor } from 'apify-test-tools';
+import { testActor } from '@apify/test-tools';
 
 import { eachRuntime, getStats, scenario } from './harness.js';
 

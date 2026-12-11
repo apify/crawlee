@@ -2,7 +2,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { pack, type Pack } from 'apify-test-tools/ad-hoc';
+import { pack, type Pack } from '@apify/test-tools/ad-hoc';
 import type { TestProject } from 'vitest/node';
 
 declare module 'vitest' {

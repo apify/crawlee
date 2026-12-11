@@ -1,5 +1,5 @@
 import { ApifyClient } from 'apify-client';
-import { pollUntil, testActor } from 'apify-test-tools';
+import { pollUntil, testActor } from '@apify/test-tools';
 
 import { scenario } from './harness.js';
 
