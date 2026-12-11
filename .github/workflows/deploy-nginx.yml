@@ -26,7 +26,7 @@ jobs:
     steps:
       - name: Get Docs Deployer token
         id: app-token
-        uses: apify/actions/get-github-app-token@v1.14.0
+        uses: apify/actions/get-github-app-token@v1.15.0
         with:
           app: apify-docs-deployer
           repositories: apify-docs-private

@@ -89,12 +89,23 @@ jobs:
             contents: read
             # Starts publish-to-npm.yml and waits for it with the job token.
             actions: write
+            # For the Open Source Release Bot tokens.
+            id-token: write
 
         steps:
+            # Pushes the version commit and tag, and creates the GitHub release.
+            -   name: Get Open Source Release Bot token
+                id: app-token
+                uses: apify/actions/get-github-app-token@v1.15.0
+                with:
+                    app: apify-open-source-release-bot
+                    permissions: |
+                        contents: write
+
             -   name: Checkout repository
                 uses: actions/checkout@v7.0.1
                 with:
-                    token: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                    token: ${{ steps.app-token.outputs.token }}
                     fetch-depth: 0
 
             -   name: Use Node.js 24
@@ -121,7 +132,7 @@ jobs:
                 if: ${{ github.event.inputs.version == 'custom' && github.event.inputs.custom_version != '' }}
                 run: pnpm exec lerna version ${{ github.event.inputs.custom_version }} --force-publish --yes
                 env:
-                    GH_TOKEN: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                    GH_TOKEN: ${{ steps.app-token.outputs.token }}
                     GIT_AUTHOR_NAME: Apify Release Bot
                     GIT_COMMITTER_NAME: Apify Release Bot
                     GIT_AUTHOR_EMAIL: noreply@apify.com
@@ -131,7 +142,7 @@ jobs:
                 if: ${{ github.event.inputs.version != 'custom' }}
                 run: pnpm exec lerna version ${{ github.event.inputs.version }} --force-publish --yes
                 env:
-                    GH_TOKEN: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                    GH_TOKEN: ${{ steps.app-token.outputs.token }}
                     GIT_AUTHOR_NAME: Apify Release Bot
                     GIT_COMMITTER_NAME: Apify Release Bot
                     GIT_AUTHOR_EMAIL: noreply@apify.com
@@ -161,10 +172,19 @@ jobs:
                         "dist-tag": "prod"
                       }
 
+            -   name: Get Open Source Release Bot token for apify-actor-docker
+                id: docker-token
+                uses: apify/actions/get-github-app-token@v1.15.0
+                with:
+                    app: apify-open-source-release-bot
+                    repositories: apify-actor-docker
+                    permissions: |
+                        contents: write
+
             -   name: Trigger Docker image builds
                 uses: peter-evans/repository-dispatch@v4.0.1
                 with:
-                    token: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                    token: ${{ steps.docker-token.outputs.token }}
                     repository: apify/apify-actor-docker
                     event-type: build-node-images
 
@@ -176,13 +196,26 @@ jobs:
             deployment: false
         # docs snapshots are only ever generated from master — maintenance branches must not trigger them
         if: github.ref == 'refs/heads/master' && (github.event.inputs.version == 'minor' || github.event.inputs.version == 'major')
+        permissions:
+            contents: read
+            # For the Open Source Release Bot token.
+            id-token: write
 
         steps:
+            # Pushes the version snapshot to master.
+            -   name: Get Open Source Release Bot token
+                id: app-token
+                uses: apify/actions/get-github-app-token@v1.15.0
+                with:
+                    app: apify-open-source-release-bot
+                    permissions: |
+                        contents: write
+
             -   name: Checkout repository
                 uses: actions/checkout@v7.0.1
                 with:
                     ref: ${{ github.event.repository.default_branch }}
-                    token: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                    token: ${{ steps.app-token.outputs.token }}
                     fetch-depth: 0
 
             -   name: Use Node.js 24

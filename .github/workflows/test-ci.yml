@@ -305,12 +305,14 @@ jobs:
             contents: read
             # Starts publish-to-npm.yml and waits for it with the job token.
             actions: write
+            # For the Open Source Release Bot token that starts the Docker image builds.
+            id-token: write
 
         steps:
+            # Nothing is pushed from this job, so the checkout uses the job token.
             -   name: Checkout repository
                 uses: actions/checkout@v7.0.1
                 with:
-                    token: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
                     fetch-depth: 0
 
             -   name: Use Node.js 24
@@ -368,12 +370,22 @@ jobs:
                     crawlee=`node -p "require('./packages/crawlee/package.json').version"`
                     echo "crawlee=$crawlee" | tee -a $GITHUB_OUTPUT
 
+            -   name: Get Open Source Release Bot token for apify-actor-docker
+                id: docker-token
+                if: github.ref == 'refs/heads/master' && steps.changed-packages.outputs.changed_packages != '0'
+                uses: apify/actions/get-github-app-token@v1.15.0
+                with:
+                    app: apify-open-source-release-bot
+                    repositories: apify-actor-docker
+                    permissions: |
+                        contents: write
+
             -   name: Trigger Docker image builds
                 uses: peter-evans/repository-dispatch@v4.0.1
                 # Trigger next images only if we have something new pushed
                 if: github.ref == 'refs/heads/master' && steps.changed-packages.outputs.changed_packages != '0'
                 with:
-                    token: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                    token: ${{ steps.docker-token.outputs.token }}
                     repository: apify/apify-actor-docker
                     event-type: build-node-images
                     client-payload: >
