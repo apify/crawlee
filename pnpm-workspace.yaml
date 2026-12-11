@@ -4,8 +4,8 @@ packages:
   - website
 
 catalog:
-  playwright: 1.65.2
-  playwright-core: 1.65.2
+  playwright: 1.66.0
+  playwright-core: 1.66.0
   zod: ^4.6.7
 
 minimumReleaseAge: 1440
