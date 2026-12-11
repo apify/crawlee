@@ -210,7 +210,9 @@ export interface BrowserCrawlerOptions<
 
     /**
      * Async functions that are sequentially evaluated after the page is created and before the navigation.
-     * The page is typically still at `about:blank`. Good for setting additional cookies or browser properties
+     * The page is typically still at `about:blank`, so anything set with `page.evaluate()` is lost on navigation.
+     * To run code in the navigated document, use `page.addInitScript()` (Playwright) or
+     * `page.evaluateOnNewDocument()` (Puppeteer). Good for setting additional cookies or browser properties
      * before navigation. The function receives the `crawlingContext`; the options object forwarded to
      * `page.goto()` is available as `crawlingContext.gotoOptions` and can be mutated in place.
      *
@@ -218,8 +220,7 @@ export interface BrowserCrawlerOptions<
      *
      * ```js
      * preNavigationHooks: [
-     *     async ({ page, gotoOptions }) => {
-     *         await page.evaluate((attr) => { window.foo = attr; }, 'bar');
+     *     async ({ gotoOptions }) => {
      *         gotoOptions.timeout = 60_000;
      *         gotoOptions.waitUntil = 'domcontentloaded';
      *     },
@@ -232,7 +233,9 @@ export interface BrowserCrawlerOptions<
      * The context is built up in the following order: base context (`request`, `session`, helpers, ...) ->
      * `extendContext` -> page creation -> `preNavigationHooks` -> navigation -> `postNavigationHooks` ->
      * `requestHandler`. This means the members added by `extendContext` and the created `page` are already
-     * available here; `response` becomes available only after navigation.
+     * available here; `response` becomes available only after navigation. Page creation runs the browser pool's
+     * {@apilink BrowserPoolHooks.prePageCreateHooks|`prePageCreateHooks`} and
+     * {@apilink BrowserPoolHooks.postPageCreateHooks|`postPageCreateHooks`}, so those always run before these hooks.
      */
     preNavigationHooks?: BrowserHook<Context, ContextExtension>[];
 

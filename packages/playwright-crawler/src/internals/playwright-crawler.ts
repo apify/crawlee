@@ -86,16 +86,18 @@ export interface PlaywrightCrawlerOptions<
 
     /**
      * Async functions that are sequentially evaluated after the page is created and before the navigation,
-     * which means the page is typically still at `about:blank`. Good for setting additional cookies or browser
-     * properties before navigation. The function receives the `crawlingContext`; the options object forwarded
-     * to `page.goto()` is available as `crawlingContext.gotoOptions` and can be mutated in place.
+     * which means the page is typically still at `about:blank`. Anything set with `page.evaluate()` is therefore
+     * lost on navigation; use `page.addInitScript()` to run code in the navigated document. Good for setting
+     * additional cookies or browser properties before navigation. The function receives the `crawlingContext`;
+     * the options object forwarded to `page.goto()` is available as `crawlingContext.gotoOptions` and can be
+     * mutated in place.
      * A hook may optionally return a partial object whose properties are merged into the crawling context
      * (e.g. to override context members for subsequent hooks and pipeline stages).
      * Example:
      * ```
      * preNavigationHooks: [
      *     async ({ page, gotoOptions }) => {
-     *         await page.evaluate((attr) => { window.foo = attr; }, 'bar');
+     *         await page.addInitScript((attr) => { window.foo = attr; }, 'bar');
      *         gotoOptions.timeout = 60_000;
      *     },
      * ]
@@ -109,8 +111,8 @@ export interface PlaywrightCrawlerOptions<
     /**
      * Async functions that are sequentially evaluated after the navigation and before the `requestHandler`.
      * Good for checking if the navigation was successful. The function accepts `crawlingContext` as the only parameter.
-     * A hook may optionally return a partial object
-     * whose properties are merged into the crawling context (e.g. to override `response` after solving a challenge).
+     * A hook may optionally return a partial object whose properties are merged into the crawling context
+     * (e.g. to override `response` after solving a challenge).
      * Example:
      * ```
      * postNavigationHooks: [
