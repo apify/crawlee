@@ -334,6 +334,9 @@ importers:
       camoufox:
         specifier: ^0.5.9
         version: 0.5.9(playwright-core@1.65.2)
+      conventional-changelog-angular:
+        specifier: ^9.4.0
+        version: 9.4.0
       crawlee:
         specifier: workspace:*
         version: link:packages/crawlee

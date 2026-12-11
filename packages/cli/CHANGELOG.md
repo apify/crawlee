@@ -3,11 +3,38 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
-# [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
+# [4.0.0](https://github.com/apify/crawlee/compare/v3.18.1...v4.0.0) (2026-12-03)
+
+### Bug Fixes
+
+* give each crawler without an `id` its own `useState()` state ([#4508](https://github.com/apify/crawlee/issues/4508)) ([09f3e92](https://github.com/apify/crawlee/commit/09f3e9251db3e4d5ce05472957eea0ea6dc93d47)), closes [#3024](https://github.com/apify/crawlee/issues/3024)
 
 ### Features
 
 * add `@crawlee/upgrade` package ([#4497](https://github.com/apify/crawlee/issues/4497)) ([467b17e](https://github.com/apify/crawlee/commit/467b17e4841d0425c915b6455e46606e9ba82c59))
+* **cli:** add an AI prompt for migrating to v4 ([#4226](https://github.com/apify/crawlee/issues/4226)) ([76945c6](https://github.com/apify/crawlee/commit/76945c6e71b1b02dc5e0937980334d56bc08a3f4)), closes [#4239](https://github.com/apify/crawlee/issues/4239) [#4244](https://github.com/apify/crawlee/issues/4244) [#4122](https://github.com/apify/crawlee/issues/4122) [#4239](https://github.com/apify/crawlee/issues/4239) [#4241](https://github.com/apify/crawlee/issues/4241) [#4240](https://github.com/apify/crawlee/issues/4240) [#4448](https://github.com/apify/crawlee/issues/4448) [#4454](https://github.com/apify/crawlee/issues/4454) [#4448](https://github.com/apify/crawlee/issues/4448) [#4449](https://github.com/apify/crawlee/issues/4449) [#4450](https://github.com/apify/crawlee/issues/4450) [#4451](https://github.com/apify/crawlee/issues/4451) [#4452](https://github.com/apify/crawlee/issues/4452) [#4453](https://github.com/apify/crawlee/issues/4453) [#4454](https://github.com/apify/crawlee/issues/4454)
+
+### BREAKING CHANGES
+
+* give each crawler without an `id` its own `useState()` state ([#4508](https://github.com/apify/crawlee/issues/4508))
+* The project is now native ESM without a CJS alternative. This is fine since all supported node versions allow `require(esm)`.
+
+  Also all the dependencies are updated to the latest versions, including cheerio v1.
+
+
+## [3.18.3](https://github.com/apify/crawlee/compare/v3.18.2...v3.18.3) (2026-12-03)
+
+### Features
+
+* **cli:** add `upgrade` command that hands over to `@crawlee/upgrade` ([#4496](https://github.com/apify/crawlee/issues/4496)) ([434b20c](https://github.com/apify/crawlee/commit/434b20c093a5ab9f09ad4cf5506e36b2354c05b0)), closes [#4497](https://github.com/apify/crawlee/issues/4497)
+
+
+## [3.18.2](https://github.com/apify/crawlee/compare/v3.18.1...v3.18.2) (2026-09-29)
+
+**Note:** Version bump only for package @crawlee/cli
+
+
+
 
 
 ## [3.18.1](https://github.com/apify/crawlee/compare/v3.18.0...v3.18.1) (2026-08-12)

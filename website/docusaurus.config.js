@@ -61,6 +61,10 @@ module.exports = {
         hooks: {
             onBrokenMarkdownLinks: 'throw',
         },
+        // Lerna writes major and minor releases as h1 and patch releases as h2, and the page TOC lists only
+        // h2 and h3, so make every release an h2 in the package changelogs.
+        preprocessor: ({ filePath, fileContent }) =>
+            filePath.endsWith('CHANGELOG.md') ? fileContent.replace(/^# \[/gm, '## [') : fileContent,
     },
     themes: [
         '@docusaurus/theme-mermaid',

@@ -3,7 +3,57 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
-# [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
+# [4.0.0](https://github.com/apify/crawlee/compare/v3.18.1...v4.0.0) (2026-12-03)
+
+### Bug Fixes
+
+* Fix `skipNavigation` behavior in `HttpCrawler` subclasses ([#3381](https://github.com/apify/crawlee/issues/3381)) ([d9b5fe0](https://github.com/apify/crawlee/commit/d9b5fe08038a26abffd341cf9fe4490174d1059c)), closes [#3304](https://github.com/apify/crawlee/issues/3304)
+* Fix ErrorHandler type ([#3881](https://github.com/apify/crawlee/issues/3881)) ([5098248](https://github.com/apify/crawlee/commit/50982482e9c39152432a08b7f6152aa0cac7f7fd)), closes [#3424](https://github.com/apify/crawlee/issues/3424)
+
+### Features
+
+* Accept custom extensions in the IStatistics interface ([#3982](https://github.com/apify/crawlee/issues/3982)) ([e00e8ce](https://github.com/apify/crawlee/commit/e00e8ce84fba55422e7314c95d561c4dd920f2ca)), closes [#3525](https://github.com/apify/crawlee/issues/3525)
+* drop `gotOptions` params from the public interface ([#3300](https://github.com/apify/crawlee/issues/3300)) ([f57ff3d](https://github.com/apify/crawlee/commit/f57ff3dd2eb61546f0631fed0fd25ef5804151f0)), closes [#3275](https://github.com/apify/crawlee/issues/3275)
+* **http:** add DomCrawler with a pluggable DOM parser ([#4104](https://github.com/apify/crawlee/issues/4104)) ([3f6f7bb](https://github.com/apify/crawlee/commit/3f6f7bb94228b2214b0acca29446169d8f0d835b)), closes [#3072](https://github.com/apify/crawlee/issues/3072)
+* infer router route map on the crawler & type request inputs ([#3748](https://github.com/apify/crawlee/issues/3748)) ([2070c10](https://github.com/apify/crawlee/commit/2070c102f7b103b0d77970b1955792ee1df4c103)), closes [#3747](https://github.com/apify/crawlee/issues/3747) [#3851](https://github.com/apify/crawlee/issues/3851) [#3082](https://github.com/apify/crawlee/issues/3082)
+* split `enqueueLinks` into `extractLinks` + `addRequests` ([#4010](https://github.com/apify/crawlee/issues/4010)) ([6bcd06e](https://github.com/apify/crawlee/commit/6bcd06e66845a1db9efde9cc107b29b6916a1056)), closes [#3081](https://github.com/apify/crawlee/issues/3081)
+* unify querySelectorAll/querySelectorOne across crawlers ([#4271](https://github.com/apify/crawlee/issues/4271)) ([eaec7ae](https://github.com/apify/crawlee/commit/eaec7ae0b284b7920a581d13bc7f041d89fa9d1b))
+* **utils:** split exports into public and /internal entry points ([#3991](https://github.com/apify/crawlee/issues/3991)) ([6a94b86](https://github.com/apify/crawlee/commit/6a94b86a38bd15a06d3f894b65a5df2ae5206bfa)), closes [#3079](https://github.com/apify/crawlee/issues/3079)
+
+### Performance Improvements
+
+* import only cheerio/slim in cheerio/http crawlers and utils ([#4114](https://github.com/apify/crawlee/issues/4114)) ([6864be3](https://github.com/apify/crawlee/commit/6864be3a848206c2425aa869024f7e3b4362ffde))
+
+### BREAKING CHANGES
+
+* Continue public API minimization ([#4036](https://github.com/apify/crawlee/issues/4036))
+* Continued public surface minimization ([#4060](https://github.com/apify/crawlee/issues/4060))
+* Extract service management from Configuration into ServiceLocator class ([#3325](https://github.com/apify/crawlee/issues/3325))
+* Finalize transition to IRequestManager and IRequestLoader ([#3719](https://github.com/apify/crawlee/issues/3719))
+* import only cheerio/slim in cheerio/http crawlers and utils ([#4114](https://github.com/apify/crawlee/issues/4114))
+* Introduce the `ContextPipeline` abstraction ([#3119](https://github.com/apify/crawlee/issues/3119))
+* Make AutoscaledPool internal ([#3947](https://github.com/apify/crawlee/issues/3947))
+* Split off ConcurrencySystem from AutoscaledPool ([#3917](https://github.com/apify/crawlee/issues/3917))
+* The crawler following options are removed:
+
+  - `handleRequestFunction` -> `requestHandler`
+  - `handlePageFunction` -> `requestHandler`
+  - `handleRequestTimeoutSecs` -> `requestHandlerTimeoutSecs`
+  - `handleFailedRequestFunction` -> `failedRequestHandler`
+* The project is now native ESM without a CJS alternative. This is fine since all supported node versions allow `require(esm)`.
+
+  Also all the dependencies are updated to the latest versions, including cheerio v1.
+
+
+## [3.18.3](https://github.com/apify/crawlee/compare/v3.18.2...v3.18.3) (2026-12-03)
+
+**Note:** Version bump only for package @crawlee/cheerio
+
+
+
+
+
+## [3.18.2](https://github.com/apify/crawlee/compare/v3.18.1...v3.18.2) (2026-09-29)
 
 **Note:** Version bump only for package @crawlee/cheerio
 

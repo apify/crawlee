@@ -3,7 +3,37 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
-# [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
+# [4.0.0](https://github.com/apify/crawlee/compare/v3.18.1...v4.0.0) (2026-12-03)
+
+### Features
+
+* **cli:** add an AI prompt for migrating to v4 ([#4226](https://github.com/apify/crawlee/issues/4226)) ([76945c6](https://github.com/apify/crawlee/commit/76945c6e71b1b02dc5e0937980334d56bc08a3f4)), closes [#4239](https://github.com/apify/crawlee/issues/4239) [#4244](https://github.com/apify/crawlee/issues/4244) [#4122](https://github.com/apify/crawlee/issues/4122) [#4239](https://github.com/apify/crawlee/issues/4239) [#4241](https://github.com/apify/crawlee/issues/4241) [#4240](https://github.com/apify/crawlee/issues/4240) [#4448](https://github.com/apify/crawlee/issues/4448) [#4454](https://github.com/apify/crawlee/issues/4454) [#4448](https://github.com/apify/crawlee/issues/4448) [#4449](https://github.com/apify/crawlee/issues/4449) [#4450](https://github.com/apify/crawlee/issues/4450) [#4451](https://github.com/apify/crawlee/issues/4451) [#4452](https://github.com/apify/crawlee/issues/4452) [#4453](https://github.com/apify/crawlee/issues/4453) [#4454](https://github.com/apify/crawlee/issues/4454)
+* drop the `closeCookieModals` helpers ([#4073](https://github.com/apify/crawlee/issues/4073)) ([0369fed](https://github.com/apify/crawlee/commit/0369fed44c4b72cc833044aa81deb96295d3be50)), closes [#3987](https://github.com/apify/crawlee/issues/3987)
+* make `impit` the default HTTP client ([#3767](https://github.com/apify/crawlee/issues/3767)) ([a63239a](https://github.com/apify/crawlee/commit/a63239aaa85dce20bd4ec0441b0e6e5bc73e553a))
+* remove `@crawlee/jsdom` and `@crawlee/linkedom` from the monorepo ([#4119](https://github.com/apify/crawlee/issues/4119)) ([bc11f33](https://github.com/apify/crawlee/commit/bc11f33e719582257cf3f997edce47f29967b033)), closes [#4113](https://github.com/apify/crawlee/issues/4113)
+* split `enqueueLinks` into `extractLinks` + `addRequests` ([#4010](https://github.com/apify/crawlee/issues/4010)) ([6bcd06e](https://github.com/apify/crawlee/commit/6bcd06e66845a1db9efde9cc107b29b6916a1056)), closes [#3081](https://github.com/apify/crawlee/issues/3081)
+* **utils:** add `extractMicrodata` helper ([#3233](https://github.com/apify/crawlee/issues/3233)) ([a6961b2](https://github.com/apify/crawlee/commit/a6961b21779e5659aecd5b73bbbdee71810c4e05)), closes [#276](https://github.com/apify/crawlee/issues/276)
+
+### BREAKING CHANGES
+
+* Continued public surface minimization ([#4060](https://github.com/apify/crawlee/issues/4060))
+* Dissolve @crawlee/memory-storage into @crawlee/core ([#3802](https://github.com/apify/crawlee/issues/3802))
+* remove `@crawlee/jsdom` and `@crawlee/linkedom` from the monorepo ([#4119](https://github.com/apify/crawlee/issues/4119))
+* Split MemoryStorage into FileSystemStorageClient and MemoryStorageClient ([#3740](https://github.com/apify/crawlee/issues/3740))
+* The project is now native ESM without a CJS alternative. This is fine since all supported node versions allow `require(esm)`.
+
+  Also all the dependencies are updated to the latest versions, including cheerio v1.
+
+
+## [3.18.3](https://github.com/apify/crawlee/compare/v3.18.2...v3.18.3) (2026-12-03)
+
+**Note:** Version bump only for package crawlee
+
+
+
+
+
+## [3.18.2](https://github.com/apify/crawlee/compare/v3.18.1...v3.18.2) (2026-09-29)
 
 **Note:** Version bump only for package crawlee
 

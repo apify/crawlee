@@ -3,12 +3,64 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
-# [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
+# [4.0.0](https://github.com/apify/crawlee/compare/v3.18.1...v4.0.0) (2026-12-03)
 
-**Note:** Version bump only for package @crawlee/browser-pool
+### Bug Fixes
+
+* **browser-pool:** apply `Session.fingerprint` hints when launching browsers ([#4390](https://github.com/apify/crawlee/issues/4390)) ([217ae12](https://github.com/apify/crawlee/commit/217ae12f57dcce3b69f8fd9becc9fe469519e2d3)), closes [#4333](https://github.com/apify/crawlee/issues/4333)
+* **browser-pool:** bind the local proxy server to the loopback interface ([#4441](https://github.com/apify/crawlee/issues/4441)) ([ab8fd2f](https://github.com/apify/crawlee/commit/ab8fd2f4e8eb430b48e3ad547347a1d3545ab956))
+* **browser-pool:** make PlaywrightBrowser.browserType() return the browser type ([#3981](https://github.com/apify/crawlee/issues/3981)) ([d95cf20](https://github.com/apify/crawlee/commit/d95cf20a677df0d9ed8e2f58ad05fe10541f9797))
+* **browser-pool:** survive a page.close() that never settles ([#4116](https://github.com/apify/crawlee/issues/4116)) ([3924163](https://github.com/apify/crawlee/commit/3924163a817b428e3cab692140e4047a12c4c69f))
+* **browser-pool:** use protocol+host instead of url.origin for SOCKS proxy server ([#4290](https://github.com/apify/crawlee/issues/4290)) ([6911e6b](https://github.com/apify/crawlee/commit/6911e6bb41f61fcc430d1443d120ae60b459f538)), closes [#4289](https://github.com/apify/crawlee/issues/4289)
+* **puppeteer-crawler:** migrate cookie handling to browser-context API ([#3572](https://github.com/apify/crawlee/issues/3572)) ([0174b81](https://github.com/apify/crawlee/commit/0174b814eed5d7eef6a6d08b8db77f0e6340c69a)), closes [#3569](https://github.com/apify/crawlee/issues/3569)
+
+### Features
+
+* Add Symbol.asyncDispose to disposable services for DX ([#4032](https://github.com/apify/crawlee/issues/4032)) ([a7b2f1c](https://github.com/apify/crawlee/commit/a7b2f1c74b1d072ddf1a1576ca943e25cb98be35))
+* connect to remote browser services ([#3545](https://github.com/apify/crawlee/issues/3545)) ([01ab6bb](https://github.com/apify/crawlee/commit/01ab6bb3172be95829d5bd1748d4b7318d697ece)), closes [#1822](https://github.com/apify/crawlee/issues/1822)
+* decouple log configuration from apifylog ([#3399](https://github.com/apify/crawlee/issues/3399)) ([b5bea97](https://github.com/apify/crawlee/commit/b5bea97a156b7a9d2df7fada40f7c7a4245e9e22))
+* make `cheerio` and `proxy-chain` imports dynamic ([#3836](https://github.com/apify/crawlee/issues/3836)) ([fcca6fe](https://github.com/apify/crawlee/commit/fcca6fee894b92735242a817d07126c2842dae79))
+* redesign request timeouts and allow per-route overrides ([#3860](https://github.com/apify/crawlee/issues/3860)) ([f01b620](https://github.com/apify/crawlee/commit/f01b6203525552a49d12e6fe3d9d5eeb6a2e8a38)), closes [#2951](https://github.com/apify/crawlee/issues/2951) [#1485](https://github.com/apify/crawlee/issues/1485) [apify/apify-shared-js#669](https://github.com/apify/apify-shared-js/issues/669) [#1485](https://github.com/apify/crawlee/issues/1485) [#2951](https://github.com/apify/crawlee/issues/2951)
+* remove `@crawlee/jsdom` and `@crawlee/linkedom` from the monorepo ([#4119](https://github.com/apify/crawlee/issues/4119)) ([bc11f33](https://github.com/apify/crawlee/commit/bc11f33e719582257cf3f997edce47f29967b033)), closes [#4113](https://github.com/apify/crawlee/issues/4113)
+* store browser / HTTP client fingerprint in Session ([#3646](https://github.com/apify/crawlee/issues/3646)) ([342dd44](https://github.com/apify/crawlee/commit/342dd44b024af364f5c440b74dad2705339337c9)), closes [#3628](https://github.com/apify/crawlee/issues/3628)
+* Transactional storage access ([#3953](https://github.com/apify/crawlee/issues/3953)) ([bb6fc1d](https://github.com/apify/crawlee/commit/bb6fc1d2c6332e3529248e1be9e9392377072cce)), closes [#3796](https://github.com/apify/crawlee/issues/3796)
+
+### BREAKING CHANGES
+
+* `additionalBlockedStatusCodes` parameter of `Session.retireOnBlockedStatusCodes` method is removed. Use the `blockedStatusCodes` crawler option instead.
+* Continue public API minimization ([#4036](https://github.com/apify/crawlee/issues/4036))
+* Continued public surface minimization ([#4060](https://github.com/apify/crawlee/issues/4060))
+* Introduce IBrowserPool interface and utilize it in BrowserCrawler ([#3669](https://github.com/apify/crawlee/issues/3669))
+* Privatize unintentionally exposed internals ([#3893](https://github.com/apify/crawlee/issues/3893))
+* remove `@crawlee/jsdom` and `@crawlee/linkedom` from the monorepo ([#4119](https://github.com/apify/crawlee/issues/4119))
+* remove `tieredProxyUrls` support ([#3599](https://github.com/apify/crawlee/issues/3599))
+* replace `browserPoolOptions` with browser pool factories ([#4026](https://github.com/apify/crawlee/issues/4026))
+* The crawler following options are removed:
+
+  - `handleRequestFunction` -> `requestHandler`
+  - `handlePageFunction` -> `requestHandler`
+  - `handleRequestTimeoutSecs` -> `requestHandlerTimeoutSecs`
+  - `handleFailedRequestFunction` -> `failedRequestHandler`
+* The project is now native ESM without a CJS alternative. This is fine since all supported node versions allow `require(esm)`.
+
+  Also all the dependencies are updated to the latest versions, including cheerio v1.
+* Transactional storage access ([#3953](https://github.com/apify/crawlee/issues/3953))
+* unify argument validation to zod ([#3935](https://github.com/apify/crawlee/issues/3935))
+* use native private class fields and remove underscore prefixes ([#3980](https://github.com/apify/crawlee/issues/3980))
 
 
+## [3.18.3](https://github.com/apify/crawlee/compare/v3.18.2...v3.18.3) (2026-12-03)
 
+### Bug Fixes
+
+* **browser-pool:** bind the local proxy server to the loopback interface ([#4443](https://github.com/apify/crawlee/issues/4443)) ([dbc0150](https://github.com/apify/crawlee/commit/dbc0150cb66505e9d21be46c28927e8665ae23d4)), closes [#4441](https://github.com/apify/crawlee/issues/4441)
+
+
+## [3.18.2](https://github.com/apify/crawlee/compare/v3.18.1...v3.18.2) (2026-09-29)
+
+### Bug Fixes
+
+* **browser-pool:** survive a page.close() that never settles ([#4108](https://github.com/apify/crawlee/issues/4108)) ([31678af](https://github.com/apify/crawlee/commit/31678afd376aae0994eec2293577ec7e66af65e9)), closes [#1829](https://github.com/apify/crawlee/issues/1829)
 
 
 ## [3.18.1](https://github.com/apify/crawlee/compare/v3.18.0...v3.18.1) (2026-08-12)

@@ -101,6 +101,7 @@
         "basic-auth-parser": "^0.0.2",
         "body-parser": "^2.4.0",
         "camoufox": "^0.5.9",
+        "conventional-changelog-angular": "^9.4.0",
         "crawlee": "workspace:*",
         "cross-env": "^10.1.0",
         "express": "^5.3.0",
