@@ -23,7 +23,7 @@
     "@opentelemetry/semantic-conventions": "^1.45.0",
     "apify": "^4.0.0",
     "crawlee": "workspace:*",
-    "impit": "^0.14.9",
+    "impit": "^0.14.10",
     "pino": "^10.4.0",
     "playwright-extra": "^4.3.6",
     "puppeteer-extra": "^3.3.6",
