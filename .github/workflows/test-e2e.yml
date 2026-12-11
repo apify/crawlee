@@ -6,12 +6,9 @@ on:
         # Runs at 2 am every day
         -   cron: '0 2 * * *'
 
-concurrency:
-    group: ${{ github.workflow }}-${{ github.ref }}
-    cancel-in-progress: true
-
 permissions:
     contents: read
+
 jobs:
     build_and_test:
         name: Build & Test
