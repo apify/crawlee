@@ -8,7 +8,8 @@ workflows:
         - 'github/gh-actions-lock@verify/v0.5.1'
     '.github/workflows/check-pr-title.yml':
         - 'apify/actions@v1.14.0'
-    '.github/workflows/deploy-nginx.yml': []
+    '.github/workflows/deploy-nginx.yml':
+        - 'apify/actions@v1.15.0'
     '.github/workflows/docs.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/configure-pages@v6.0.0'
@@ -16,6 +17,7 @@ workflows:
         - 'actions/setup-node@v7.2.0'
         - 'actions/upload-pages-artifact@v5.0.0'
         - 'apify/actions@v1.14.0'
+        - 'apify/actions@v1.15.0'
     '.github/workflows/factory_review.yaml':
         - 'apify/actions@v1.14.0'
     '.github/workflows/publish-to-npm.yml':
@@ -23,6 +25,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
         - 'apify/actions@v1.14.0'
+        - 'apify/actions@v1.15.0'
         - 'endbug/add-and-commit@v11.1.1'
         - 'nick-fields/retry@v4.0.0'
     '.github/workflows/release.yml':
@@ -30,6 +33,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
         - 'apify/actions@v1.14.0'
+        - 'apify/actions@v1.15.0'
         - 'endbug/add-and-commit@v11.1.1'
         - 'peter-evans/repository-dispatch@v4.0.1'
     '.github/workflows/test-ci.yml':
@@ -37,6 +41,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
         - 'apify/actions@v1.14.0'
+        - 'apify/actions@v1.15.0'
         - 'peter-evans/repository-dispatch@v4.0.1'
     '.github/workflows/test-e2e.yml':
         - 'actions/cache@v6.1.0'
@@ -127,6 +132,11 @@ dependencies:
             - 'crate-ci/typos@512fc24f32f44ab01972217aaaf3dc86ec234d53'
             - 'pierotofy/set-swap-space@49819abfb41bd9b44fb781159c033dba90353a7c'
             - 'pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413'
+    'apify/actions@v1.15.0':
+        ref: 'v1.15.0'
+        commit: 'sha1-fdcde7e606040a4668377b94402d43f37acd5b19'
+        owner_id: 24586296
+        repo_id: 1238646352
     'apify/setup-apify-cli-action@main':
         ref: 'main'
         commit: 'sha1-8b19e6a52312e8948b3b10cdb06bd3fa39e8db4a'
