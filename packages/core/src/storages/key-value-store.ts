@@ -562,12 +562,12 @@ export class KeyValueStore {
         if (cachedValue && cachedValue !== value) {
             if (value === null) {
                 // Cached state can be only object, so a propagation of `null` means removing all its properties.
-                Object.keys(cachedValue).forEach((k) => this.#cache.delete(k));
+                Object.keys(cachedValue).forEach((k) => delete cachedValue[k]);
             } else if (typeof value === 'object') {
                 // We need to remove the keys that are no longer present in the new value.
                 Object.keys(cachedValue)
                     .filter((k) => !(k in (value as Dictionary)))
-                    .forEach((k) => this.#cache.delete(k));
+                    .forEach((k) => delete cachedValue[k]);
                 // And update the existing ones + add new ones.
                 Object.assign(cachedValue, value);
             }

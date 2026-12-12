@@ -752,3 +752,41 @@ describe('KeyValueStore.purge', () => {
         await expect(store.getValue('key-2')).resolves.toEqual({ foo: 'baz' });
     });
 });
+
+describe('KeyValueStore.setValue on an auto-saved value', () => {
+    const persistState = async () => {
+        serviceLocator.getEventManager().emit('persistState', { isMigrating: false });
+        await serviceLocator.getEventManager().waitForAllListenersToComplete();
+    };
+
+    test('replaces the cached object, so the next persist keeps the written value', async () => {
+        const store = await KeyValueStore.open();
+        const state = await store.getAutoSavedValue<Dictionary>('STATE', { a: 1, b: 2 });
+
+        await store.setValue('STATE', { a: 5 });
+
+        // The caller's reference is updated in place, without the key the new value lacks.
+        expect(state).toEqual({ a: 5 });
+        await expect(store.getAutoSavedValue('STATE')).resolves.toBe(state);
+
+        await persistState();
+        await expect(store.getValue('STATE')).resolves.toEqual({ a: 5 });
+    });
+
+    test('null empties the cached object and leaves other auto-saved values alone', async () => {
+        const store = await KeyValueStore.open();
+        const other = await store.getAutoSavedValue<Dictionary>('OTHER', { count: 1 });
+        // A property named like another auto-saved key.
+        const state = await store.getAutoSavedValue<Dictionary>('STATE', { OTHER: true });
+
+        await store.setValue('STATE', null);
+
+        expect(state).toEqual({});
+        await expect(store.getAutoSavedValue('OTHER')).resolves.toBe(other);
+
+        other.count = 2;
+        await persistState();
+        await expect(store.getValue('OTHER')).resolves.toEqual({ count: 2 });
+        await expect(store.getValue('STATE')).resolves.toEqual({});
+    });
+});
