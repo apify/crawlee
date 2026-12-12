@@ -112,6 +112,36 @@ describe('RequestQueue respects `forefront` when fetching requests', () => {
         expect(next!.url).toEqual('http://example.com/1');
     });
 
+    test('a reclaimed request without `forefront` goes to the back of the queue', async () => {
+        await requestQueue.addBatchOfRequests([
+            { url: 'http://example.com/1', uniqueKey: '1' },
+            { url: 'http://example.com/2', uniqueKey: '2' },
+            { url: 'http://example.com/3', uniqueKey: '3' },
+        ]);
+
+        const first = await requestQueue.fetchNextRequest();
+        expect(first!.url).toEqual('http://example.com/1');
+
+        await requestQueue.reclaimRequest({ ...first!, id: first!.id! });
+
+        expect(await fetchOrder(requestQueue)).toEqual(['/2', '/3', '/1']);
+    });
+
+    test('a `forefront` request reclaimed without `forefront` goes to the back of the queue', async () => {
+        await requestQueue.addBatchOfRequests([
+            { url: 'http://example.com/1', uniqueKey: '1' },
+            { url: 'http://example.com/2', uniqueKey: '2' },
+        ]);
+        await requestQueue.addBatchOfRequests([{ url: 'http://example.com/3', uniqueKey: '3' }], { forefront: true });
+
+        const first = await requestQueue.fetchNextRequest();
+        expect(first!.url).toEqual('http://example.com/3');
+
+        await requestQueue.reclaimRequest({ ...first!, id: first!.id! });
+
+        expect(await fetchOrder(requestQueue)).toEqual(['/1', '/2', '/3']);
+    });
+
     test('handling all requests empties the queue', async () => {
         await requestQueue.addBatchOfRequests([
             { url: 'http://example.com/1', uniqueKey: '1' },

@@ -397,6 +397,12 @@ export class RequestQueueBackend extends BaseClient implements storage.RequestQu
 
             if (options.forefront) {
                 this.#forefrontRequestIds.push(id);
+            } else {
+                // Head scans walk ids in insertion order, so the fresh `orderNo` alone does not move the
+                // request: re-insert it at the back, and drop it from the front if it was added with `forefront`.
+                this.#forefrontRequestIds = this.#forefrontRequestIds.filter((forefrontId) => forefrontId !== id);
+                this.#pendingRequestIds.delete(id);
+                this.#pendingRequestIds.add(id);
             }
 
             this.#updateTimestamps(true);
