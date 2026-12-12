@@ -3485,6 +3485,84 @@ describe('BasicCrawler', () => {
             ]);
         });
 
+        test('does not inherit fetch automatic Content-Type from crawled string payload', async () => {
+            const captured: { method: string; contentType: string | null; body: string }[] = [];
+
+            const crawler = new BasicCrawler({
+                maxRequestRetries: 0,
+                httpClient: {
+                    async sendRequest(request: globalThis.Request) {
+                        captured.push({
+                            method: request.method,
+                            contentType: request.headers.get('content-type'),
+                            body: request.body ? await text(request.body) : '',
+                        });
+                        return new Response('ok');
+                    },
+                },
+                async requestHandler({ sendRequest }) {
+                    await sendRequest({ json: { foo: 'bar' } });
+                    await sendRequest({ form: { foo: 'bar' } });
+                    await sendRequest({ method: 'GET' });
+                    await sendRequest({ method: 'HEAD' });
+                    await sendRequest();
+                },
+            });
+
+            const stats = await crawler.run([{ url, method: 'POST', payload: 'plain text' }]);
+
+            expect(stats.requestsFailed).toBe(0);
+            expect(captured).toEqual([
+                { method: 'POST', contentType: 'application/json', body: '{"foo":"bar"}' },
+                { method: 'POST', contentType: 'application/x-www-form-urlencoded', body: 'foo=bar' },
+                { method: 'GET', contentType: null, body: '' },
+                { method: 'HEAD', contentType: null, body: '' },
+                { method: 'POST', contentType: 'text/plain;charset=UTF-8', body: 'plain text' },
+            ]);
+        });
+
+        test('preserves explicit Content-Type from crawled request headers unless overridden', async () => {
+            const captured: { method: string; contentType: string | null; body: string }[] = [];
+
+            const crawler = new BasicCrawler({
+                maxRequestRetries: 0,
+                httpClient: {
+                    async sendRequest(request: globalThis.Request) {
+                        captured.push({
+                            method: request.method,
+                            contentType: request.headers.get('content-type'),
+                            body: request.body ? await text(request.body) : '',
+                        });
+                        return new Response('ok');
+                    },
+                },
+                async requestHandler({ sendRequest }) {
+                    await sendRequest({ json: { foo: 'bar' } });
+                    await sendRequest({
+                        json: { foo: 'bar' },
+                        headers: { 'content-type': 'application/merge-patch+json' },
+                    });
+                    await sendRequest();
+                },
+            });
+
+            const stats = await crawler.run([
+                {
+                    url,
+                    method: 'POST',
+                    headers: { 'content-type': 'application/vnd.api+json' },
+                    payload: '{"a":1}',
+                },
+            ]);
+
+            expect(stats.requestsFailed).toBe(0);
+            expect(captured).toEqual([
+                { method: 'POST', contentType: 'application/vnd.api+json', body: '{"foo":"bar"}' },
+                { method: 'POST', contentType: 'application/merge-patch+json', body: '{"foo":"bar"}' },
+                { method: 'POST', contentType: 'application/vnd.api+json', body: '{"a":1}' },
+            ]);
+        });
+
         test('forwards timeout, signal and cookieJar from the request options to the http client', async () => {
             const captured: { timeoutMillis?: number; signal?: AbortSignal; cookieJar?: unknown }[] = [];
             const { signal } = new AbortController();
