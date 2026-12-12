@@ -36,7 +36,7 @@ jobs:
       - name: Trigger deployment workflow in apify-docs-private
         run: |
           gh workflow run deploy-nginx.yml \
-            --repo apify/apify-docs-private \
+            --repo apify/apify-docs-private --ref main \
             --field deployment=crawlee-web
           echo "✅ Deployment workflow triggered successfully"
         env:

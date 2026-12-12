@@ -67,7 +67,7 @@ jobs:
             -   name: Invalidate CloudFront cache
                 run: |
                     gh workflow run invalidate-cloudfront.yml \
-                        --repo apify/apify-docs-private \
+                        --repo apify/apify-docs-private --ref main \
                         --field deployment=crawlee-web
                     echo "✅ CloudFront cache invalidation workflow triggered successfully"
                 env:
