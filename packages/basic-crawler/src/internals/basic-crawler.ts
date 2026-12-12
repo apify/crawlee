@@ -2032,10 +2032,12 @@ export class BasicCrawler<
             return;
         }
 
-        // Resolve the label via its public accessors only — the top-level `label` of a `RequestOptions` or the
-        // `Request.label` getter — rather than reaching into `userData`, where the request happens to store it.
+        // Resolve the label the request will be routed by, with the same precedence as the `Request` constructor:
+        // the top-level `label` of a `RequestOptions` (or the `Request.label` getter), else `userData.label`, which
+        // is also where the `label` option of `addRequests` and `enqueueLinks` puts it.
         const target = source as { label?: string; userData?: Dictionary };
-        const schema = getSchema(target.label);
+        const label: string | undefined = target.label ?? target.userData?.label;
+        const schema = getSchema(label);
 
         if (!schema) {
             return;
@@ -2043,7 +2045,7 @@ export class BasicCrawler<
 
         // Store the parsed value rather than the raw input, so the queue holds the same coerced `userData` the
         // handler will see. Assigning through a `Request` instance's setter keeps its internal `__crawlee` meta.
-        target.userData = await validateUserData(target.label!, schema, target.userData ?? {});
+        target.userData = await validateUserData(label!, schema, target.userData ?? {});
     }
 
     async useState<State extends Dictionary = Dictionary>(defaultValue = {} as State): Promise<State> {
