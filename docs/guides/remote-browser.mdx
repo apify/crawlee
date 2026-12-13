@@ -46,7 +46,7 @@ For services with a session-create / session-release lifecycle, extend <ApiLink 
 
 <CodeBlock language="ts" title="src/main.ts">{RemoteBrowserProviderSource}</CodeBlock>
 
-Other services with a session API work the same way. For example, with [TinyFish](https://docs.tinyfish.ai/browser-api/reference), `connect()` creates a session with `POST https://api.browser.tinyfish.ai` and returns the `cdp_url` from the response, and `release()` ends it with `DELETE https://api.browser.tinyfish.ai/{session_id}`. Both calls take an `X-API-Key` header. A TinyFish session holds one browser context, so give each page its own session: pass the provider to <ApiLink to="playwright-crawler/function/playwrightBrowserPool">`playwrightBrowserPool()`</ApiLink> with `maxOpenPagesPerBrowser: 1` and `retireBrowserAfterPageCount: 1`.
+Other services with a session API work the same way. For example, with [TinyFish](https://docs.tinyfish.ai/tinybrowser/reference), `connect()` creates a session with `POST https://api.browser.tinyfish.ai` and returns the `cdp_url` from the response, and `release()` ends it with `DELETE https://api.browser.tinyfish.ai/{session_id}`. Both calls take an `X-API-Key` header. A TinyFish session holds one browser context, so give each page its own session: pass the provider to <ApiLink to="playwright-crawler/function/playwrightBrowserPool">`playwrightBrowserPool()`</ApiLink> with `maxOpenPagesPerBrowser: 1` and `retireBrowserAfterPageCount: 1`.
 
 ## Puppeteer
 
