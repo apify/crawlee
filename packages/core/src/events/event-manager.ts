@@ -57,6 +57,13 @@ interface Intervals {
     systemInfo?: BetterIntervalID;
 }
 
+/**
+ * Terminal lifecycle events whose last emission is retained and replayed to listeners
+ * attached afterwards (e.g. a crawler starting after `Actor.init()` already received `migrating`).
+ * Periodic and streaming events (`persistState`, `systemInfo`, `statusMessage`) are excluded.
+ */
+const REPLAYED_EVENTS = new Set<EventTypeName>([EventType.MIGRATING, EventType.ABORTING, EventType.EXIT]);
+
 export abstract class EventManager {
     protected events = new AsyncEventEmitter();
     protected initialized = false;
@@ -64,6 +71,8 @@ export abstract class EventManager {
     protected log = serviceLocator.getLogger().child({ prefix: 'Events' });
     #persistStateIntervalMillis: number;
     #started = false;
+    #lastLifecycleEvents = new Map<EventTypeName, unknown[]>();
+    #replayedListenerCalls = new Set<Promise<unknown>>();
 
     // Whoever called `init()` closes the manager; one that started itself has to flush on its own.
     readonly #flushBeforeExit = () => {
@@ -98,6 +107,8 @@ export abstract class EventManager {
      * The next `on()` call starts the manager again.
      */
     async close() {
+        this.#lastLifecycleEvents.clear();
+
         if (!this.#started) {
             return;
         }
@@ -116,12 +127,14 @@ export abstract class EventManager {
     stop(): void {
         betterClearInterval(this.intervals.persistState!);
         process.off('beforeExit', this.#flushBeforeExit);
+        this.#lastLifecycleEvents.clear();
         this.#started = false;
     }
 
     on(event: EventTypeName, listener: (...args: any[]) => any): void {
         this.#start();
         this.events.on(event, listener);
+        this.#replayLastEvent(event, listener);
     }
 
     off(event: EventTypeName, listener?: (...args: any[]) => any): void {
@@ -133,7 +146,34 @@ export abstract class EventManager {
     }
 
     emit(event: EventTypeName, ...args: unknown[]): void {
+        if (REPLAYED_EVENTS.has(event)) {
+            this.#lastLifecycleEvents.set(event, args);
+        }
         this.events.emit(event, ...args);
+    }
+
+    #replayLastEvent(event: EventTypeName, listener: (...args: any[]) => any): void {
+        const lastArgs = this.#lastLifecycleEvents.get(event);
+        if (lastArgs === undefined) {
+            return;
+        }
+
+        const result = listener.apply(this.events, lastArgs);
+        if (result !== undefined && result !== null && typeof (result as PromiseLike<unknown>).then === 'function') {
+            const promise = Promise.resolve(result);
+            this.#replayedListenerCalls.add(promise);
+            void promise.then(
+                () => {
+                    this.#replayedListenerCalls.delete(promise);
+                },
+                (err) => {
+                    this.#replayedListenerCalls.delete(promise);
+                    setTimeout(() => {
+                        this.events.emit('error', err);
+                    }, 0);
+                },
+            );
+        }
     }
 
     #start(): void {
@@ -171,6 +211,11 @@ export abstract class EventManager {
      * @internal
      */
     async waitForAllListenersToComplete() {
-        return this.events.waitForAllListenersToComplete();
+        const replayedCalls = [...this.#replayedListenerCalls];
+        const [emitterWaited] = await Promise.all([
+            this.events.waitForAllListenersToComplete(),
+            Promise.all(replayedCalls),
+        ]);
+        return emitterWaited || replayedCalls.length > 0;
     }
 }

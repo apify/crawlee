@@ -1285,6 +1285,55 @@ describe('BasicCrawler', () => {
 
             // clean up
             await basicCrawler.teardown();
+            await serviceLocator.getEventManager().close();
+        },
+    );
+
+    test.each([EventType.MIGRATING, EventType.ABORTING])(
+        'should pause immediately when %s was emitted before crawler.run()',
+        async (event) => {
+            const eventManager = serviceLocator.getEventManager();
+            await eventManager.init();
+            eventManager.emit(event);
+
+            const requestList = await RequestList.open(null, ['https://example.com/1', 'https://example.com/2']);
+            const processed: string[] = [];
+            const basicCrawler = new BasicCrawler({
+                requestList,
+                requestHandler: async ({ request }) => {
+                    processed.push(request.url);
+                },
+            });
+
+            let paused = false;
+            let resolvePaused!: () => void;
+            const pausedPromise = new Promise<void>((resolve) => {
+                resolvePaused = resolve;
+            });
+            basicCrawler.statistics.persistState = async () => {
+                paused = true;
+                resolvePaused();
+            };
+
+            let finished = false;
+            const runPromise = basicCrawler.run().then(() => {
+                finished = true;
+            });
+
+            try {
+                // Wait for either the replayed migration/abort handler to pause the run,
+                // or the crawl to finish unexpectedly if the event was missed.
+                await Promise.race([pausedPromise, runPromise]);
+                await sleep(100);
+
+                expect(paused).toBe(true);
+                expect(finished).toBe(false);
+                expect(processed).toHaveLength(0);
+            } finally {
+                await basicCrawler.teardown();
+                await runPromise;
+                await eventManager.close();
+            }
         },
     );
 

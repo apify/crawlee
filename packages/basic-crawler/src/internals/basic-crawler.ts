@@ -2657,7 +2657,9 @@ export class BasicCrawler<
     }
 
     async #pauseOnMigration() {
-        const run = this.#dispatchingRun;
+        // Use `#liveRun` rather than `#dispatchingRun` so a `MIGRATING`/`ABORTING` event replayed
+        // when attaching listeners in `run()` still pauses the pool before `dispatchRequests()` starts.
+        const run = this.#liveRun;
 
         if (run) {
             await run.pause(SAFE_MIGRATION_WAIT_SECS).catch((err) => {

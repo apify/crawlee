@@ -2,7 +2,14 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { BasicCrawler } from '@crawlee/basic';
 import type { EventManager } from '@crawlee/core';
-import { Configuration, EventType, KeyValueStore, MemoryStorageBackend, serviceLocator } from '@crawlee/core';
+import {
+    Configuration,
+    EventType,
+    KeyValueStore,
+    MemoryStorageBackend,
+    RequestQueue,
+    serviceLocator,
+} from '@crawlee/core';
 
 describe('EventManager', () => {
     beforeEach(() => {
@@ -137,5 +144,132 @@ describe('EventManager', () => {
 
         events.on(EventType.PERSIST_STATE, () => {});
         await vitest.waitFor(() => expect(listener).toHaveBeenCalled());
+    });
+
+    test.each([EventType.MIGRATING, EventType.ABORTING, EventType.EXIT])(
+        'replays %s to listeners attached after it was emitted',
+        (event) => {
+            const events = serviceLocator.getEventManager();
+            const payload = { reason: 'platform' };
+
+            events.emit(event, payload);
+
+            const listener1 = vitest.fn();
+            events.on(event, listener1);
+            expect(listener1).toHaveBeenCalledTimes(1);
+            expect(listener1).toHaveBeenCalledWith(payload);
+
+            const listener2 = vitest.fn();
+            events.on(event, listener2);
+            expect(listener2).toHaveBeenCalledTimes(1);
+            expect(listener2).toHaveBeenCalledWith(payload);
+            expect(listener1).toHaveBeenCalledTimes(1);
+        },
+    );
+
+    test('replays only the latest payload when a lifecycle event is emitted multiple times', () => {
+        const events = serviceLocator.getEventManager();
+
+        events.emit(EventType.MIGRATING, { attempt: 1 });
+        events.emit(EventType.MIGRATING, { attempt: 2 });
+
+        const listener = vitest.fn();
+        events.on(EventType.MIGRATING, listener);
+
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(listener).toHaveBeenCalledWith({ attempt: 2 });
+    });
+
+    test('replays a lifecycle event to late listeners even if another listener was already attached', () => {
+        const events = serviceLocator.getEventManager();
+        const earlyListener = vitest.fn();
+        events.on(EventType.MIGRATING, earlyListener);
+
+        events.emit(EventType.MIGRATING, { source: 'ws' });
+
+        const lateListener = vitest.fn();
+        events.on(EventType.MIGRATING, lateListener);
+
+        expect(earlyListener).toHaveBeenCalledTimes(1);
+        expect(earlyListener).toHaveBeenCalledWith({ source: 'ws' });
+        expect(lateListener).toHaveBeenCalledTimes(1);
+        expect(lateListener).toHaveBeenCalledWith({ source: 'ws' });
+    });
+
+    test('waitForAllListenersToComplete() awaits async listeners invoked via replay', async () => {
+        const events = serviceLocator.getEventManager();
+        events.emit(EventType.MIGRATING);
+
+        let completed = false;
+        events.on(EventType.MIGRATING, async () => {
+            await sleep(30);
+            completed = true;
+        });
+
+        expect(completed).toBe(false);
+        const waited = await events.waitForAllListenersToComplete();
+        expect(waited).toBe(true);
+        expect(completed).toBe(true);
+    });
+
+    test('close() clears remembered lifecycle events so a restarted manager does not replay stale ones', async () => {
+        const events = serviceLocator.getEventManager();
+        await events.init();
+
+        events.emit(EventType.MIGRATING);
+        events.emit(EventType.ABORTING);
+        await events.close();
+
+        const migratingListener = vitest.fn();
+        const abortingListener = vitest.fn();
+        events.on(EventType.MIGRATING, migratingListener);
+        events.on(EventType.ABORTING, abortingListener);
+
+        expect(migratingListener).not.toHaveBeenCalled();
+        expect(abortingListener).not.toHaveBeenCalled();
+    });
+
+    test('does not replay non-lifecycle events to late listeners', () => {
+        const events = serviceLocator.getEventManager();
+
+        events.emit(EventType.PERSIST_STATE, { isMigrating: false });
+        events.emit(EventType.SYSTEM_INFO, {});
+        events.emit(EventType.STATUS_MESSAGE, { crawlerId: 'test', message: 'hello' });
+
+        const persistListener = vitest.fn();
+        const systemInfoListener = vitest.fn();
+        const statusListener = vitest.fn();
+
+        events.on(EventType.PERSIST_STATE, persistListener);
+        events.on(EventType.SYSTEM_INFO, systemInfoListener);
+        events.on(EventType.STATUS_MESSAGE, statusListener);
+
+        expect(persistListener).not.toHaveBeenCalled();
+        expect(systemInfoListener).not.toHaveBeenCalled();
+        expect(statusListener).not.toHaveBeenCalled();
+    });
+
+    test('a listener can unsubscribe itself during replay', () => {
+        const events = serviceLocator.getEventManager();
+        events.emit(EventType.MIGRATING);
+
+        const listener = vitest.fn(() => {
+            events.off(EventType.MIGRATING, listener);
+        });
+        events.on(EventType.MIGRATING, listener);
+
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(events.listenerCount(EventType.MIGRATING)).toBe(0);
+    });
+
+    test('RequestQueue opened after migrating was emitted pauses fetching immediately', async () => {
+        const events = serviceLocator.getEventManager();
+        await events.init();
+        events.emit(EventType.MIGRATING);
+
+        const queue = await RequestQueue.open('late-migrating-queue');
+        await queue.addRequest({ url: 'https://example.com' });
+
+        expect(await queue.fetchNextRequest()).toBeNull();
     });
 });
