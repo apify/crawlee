@@ -773,6 +773,18 @@ describe('KeyValueStore.setValue on an auto-saved value', () => {
         await expect(store.getValue('STATE')).resolves.toEqual({ a: 5 });
     });
 
+    test('removes keys the new value only inherits from its prototype', async () => {
+        const store = await KeyValueStore.open();
+        const state = await store.getAutoSavedValue<Dictionary>('STATE', { constructor: 3, a: 1 });
+
+        await store.setValue('STATE', { a: 2 });
+
+        expect(state).toEqual({ a: 2 });
+
+        await persistState();
+        await expect(store.getValue('STATE')).resolves.toEqual({ a: 2 });
+    });
+
     test('null empties the cached object and leaves other auto-saved values alone', async () => {
         const store = await KeyValueStore.open();
         const other = await store.getAutoSavedValue<Dictionary>('OTHER', { count: 1 });
