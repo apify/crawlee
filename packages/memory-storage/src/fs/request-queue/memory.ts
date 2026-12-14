@@ -15,6 +15,24 @@ export class RequestQueueMemoryEntry implements StorageImplementation<InternalRe
         this.orderNo = data.orderNo;
     }
 
+    async updateConditionally(
+        updater: (data: InternalRequest) => InternalRequest | null,
+    ): Promise<InternalRequest | null | undefined> {
+        if (!this.data) {
+            return undefined;
+        }
+
+        const updated = updater(this.data);
+        if (!updated) {
+            return null;
+        }
+
+        this.data = updated;
+        this.orderNo = updated.orderNo;
+
+        return updated;
+    }
+
     delete() {
         // No-op
     }

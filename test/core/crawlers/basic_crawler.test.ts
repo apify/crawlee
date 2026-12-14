@@ -1227,6 +1227,22 @@ describe('BasicCrawler', () => {
         expect(crawler.requestHandlerTimeoutMillis).toBe(maxSignedInteger);
         // @ts-expect-error Accessing private prop
         expect(crawler.internalTimeoutMillis).toBe(maxSignedInteger);
+
+        const queue = await crawler.getRequestQueue();
+        expect(Number.isInteger(queue.requestLockSecs)).toBe(true);
+        expect(queue.requestLockSecs * 1000).toBeLessThanOrEqual(maxSignedInteger);
+    });
+
+    test('configures requestLockSecs and internalTimeoutMillis on implicitly opened RequestQueue', async () => {
+        const crawler = new BasicCrawler({
+            requestHandlerTimeoutSecs: 1200,
+            requestHandler: async () => {},
+        });
+
+        const queue = await crawler.getRequestQueue();
+        expect(queue.requestLockSecs).toBe(1205);
+        // @ts-expect-error Accessing private prop
+        expect(queue.internalTimeoutMillis).toBe(crawler.internalTimeoutMillis);
     });
 
     test('should not log stack trace for timeout errors by default', async () => {

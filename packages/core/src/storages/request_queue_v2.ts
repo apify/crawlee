@@ -27,6 +27,46 @@ const LIST_AND_LOCK_HEAD_LIMIT = 25;
 
 const QUEUE_HEAD_REFILL_THRESHOLD = 1;
 
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+
+const TRANSIENT_ERROR_CODES = new Set([
+    'ELOCKED',
+    'ECONNABORTED',
+    'ETIMEDOUT',
+    'ECONNRESET',
+    'ECONNREFUSED',
+    'EAI_AGAIN',
+    'ENOTFOUND',
+    'EPIPE',
+]);
+
+function isTransientStorageError(err: any): boolean {
+    return (
+        TRANSIENT_ERROR_CODES.has(err?.code) ||
+        err?.name === 'TimeoutError' ||
+        err?.name === 'InvalidResponseBodyError' ||
+        (err?.statusCode === undefined && Boolean(err?.request && err?.config)) ||
+        (typeof err?.statusCode === 'number' && (err.statusCode === 429 || err.statusCode >= 500))
+    );
+}
+
+function isLockLostError(err: any): boolean {
+    const type = typeof err?.type === 'string' ? err.type : '';
+    if (type === 'request-not-locked' || type === 'lock-lost') {
+        return true;
+    }
+
+    const message = typeof err?.message === 'string' ? err.message : '';
+    return /locked by another client|is not locked|lost lock|handled by another client/i.test(message);
+}
+
+type ProlongLockOutcome = { status: 'ok'; clientExpiresAt: number } | { status: 'transient' } | { status: 'lost' };
+
+type HydrateRequestOutcome<T extends Dictionary = Dictionary> =
+    | { status: 'ok'; request: Request<T> }
+    | { status: 'transient'; clientExpiresAt?: number }
+    | { status: 'lost' };
+
 /**
  * Represents a queue of URLs to crawl, which is used for deep crawling of websites
  * where you start with several URLs and then recursively
@@ -63,6 +103,11 @@ const QUEUE_HEAD_REFILL_THRESHOLD = 1;
  */
 export class RequestQueue extends RequestProvider {
     private listHeadAndLockPromise: Promise<void> | null = null;
+    private prolongHeadLocksPromise: Promise<void> | null = null;
+    private inFlightHydrations = new Set<Promise<unknown>>();
+    private prolongHeadLocksTimeout?: NodeJS.Timeout;
+    private queueHeadLocksExpiresAt = new Map<string, number>();
+    private isDropped = false;
     private queueHasLockedRequests: boolean | undefined = undefined;
     private shouldCheckForForefrontRequests = false;
     private dequeuedRequestCount = 0;
@@ -144,58 +189,127 @@ export class RequestQueue extends RequestProvider {
     override async fetchNextRequest<T extends Dictionary = Dictionary>(): Promise<Request<T> | null> {
         checkStorageAccess();
 
-        if (this.queuePausedForMigration) {
+        if (this.queuePausedForMigration || this.isDropped) {
             return null;
         }
 
         this.lastActivity = new Date();
 
+        const startedWithBufferedHead = this.queueHeadIds.length() > QUEUE_HEAD_REFILL_THRESHOLD;
         await this.ensureHeadIsNonEmpty();
+        let canRefillOnce = startedWithBufferedHead;
 
-        const nextRequestId = this.queueHeadIds.removeFirst();
+        while (!this.queuePausedForMigration && !this.isDropped) {
+            if (this.queueHeadIds.length() === 0 && canRefillOnce) {
+                canRefillOnce = false;
+                await this.ensureHeadIsNonEmpty();
+            }
 
-        // We are likely done at this point.
-        if (!nextRequestId) {
-            return null;
+            const nextRequestId = this.queueHeadIds.removeFirst();
+
+            // We are likely done at this point.
+            if (!nextRequestId) {
+                return null;
+            }
+
+            const previousExpiresAt = this.queueHeadLocksExpiresAt.get(nextRequestId);
+            this.queueHeadLocksExpiresAt.delete(nextRequestId);
+            if (this.queueHeadIds.length() === 0) {
+                this._clearProlongHeadLocksTimeout();
+            }
+
+            const hydratePromise = this.getOrHydrateRequest<T>(nextRequestId);
+            this.inFlightHydrations.add(hydratePromise);
+            let outcome: HydrateRequestOutcome<T>;
+            try {
+                outcome = await hydratePromise;
+            } finally {
+                this.inFlightHydrations.delete(hydratePromise);
+            }
+
+            if (this.isDropped) {
+                return null;
+            }
+
+            if (this.queuePausedForMigration) {
+                if (outcome.status !== 'lost') {
+                    await this.giveUpLock(nextRequestId);
+                }
+                return null;
+            }
+
+            if (outcome.status === 'transient') {
+                // Re-buffer at the front and back off rather than draining and orphan-locking the queue
+                this.queueHeadIds.add(nextRequestId, nextRequestId, true);
+                const expiresAt = outcome.clientExpiresAt ?? previousExpiresAt;
+                if (expiresAt !== undefined) {
+                    this.queueHeadLocksExpiresAt.set(nextRequestId, expiresAt);
+                }
+                this._scheduleProlongHeadLocks(true);
+                return null;
+            }
+
+            if (outcome.status === 'lost') {
+                this.log.debug(
+                    'Cannot find a request from the beginning of queue or lost lock, will be retried later',
+                    {
+                        nextRequestId,
+                    },
+                );
+
+                continue;
+            }
+
+            const { request } = outcome;
+
+            // Queue head index is behind the main table and the underlying request was already handled by another client
+            if (request.handledAt) {
+                this.log.debug('Request fetched from the beginning of queue was already handled', { nextRequestId });
+                const cachedEntry = this.requestCache.get(nextRequestId);
+                if (cachedEntry) {
+                    cachedEntry.isHandled = true;
+                }
+                await this.giveUpLock(nextRequestId, request.uniqueKey);
+                continue;
+            }
+
+            this.dequeuedRequestCount += 1;
+
+            return request;
         }
 
-        const request: Request | null = await this.getOrHydrateRequest(nextRequestId);
-
-        // NOTE: It can happen that the queue head index is inconsistent with the main queue table. This can occur in two situations:
-
-        // 1) Queue head index is ahead of the main table and the request is not present in the main table yet (i.e. getRequest() returned null).
-        //    In this case, keep the request marked as in progress for a short while,
-        //    so that isFinished() doesn't return true and _ensureHeadIsNonEmpty() doesn't not load the request
-        //    into the queueHeadDict straight again. After the interval expires, fetchNextRequest()
-        //    will try to fetch this request again, until it eventually appears in the main table.
-        if (!request) {
-            this.log.debug('Cannot find a request from the beginning of queue or lost lock, will be retried later', {
-                nextRequestId,
-            });
-
-            return null;
-        }
-
-        // 2) Queue head index is behind the main table and the underlying request was already handled
-        //    (by some other client, since we keep the track of handled requests in recentlyHandled dictionary).
-        //    We just add the request to the recentlyHandled dictionary so that next call to _ensureHeadIsNonEmpty()
-        //    will not put the request again to queueHeadDict.
-        if (request.handledAt) {
-            this.log.debug('Request fetched from the beginning of queue was already handled', { nextRequestId });
-            return null;
-        }
-
-        this.dequeuedRequestCount += 1;
-
-        return request;
+        return null;
     }
 
     /**
      * @inheritDoc
      */
     override async markRequestHandled(request: Request): Promise<RequestQueueOperationInfo | null> {
-        this.dequeuedRequestCount -= 1;
-        return await super.markRequestHandled(request);
+        try {
+            const result = await super.markRequestHandled(request);
+            this.dequeuedRequestCount = Math.max(0, this.dequeuedRequestCount - 1);
+            if (request.id) {
+                this.queueHeadLocksExpiresAt.delete(request.id);
+            }
+            if (this.queueHeadIds.length() === 0) {
+                this._clearProlongHeadLocksTimeout();
+            }
+            return result;
+        } catch (err) {
+            if (isLockLostError(err)) {
+                this.dequeuedRequestCount = Math.max(0, this.dequeuedRequestCount - 1);
+                if (request.id) {
+                    this.queueHeadIds.remove(request.id);
+                    this.queueHeadLocksExpiresAt.delete(request.id);
+                }
+                if (this.queueHeadIds.length() === 0) {
+                    this._clearProlongHeadLocksTimeout();
+                }
+                this.log.warning(`Failed to mark request ${request.id} as handled because its lock was lost`, { err });
+                return null;
+            }
+            throw err;
+        }
     }
 
     /**
@@ -205,6 +319,11 @@ export class RequestQueue extends RequestProvider {
         // We are not finished if we're still adding new requests in the background
         if (this.inProgressRequestBatchCount > 0) {
             return false;
+        }
+
+        // Refresh buffered locks first so expired/stolen entries don't keep isFinished() false forever
+        if (this.queueHeadIds.length() > 0) {
+            await this._prolongHeadLocks();
         }
 
         // If the local queue head is non-empty, we don't need to query the "upstream" queue to know we are not finished yet
@@ -286,10 +405,34 @@ export class RequestQueue extends RequestProvider {
     override async reclaimRequest(
         ...args: Parameters<RequestProvider['reclaimRequest']>
     ): ReturnType<RequestProvider['reclaimRequest']> {
-        const res = await super.reclaimRequest(...args);
+        const [request, options] = args;
+
+        let res: Awaited<ReturnType<RequestProvider['reclaimRequest']>>;
+        try {
+            res = await super.reclaimRequest(...args);
+        } catch (err) {
+            if (isLockLostError(err)) {
+                if (request?.id) {
+                    this.queueHeadIds.remove(request.id);
+                    this.queueHeadLocksExpiresAt.delete(request.id);
+                    if (this.queueHeadIds.length() === 0) {
+                        this._clearProlongHeadLocksTimeout();
+                    }
+                }
+                this.log.warning(`Failed to reclaim request ${request?.id} because its lock was lost`, { err });
+                return null;
+            }
+            throw err;
+        }
 
         if (res) {
-            const [request, options] = args;
+            if (request.id) {
+                this.queueHeadIds.remove(request.id);
+                this.queueHeadLocksExpiresAt.delete(request.id);
+                if (this.queueHeadIds.length() === 0) {
+                    this._clearProlongHeadLocksTimeout();
+                }
+            }
 
             if (options?.forefront) {
                 this.shouldCheckForForefrontRequests = true;
@@ -306,11 +449,36 @@ export class RequestQueue extends RequestProvider {
         return res;
     }
 
+    override async drop(): Promise<void> {
+        checkStorageAccess();
+
+        this.isDropped = true;
+        this._clearProlongHeadLocksTimeout();
+        while (this.listHeadAndLockPromise || this.prolongHeadLocksPromise || this.inFlightHydrations.size > 0) {
+            await Promise.allSettled([
+                this.listHeadAndLockPromise,
+                this.prolongHeadLocksPromise,
+                ...this.inFlightHydrations,
+            ]);
+        }
+        this.queueHeadIds.clear();
+        this.queueHeadLocksExpiresAt.clear();
+
+        await super.drop();
+    }
+
     protected async ensureHeadIsNonEmpty() {
         checkStorageAccess();
 
-        // Stop fetching if we are paused for migration
-        if (this.queuePausedForMigration) {
+        // Stop fetching if we are paused for migration or dropped
+        if (this.queuePausedForMigration || this.isDropped) {
+            return;
+        }
+
+        // Prolong buffered head locks approaching expiry and evict any whose lock was already lost
+        await this._prolongHeadLocks();
+
+        if (this.queuePausedForMigration || this.isDropped) {
             return;
         }
 
@@ -325,6 +493,115 @@ export class RequestQueue extends RequestProvider {
         });
 
         await this.listHeadAndLockPromise;
+    }
+
+    private _clearProlongHeadLocksTimeout() {
+        if (this.prolongHeadLocksTimeout) {
+            clearTimeout(this.prolongHeadLocksTimeout);
+            this.prolongHeadLocksTimeout = undefined;
+        }
+    }
+
+    private _scheduleProlongHeadLocks(retryTransient = false) {
+        this._clearProlongHeadLocksTimeout();
+
+        if (
+            this.isDropped ||
+            this.queuePausedForMigration ||
+            this.queueHeadIds.length() === 0 ||
+            this.queueHeadLocksExpiresAt.size === 0 ||
+            !Number.isFinite(this.requestLockSecs) ||
+            this.requestLockSecs <= 0
+        ) {
+            return;
+        }
+
+        const now = Date.now();
+        const halfLockMs = (this.requestLockSecs * 1000) / 2;
+        const minExpiresAt = Math.min(...this.queueHeadLocksExpiresAt.values());
+        const rawDelayMs = retryTransient
+            ? Math.min(5_000, Math.floor(Math.max(0, minExpiresAt - now) / 2))
+            : minExpiresAt - halfLockMs - now;
+        const delayMs = Math.min(MAX_TIMEOUT_MS, Math.max(50, rawDelayMs));
+
+        this.prolongHeadLocksTimeout = setTimeout(() => {
+            this.prolongHeadLocksTimeout = undefined;
+            void this._prolongHeadLocks();
+        }, delayMs).unref();
+    }
+
+    private async _prolongHeadLocks(): Promise<void> {
+        if (this.isDropped || this.queuePausedForMigration || this.queueHeadIds.length() === 0) {
+            this._clearProlongHeadLocksTimeout();
+            return;
+        }
+
+        this.prolongHeadLocksPromise ??= this._doProlongHeadLocks().finally(() => {
+            this.prolongHeadLocksPromise = null;
+        });
+
+        await this.prolongHeadLocksPromise;
+    }
+
+    private async _doProlongHeadLocks(): Promise<void> {
+        if (!Number.isFinite(this.requestLockSecs) || this.requestLockSecs <= 0) {
+            return;
+        }
+
+        const now = Date.now();
+        const halfLockMs = (this.requestLockSecs * 1000) / 2;
+        const idsToProlong: string[] = [];
+
+        for (const [id, expiresAt] of this.queueHeadLocksExpiresAt) {
+            if (!this.queueHeadIds.get(id)) {
+                this.queueHeadLocksExpiresAt.delete(id);
+                continue;
+            }
+
+            if (expiresAt - now <= halfLockMs) {
+                idsToProlong.push(id);
+            }
+        }
+
+        let hadTransientFailure = false;
+
+        if (idsToProlong.length > 0) {
+            await Promise.all(
+                idsToProlong.map(async (id) => {
+                    if (this.isDropped || this.queuePausedForMigration || !this.queueHeadIds.get(id)) {
+                        return;
+                    }
+
+                    const outcome = await this._prolongRequestLock(id);
+
+                    if (!this.queueHeadIds.get(id)) {
+                        this.queueHeadLocksExpiresAt.delete(id);
+                        return;
+                    }
+
+                    if (outcome.status === 'ok') {
+                        this.queueHeadLocksExpiresAt.set(id, outcome.clientExpiresAt);
+
+                        const cachedEntry = this.requestCache.get(id);
+                        if (cachedEntry) {
+                            cachedEntry.lockExpiresAt = outcome.clientExpiresAt;
+                        }
+                        return;
+                    }
+
+                    const currentExpiresAt = this.queueHeadLocksExpiresAt.get(id) ?? 0;
+                    if (outcome.status === 'transient' && currentExpiresAt > Date.now()) {
+                        hadTransientFailure = true;
+                        return;
+                    }
+
+                    this.queueHeadIds.remove(id);
+                    this.queueHeadLocksExpiresAt.delete(id);
+                }),
+            );
+        }
+
+        this._scheduleProlongHeadLocks(hadTransientFailure);
     }
 
     private async giveUpLock(id?: string, uniqueKey?: string) {
@@ -343,6 +620,7 @@ export class RequestQueue extends RequestProvider {
         // Make a copy so that we can clear the flag only if the whole method executes after the flag was set
         // (i.e, it was not set in the middle of the execution of the method)
         const shouldCheckForForefrontRequests = this.shouldCheckForForefrontRequests;
+        const lockStartedAt = Date.now();
 
         // NOTE: in theory, if we're not checking for forefront requests, we could fetch just enough requests to fill the local queue head to the limit.
         // We chose not to do this because 1. it's simpler and 2. the queue is being processed while we're fetching and we want to avoid underruns.
@@ -351,6 +629,17 @@ export class RequestQueue extends RequestProvider {
             limit: LIST_AND_LOCK_HEAD_LIMIT,
             lockSecs: this.requestLockSecs,
         });
+
+        if (this.isDropped) {
+            return;
+        }
+
+        if (this.queuePausedForMigration) {
+            await Promise.all(headData.items.map(async ({ id, uniqueKey }) => this.giveUpLock(id, uniqueKey)));
+            return;
+        }
+
+        const defaultLockExpiresAt = lockStartedAt + this.requestLockSecs * 1000;
 
         this.queueHasLockedRequests = headData.queueHasLockedRequests;
 
@@ -397,10 +686,12 @@ export class RequestQueue extends RequestProvider {
         // Insert the newly fetched requests into the local queue head
         for (const id of headIdBuffer) {
             this.queueHeadIds.add(id, id, false);
+            this.queueHeadLocksExpiresAt.set(id, defaultLockExpiresAt);
         }
 
         for (const id of forefrontHeadIdBuffer) {
             this.queueHeadIds.add(id, id, true);
+            this.queueHeadLocksExpiresAt.set(id, defaultLockExpiresAt);
         }
 
         // Unlock and forget requests that would make the local queue head grow over the limit
@@ -409,7 +700,9 @@ export class RequestQueue extends RequestProvider {
             ? LIST_AND_LOCK_HEAD_LIMIT // we may have received up to LIST_AND_LOCK_HEAD_LIMIT newly added forefront requests - we need to make sure that anything we already had in the queue gets unlocked
             : LIST_AND_LOCK_HEAD_LIMIT + QUEUE_HEAD_REFILL_THRESHOLD; // we tolerate up to QUEUE_HEAD_REFILL_THRESHOLD additional requests to avoid frequent, yet unnecessary unlocks
         while (this.queueHeadIds.length() > limit) {
-            toUnlock.push(this.queueHeadIds.removeLast()!);
+            const removedId = this.queueHeadIds.removeLast()!;
+            this.queueHeadLocksExpiresAt.delete(removedId);
+            toUnlock.push(removedId);
         }
 
         if (toUnlock.length > 0) {
@@ -420,11 +713,13 @@ export class RequestQueue extends RequestProvider {
         if (shouldCheckForForefrontRequests) {
             this.shouldCheckForForefrontRequests = false;
         }
+
+        this._scheduleProlongHeadLocks();
     }
 
     private async getOrHydrateRequest<T extends Dictionary = Dictionary>(
         requestId: string,
-    ): Promise<Request<T> | null> {
+    ): Promise<HydrateRequestOutcome<T>> {
         checkStorageAccess();
 
         const cachedEntry = this.requestCache.get(requestId);
@@ -433,12 +728,20 @@ export class RequestQueue extends RequestProvider {
             // 2.1. Attempt to prolong the request lock to see if we still own the request
             const prolongResult = await this._prolongRequestLock(requestId);
 
-            if (!prolongResult) {
-                return null;
+            if (prolongResult.status !== 'ok') {
+                return { status: prolongResult.status };
             }
 
             // 2.1.1. If successful, hydrate the request and return it
-            const hydratedRequest = await this.getRequest(requestId);
+            let hydratedRequest: Request<T> | null;
+            try {
+                hydratedRequest = await this.getRequest<T>(requestId);
+            } catch (err) {
+                if (isTransientStorageError(err)) {
+                    return { status: 'transient', clientExpiresAt: prolongResult.clientExpiresAt };
+                }
+                throw err;
+            }
 
             // Queue head index is ahead of the main table and the request is not present in the main table yet (i.e. getRequest() returned null).
             if (!hydratedRequest) {
@@ -450,7 +753,7 @@ export class RequestQueue extends RequestProvider {
                     // Ignore
                 }
 
-                return null;
+                return { status: 'lost' };
             }
 
             this.requestCache.add(requestId, {
@@ -458,38 +761,43 @@ export class RequestQueue extends RequestProvider {
                 uniqueKey: hydratedRequest.uniqueKey,
                 hydrated: hydratedRequest,
                 isHandled: hydratedRequest.handledAt !== null,
-                lockExpiresAt: prolongResult.getTime(),
+                lockExpiresAt: prolongResult.clientExpiresAt,
                 forefront: false,
             });
 
-            return hydratedRequest;
+            return { status: 'ok', request: hydratedRequest };
         }
 
-        // 1.1. If hydrated, prolong the lock more and return it
-        if (cachedEntry.hydrated) {
-            // 1.1.1. If the lock expired on the hydrated requests, try to prolong. If we fail, we lost the request (or it was handled already)
-            if (cachedEntry.lockExpiresAt && cachedEntry.lockExpiresAt < Date.now()) {
-                const prolonged = await this._prolongRequestLock(cachedEntry.id);
+        // Ensure the dequeued request holds a fresh requestLockSecs lock unless _prolongHeadLocks() just prolonged it
+        const minFreshLockExpiresAt =
+            Date.now() + this.requestLockSecs * 1000 - Math.min(1000, this.requestLockSecs * 250);
 
-                if (!prolonged) {
-                    return null;
-                }
+        if (!cachedEntry.lockExpiresAt || cachedEntry.lockExpiresAt < minFreshLockExpiresAt) {
+            const prolonged = await this._prolongRequestLock(cachedEntry.id);
 
-                cachedEntry.lockExpiresAt = prolonged.getTime();
+            if (prolonged.status !== 'ok') {
+                return { status: prolonged.status };
             }
 
-            return cachedEntry.hydrated;
+            cachedEntry.lockExpiresAt = prolonged.clientExpiresAt;
         }
 
-        // 1.2. If not hydrated, try to prolong the lock first (to ensure we keep it in our queue), hydrate and return it
-        const prolonged = await this._prolongRequestLock(cachedEntry.id);
-
-        if (!prolonged) {
-            return null;
+        // 1.1. If already hydrated, return it
+        if (cachedEntry.hydrated) {
+            return { status: 'ok', request: cachedEntry.hydrated as Request<T> };
         }
 
+        // 1.2. Otherwise hydrate and return it
         // This might still return null if the queue head is inconsistent with the main queue table.
-        const hydratedRequest = await this.getRequest(cachedEntry.id);
+        let hydratedRequest: Request<T> | null;
+        try {
+            hydratedRequest = await this.getRequest<T>(cachedEntry.id);
+        } catch (err) {
+            if (isTransientStorageError(err)) {
+                return { status: 'transient', clientExpiresAt: cachedEntry.lockExpiresAt ?? undefined };
+            }
+            throw err;
+        }
 
         cachedEntry.hydrated = hydratedRequest;
 
@@ -503,16 +811,20 @@ export class RequestQueue extends RequestProvider {
                 // Ignore
             }
 
-            return null;
+            return { status: 'lost' };
         }
 
-        return hydratedRequest;
+        return { status: 'ok', request: hydratedRequest };
     }
 
-    private async _prolongRequestLock(requestId: string): Promise<Date | null> {
+    private async _prolongRequestLock(requestId: string): Promise<ProlongLockOutcome> {
+        const startedAt = Date.now();
         try {
-            const res = await this.client.prolongRequestLock(requestId, { lockSecs: this.requestLockSecs });
-            return res.lockExpiresAt;
+            await this.client.prolongRequestLock(requestId, { lockSecs: this.requestLockSecs });
+            return {
+                status: 'ok',
+                clientExpiresAt: startedAt + this.requestLockSecs * 1000,
+            };
         } catch (err: any) {
             // Most likely we do not own the lock anymore
             this.log.warning(
@@ -522,13 +834,17 @@ export class RequestQueue extends RequestProvider {
                 },
             );
 
-            return null;
+            return { status: isTransientStorageError(err) ? 'transient' : 'lost' };
         }
     }
 
     protected override _reset() {
+        this._clearProlongHeadLocksTimeout();
         super._reset();
+        this.isDropped = false;
         this.listHeadAndLockPromise = null;
+        this.prolongHeadLocksPromise = null;
+        this.queueHeadLocksExpiresAt.clear();
         this.queueHasLockedRequests = undefined;
     }
 
@@ -538,9 +854,19 @@ export class RequestQueue extends RequestProvider {
 
     protected async _clearPossibleLocks() {
         this.queuePausedForMigration = true;
+        this._clearProlongHeadLocksTimeout();
+        while (this.listHeadAndLockPromise || this.prolongHeadLocksPromise || this.inFlightHydrations.size > 0) {
+            await Promise.allSettled([
+                this.listHeadAndLockPromise,
+                this.prolongHeadLocksPromise,
+                ...this.inFlightHydrations,
+            ]);
+        }
+
         let requestId: string | null;
 
         while ((requestId = this.queueHeadIds.removeFirst()) !== null) {
+            this.queueHeadLocksExpiresAt.delete(requestId);
             try {
                 await this.client.deleteRequestLock(requestId);
             } catch {
