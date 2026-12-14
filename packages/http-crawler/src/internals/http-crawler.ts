@@ -882,7 +882,7 @@ export class HttpCrawler<
                           Readable.fromWeb(response.body as any)
                               // `pipe` doesn't forward errors. When the download is aborted (navigation timeout),
                               // the source stream errors, and an 'error' event without a listener is an uncaught exception.
-                              .on('error', (err: Error) => encodeStream.destroy(err))
+                              .on('error', (err: Error) => encodeStream.emit('error', err))
                               .pipe(decodeStream)
                               .pipe(encodeStream),
                       ),
