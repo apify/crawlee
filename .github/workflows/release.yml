@@ -154,7 +154,6 @@ jobs:
                     pnpm install --no-frozen-lockfile
 
             -   name: Commit changes
-                id: commit
                 uses: EndBug/add-and-commit@v11.1.1
                 with:
                   author_name: Apify Release Bot
@@ -162,13 +161,18 @@ jobs:
                   message: 'chore(release): update internal dependencies [skip ci]'
                   pull: '--rebase --autostash'
 
+            # The pin step often has nothing to commit, and `github.sha` is the commit from before the version bump.
+            -   name: Resolve the commit to publish
+                id: release-commit
+                run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
             -   name: Publish packages
                 uses: apify/actions/execute-workflow@v1.16.0
                 with:
                     workflow: publish-to-npm.yml
                     inputs: >
                       {
-                        "ref": "${{ steps.commit.outputs.commit_long_sha || github.sha }}",
+                        "ref": "${{ steps.release-commit.outputs.sha }}",
                         "dist-tag": "prod"
                       }
 
