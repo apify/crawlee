@@ -3,6 +3,15 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.0.1](https://github.com/apify/crawlee/compare/v4.0.0...v4.0.1) (2026-12-14)
+
+### Bug Fixes
+
+* accept only http(s) URLs to align with crawlee-python ([#4559](https://github.com/apify/crawlee/issues/4559)) ([372e4c1](https://github.com/apify/crawlee/commit/372e4c1cd2c1513b902b7c50df9be5b25b1c01e9))
+* **core:** drop the MIGRATING listener when a request queue is dropped ([#4575](https://github.com/apify/crawlee/issues/4575)) ([3a13224](https://github.com/apify/crawlee/commit/3a1322483c753f28aaf2729bad5c9cbd297ff0eb)), closes [#4518](https://github.com/apify/crawlee/issues/4518) [#4519](https://github.com/apify/crawlee/issues/4519)
+* **core:** keep per-request label and userData changes out of the shared userData ([#4583](https://github.com/apify/crawlee/issues/4583)) ([6226f8a](https://github.com/apify/crawlee/commit/6226f8a060e11a9e8ba237ffba14cd7251d46401)), closes [#4319](https://github.com/apify/crawlee/issues/4319)
+
+
 # [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
 
 ### Bug Fixes

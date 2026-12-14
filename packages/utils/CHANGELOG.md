@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.0.1](https://github.com/apify/crawlee/compare/v4.0.0...v4.0.1) (2026-12-14)
+
+### Bug Fixes
+
+* accept only http(s) URLs to align with crawlee-python ([#4559](https://github.com/apify/crawlee/issues/4559)) ([372e4c1](https://github.com/apify/crawlee/commit/372e4c1cd2c1513b902b7c50df9be5b25b1c01e9))
+
+### Performance Improvements
+
+* **utils:** skip HEAD probes for well-known sitemaps already in robots.txt ([#4587](https://github.com/apify/crawlee/issues/4587)) ([560fa17](https://github.com/apify/crawlee/commit/560fa17bf4c5824555326a0146eefeaa4606ed81)), closes [#3870](https://github.com/apify/crawlee/issues/3870)
+
+
 # [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
 
 **Note:** Version bump only for package @crawlee/utils

@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.0.1](https://github.com/apify/crawlee/compare/v4.0.0...v4.0.1) (2026-12-14)
+
+### Bug Fixes
+
+* accept only http(s) URLs to align with crawlee-python ([#4559](https://github.com/apify/crawlee/issues/4559)) ([372e4c1](https://github.com/apify/crawlee/commit/372e4c1cd2c1513b902b7c50df9be5b25b1c01e9))
+* **basic:** avoid inheriting fetch automatic Content-Type in sendRequest ([#4602](https://github.com/apify/crawlee/issues/4602)) ([f3d5adb](https://github.com/apify/crawlee/commit/f3d5adb50670979cc349322e3454d1866bcf4385)), closes [#4600](https://github.com/apify/crawlee/issues/4600)
+* **basic:** don't reuse the crawled request's payload when `sendRequest` switches to GET or HEAD ([#4589](https://github.com/apify/crawlee/issues/4589)) ([9439fae](https://github.com/apify/crawlee/commit/9439faefef3329ef5f396e280e0c753e5f089102)), closes [#3313](https://github.com/apify/crawlee/issues/3313)
+* **basic:** pace domains by the longest robots.txt Crawl-delay ([#4493](https://github.com/apify/crawlee/issues/4493)) ([f6ba3d5](https://github.com/apify/crawlee/commit/f6ba3d56a8d475dc1e2b988c43cd955625749f8f)), closes [#4491](https://github.com/apify/crawlee/issues/4491)
+* **core:** keep per-request label and userData changes out of the shared userData ([#4583](https://github.com/apify/crawlee/issues/4583)) ([6226f8a](https://github.com/apify/crawlee/commit/6226f8a060e11a9e8ba237ffba14cd7251d46401)), closes [#4319](https://github.com/apify/crawlee/issues/4319)
+
+
 # [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
 
 ### Bug Fixes
