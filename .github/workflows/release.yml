@@ -66,7 +66,7 @@ jobs:
                     restore-keys: |
                         turbo-${{ github.job }}-${{ github.ref_name }}-
 
-            -   uses: apify/actions/pnpm-install@v1.14.0
+            -   uses: apify/actions/pnpm-install@v1.16.0
 
             -   name: Install Playwright browsers
                 run: pnpm exec playwright install --with-deps
@@ -96,7 +96,7 @@ jobs:
             # Pushes the version commit and tag, and creates the GitHub release.
             -   name: Get Open Source Release Bot token
                 id: app-token
-                uses: apify/actions/get-github-app-token@v1.15.0
+                uses: apify/actions/get-github-app-token@v1.16.0
                 with:
                     app: apify-open-source-release-bot
                     permissions: |
@@ -123,7 +123,7 @@ jobs:
                     restore-keys: |
                         turbo-${{ github.job }}-${{ github.ref_name }}-
 
-            -   uses: apify/actions/pnpm-install@v1.14.0
+            -   uses: apify/actions/pnpm-install@v1.16.0
 
             -   name: Build
                 run: pnpm ci:build
@@ -163,7 +163,7 @@ jobs:
                   pull: '--rebase --autostash'
 
             -   name: Publish packages
-                uses: apify/actions/execute-workflow@v1.14.0
+                uses: apify/actions/execute-workflow@v1.16.0
                 with:
                     workflow: publish-to-npm.yml
                     inputs: >
@@ -174,7 +174,7 @@ jobs:
 
             -   name: Get Open Source Release Bot token for apify-actor-docker
                 id: docker-token
-                uses: apify/actions/get-github-app-token@v1.15.0
+                uses: apify/actions/get-github-app-token@v1.16.0
                 with:
                     app: apify-open-source-release-bot
                     repositories: apify-actor-docker
@@ -205,7 +205,7 @@ jobs:
             # Pushes the version snapshot to master.
             -   name: Get Open Source Release Bot token
                 id: app-token
-                uses: apify/actions/get-github-app-token@v1.15.0
+                uses: apify/actions/get-github-app-token@v1.16.0
                 with:
                     app: apify-open-source-release-bot
                     permissions: |
@@ -227,7 +227,7 @@ jobs:
             -   name: Install jq
                 run: sudo apt-get install jq
 
-            -   uses: apify/actions/pnpm-install@v1.14.0
+            -   uses: apify/actions/pnpm-install@v1.16.0
 
             -   name: Snapshot the current version
                 run: |
