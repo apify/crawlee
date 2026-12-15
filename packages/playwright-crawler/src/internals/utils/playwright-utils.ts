@@ -44,6 +44,8 @@ const jqueryPath = require.resolve('jquery');
 const MAX_INJECT_FILE_CACHE_SIZE = 10;
 const DEFAULT_BLOCK_REQUEST_URL_PATTERNS = ['.css', '.jpg', '.jpeg', '.png', '.svg', '.gif', '.woff', '.pdf', '.zip'];
 
+const BROWSER_HEADERS_REGEX = /^(user-agent|sec-ch-ua.*)$/i;
+
 const filePathSchema = z.string();
 const injectFileOptionsSchema = z.strictObject({
     surviveNavigations: z.boolean().optional(),
@@ -200,6 +202,11 @@ export interface DirectNavigationOptions {
  * *NOTE:* In recent versions of Playwright using requests other than GET, overriding headers and adding payloads disables
  * browser cache which degrades performance.
  *
+ * Custom headers are sent only with the navigation request (including its redirects), not with the requests made by the page.
+ * The exceptions are `User-Agent` and `Sec-CH-UA*`, which apply to the whole page for GET requests. Playwright ignores some
+ * of the headers here, e.g. `Origin`, `DNT`, `Sec-Fetch-*` or `Cookie`. For cookies, use `browserContext.addCookies()` instead
+ * (`PlaywrightCrawler` does that automatically).
+ *
  * @param page Playwright [`Page`](https://playwright.dev/docs/api/class-page) object.
  * @param request
  * @param [gotoOptions] Custom options for `page.goto()`.
@@ -222,35 +229,62 @@ export async function gotoExtended(
             'Using other request methods than GET, rewriting headers and adding payloads has a high impact on performance ' +
                 'in recent versions of Playwright. Use only when necessary.',
         );
-        let wasCalled = false;
-        const interceptRequestHandler = async (route: Route) => {
-            try {
-                // We want to ensure that this won't get executed again in a case that there is a subsequent request
-                // for example for some asset file link from main HTML.
-                if (wasCalled) {
-                    return await route.continue();
-                }
+    } else {
+        // These identify the browser, so they need to be consistent for everything the page loads.
+        const browserHeaders = Object.entries(headers ?? {}).filter(([name]) => BROWSER_HEADERS_REGEX.test(name));
 
-                wasCalled = true;
-                const overrides: Dictionary = {};
+        if (browserHeaders.length > 0) {
+            await page.setExtraHTTPHeaders(Object.fromEntries(browserHeaders));
+        }
 
-                if (method !== 'GET') overrides.method = method;
-                if (payload) overrides.postData = payload;
-                if (!isEmpty(headers)) overrides.headers = headers;
-                await route.continue(overrides);
-            } catch (error) {
-                getLog().debug('Error inside request interceptor', { error });
-            }
-
-            return undefined;
-        };
-
-        await page.route('**/*', interceptRequestHandler);
-    } else if (!isEmpty(headers)) {
-        await page.setExtraHTTPHeaders(headers!);
+        if (Object.keys(headers ?? {}).length === browserHeaders.length) {
+            return page.goto(url, gotoOptions);
+        }
     }
 
-    return page.goto(url, gotoOptions);
+    // Throws on invalid headers, which would otherwise leave the intercepted navigation hanging.
+    const normalizedHeaders = Object.fromEntries(new Headers(headers));
+
+    let wasCalled = false;
+    const interceptRequestHandler = async (route: Route) => {
+        try {
+            const interceptedRequest = route.request();
+
+            // The overrides belong only to the main navigation, not to assets, iframes or later navigations.
+            // `fallback()` instead of `continue()`, so the routes registered by the user are still respected.
+            if (
+                wasCalled ||
+                !interceptedRequest.isNavigationRequest() ||
+                interceptedRequest.frame() !== page.mainFrame()
+            ) {
+                return await route.fallback();
+            }
+
+            wasCalled = true;
+            const overrides: Dictionary = {};
+
+            if (method !== 'GET') overrides.method = method;
+            if (payload) overrides.postData = payload;
+            if (!isEmpty(headers)) {
+                overrides.headers = { ...interceptedRequest.headers(), ...normalizedHeaders };
+            }
+            await route.fallback(overrides);
+        } catch (error) {
+            getLog().debug('Error inside request interceptor', { error });
+        }
+
+        return undefined;
+    };
+
+    await page.route('**/*', interceptRequestHandler);
+
+    try {
+        // Playwright ignores `Referer` in the route overrides.
+        return await page.goto(url, { referer: normalizedHeaders.referer, ...gotoOptions });
+    } finally {
+        // Throws when the page is already closed.
+        await page.unroute('**/*', interceptRequestHandler).catch(() => {});
+    }
 }
 
 /**
