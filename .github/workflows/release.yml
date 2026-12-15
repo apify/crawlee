@@ -162,13 +162,20 @@ jobs:
                   message: 'chore(release): update internal dependencies [skip ci]'
                   pull: '--rebase --autostash'
 
+            # Without the pin commit we would publish floating ranges, or nothing at all.
+            -   name: Check that the pinned versions were committed
+                if: ${{ !steps.commit.outputs.commit_long_sha }}
+                run: |
+                    echo "::error::Pinning internal dependencies produced no commit"
+                    exit 1
+
             -   name: Publish packages
                 uses: apify/actions/execute-workflow@v1.16.0
                 with:
                     workflow: publish-to-npm.yml
                     inputs: >
                       {
-                        "ref": "${{ steps.commit.outputs.commit_long_sha || github.sha }}",
+                        "ref": "${{ steps.commit.outputs.commit_long_sha }}",
                         "dist-tag": "prod"
                       }
 
