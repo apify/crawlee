@@ -1,4 +1,6 @@
-import type { Server } from 'node:http';
+import type { IncomingHttpHeaders, Server } from 'node:http';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 
 import { KeyValueStore, launchPuppeteer, puppeteerUtils, Request } from '@crawlee/puppeteer';
@@ -472,6 +474,93 @@ describe('puppeteerUtils', () => {
                 await browser.close();
             }
         });
+
+        test('gotoExtended() scopes GET headers to the navigation request', async () => {
+            const received: Record<string, IncomingHttpHeaders> = {};
+            const echoServer = createServer((req, res) => {
+                received[req.url!] = req.headers;
+                if (req.url === '/redirect') {
+                    res.writeHead(302, { location: '/page' }).end();
+                    return;
+                }
+                res.setHeader('content-type', 'text/html');
+                res.end(req.url === '/page' ? '<img src="/image"><script>fetch("/fetch")</script>' : '');
+            });
+            await new Promise<void>((resolve) => echoServer.listen(0, resolve));
+            const browser = await launchPuppeteer(launchContext);
+
+            try {
+                const page = await browser.newPage();
+                const request = new Request({
+                    url: `http://localhost:${(echoServer.address() as AddressInfo).port}/redirect`,
+                    headers: { 'X-Custom': 'foo', 'User-Agent': 'Demo UA', 'Sec-CH-UA-Platform': '"Demo"' },
+                });
+
+                await puppeteerUtils.gotoExtended(page, request, { waitUntil: 'networkidle' });
+
+                for (const pathname of ['/redirect', '/page']) {
+                    expect(received[pathname]).toMatchObject({ 'x-custom': 'foo', 'user-agent': 'Demo UA' });
+                    // The custom headers extend those sent by the browser.
+                    expect(received[pathname].accept).toContain('text/html');
+                }
+
+                for (const pathname of ['/image', '/fetch']) {
+                    expect(received[pathname]['x-custom']).toBeUndefined();
+                    expect(received[pathname]['user-agent']).toBe('Demo UA');
+                    expect(received[pathname]['sec-ch-ua-platform']).toBe('"Demo"');
+                }
+            } finally {
+                await browser.close();
+                echoServer.close();
+            }
+        }, 60_000);
+
+        test('gotoExtended() keeps native request interception working for GET requests with headers', async () => {
+            const browser = await launchPuppeteer(launchContext);
+
+            try {
+                const page = await browser.newPage();
+                const intercepted: string[] = [];
+                await page.setRequestInterception(true);
+                page.on('request', async (interceptedRequest) => {
+                    intercepted.push(new URL(interceptedRequest.url()).pathname);
+                    await interceptedRequest.continue();
+                });
+                const request = new Request({
+                    url: `${serverAddress}/special/getDebug`,
+                    headers: { 'X-Custom': 'foo' },
+                });
+
+                const response = await puppeteerUtils.gotoExtended(page, request);
+                const { headers } = JSON.parse(await response!.text());
+                expect(headers['x-custom']).toBe('foo');
+
+                // The interception stays enabled, but the headers do not apply to later navigations.
+                intercepted.length = 0;
+                const nextResponse = await page.goto(`${serverAddress}/special/getDebug`);
+                const { headers: nextHeaders } = JSON.parse(await nextResponse!.text());
+                expect(nextHeaders['x-custom']).toBeUndefined();
+                expect(intercepted).toContain('/special/getDebug');
+            } finally {
+                await browser.close();
+            }
+        }, 60_000);
+
+        test('gotoExtended() rejects invalid headers instead of hanging', async () => {
+            const browser = await launchPuppeteer(launchContext);
+
+            try {
+                const page = await browser.newPage();
+                const request = new Request({
+                    url: `${serverAddress}/special/getDebug`,
+                    headers: { 'X-Custom': 'foo\nbar' },
+                });
+
+                await expect(puppeteerUtils.gotoExtended(page, request)).rejects.toThrow(/invalid character/i);
+            } finally {
+                await browser.close();
+            }
+        }, 60_000);
 
         describe('infiniteScroll()', () => {
             function isAtBottom() {
