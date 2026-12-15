@@ -394,6 +394,7 @@ describe('playwrightUtils', () => {
                     'X-Custom': 'foo',
                     'User-Agent': 'Demo UA',
                     'Sec-CH-UA-Platform': '"Demo"',
+                    'Accept-Language': 'cs',
                     Referer: 'http://referer.example/',
                 },
             });
@@ -418,6 +419,7 @@ describe('playwrightUtils', () => {
                 expect(received[path].referer).not.toBe('http://referer.example/');
                 expect(received[path]['user-agent']).toBe('Demo UA');
                 expect(received[path]['sec-ch-ua-platform']).toBe('"Demo"');
+                expect(received[path]['accept-language']).toBe('cs');
             }
         } finally {
             await browser.close();

@@ -401,7 +401,7 @@ describe('puppeteerUtils', () => {
             const echoServer = createServer((req, res) => {
                 received[req.url!] = req.headers;
                 if (req.url === '/redirect') {
-                    res.writeHead(302, { location: '/page' }).end();
+                    res.writeHead(302, { 'location': '/page', 'set-cookie': 'auth=ok' }).end();
                     return;
                 }
                 res.setHeader('content-type', 'text/html');
@@ -414,7 +414,13 @@ describe('puppeteerUtils', () => {
                 const page = await browser.newPage();
                 const request = new Request({
                     url: `http://localhost:${(echoServer.address() as AddressInfo).port}/redirect`,
-                    headers: { 'X-Custom': 'foo', 'User-Agent': 'Demo UA', 'Sec-CH-UA-Platform': '"Demo"' },
+                    headers: {
+                        'X-Custom': 'foo',
+                        'User-Agent': 'Demo UA',
+                        'Sec-CH-UA-Platform': '"Demo"',
+                        'Accept-Language': 'cs',
+                        Cookie: 'lang=cs',
+                    },
                 });
 
                 await puppeteerUtils.gotoExtended(page, request, { waitUntil: 'networkidle' });
@@ -425,10 +431,14 @@ describe('puppeteerUtils', () => {
                     expect(received[path].accept).toContain('text/html');
                 }
 
+                // The `Cookie` header must not replace the cookies stored in the browser.
+                expect(received['/page'].cookie).toContain('auth=ok');
+
                 for (const path of ['/image', '/fetch']) {
                     expect(received[path]['x-custom']).toBeUndefined();
                     expect(received[path]['user-agent']).toBe('Demo UA');
                     expect(received[path]['sec-ch-ua-platform']).toBe('"Demo"');
+                    expect(received[path]['accept-language']).toBe('cs');
                 }
             } finally {
                 await browser.close();

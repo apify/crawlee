@@ -47,7 +47,7 @@ const MAX_INJECT_FILE_CACHE_SIZE = 10;
 const DEFAULT_BLOCK_REQUEST_URL_PATTERNS = ['.css', '.jpg', '.jpeg', '.png', '.svg', '.gif', '.woff', '.pdf', '.zip'];
 
 // These identify the browser, so they need to be consistent for everything the page loads.
-const BROWSER_HEADERS_REGEX = /^(user-agent|sec-ch-ua.*)$/;
+const BROWSER_HEADERS_REGEX = /^(user-agent|accept-language|sec-ch-ua.*)$/;
 
 const filePathSchema = z.string();
 const injectFileOptionsSchema = z.strictObject({
@@ -401,8 +401,14 @@ export function compileScript(scriptString: string, context: Dictionary = Object
  * *NOTE:* In recent versions of Puppeteer using requests other than GET, overriding headers and adding payloads disables
  * browser cache which degrades performance.
  *
- * Custom headers are sent only with the navigation request (for GET requests including its redirects), not with the requests
- * made by the page. The exceptions are `User-Agent` and `Sec-CH-UA*`, which apply to the whole page for GET requests.
+ * Custom headers are sent only with the navigation request (for GET requests including its redirects, except in Firefox), not
+ * with the requests made by the page. The exceptions are `User-Agent`, `Accept-Language` and `Sec-CH-UA*`, which apply to the
+ * whole page for GET requests. `Accept-Language` and `Sec-CH-UA*` are set via `page.setExtraHTTPHeaders()`, so they replace
+ * the headers you set with it before.
+ *
+ * Custom headers are not sent when the page reloads itself, or when a service worker of the website handles the navigation.
+ *
+ * The `Cookie` header is ignored for GET requests, use `page.setCookie()` instead (`PuppeteerCrawler` does that automatically).
  *
  * @param page Puppeteer [`Page`](https://pptr.dev/api/puppeteer.page) object.
  * @param request
@@ -433,6 +439,8 @@ export async function gotoExtended(
         const entries = [...new Headers(headers)];
         const browserHeaders = Object.fromEntries(entries.filter(([name]) => BROWSER_HEADERS_REGEX.test(name)));
         customHeaders = Object.fromEntries(entries.filter(([name]) => !BROWSER_HEADERS_REGEX.test(name)));
+        // Would replace the cookies stored in the browser, including those set by redirects.
+        delete customHeaders.cookie;
 
         // Chrome bundled with Puppeteer 25+ ignores a `User-Agent` passed via `setExtraHTTPHeaders()`, it has to be set explicitly.
         const { 'user-agent': userAgent, ...extraHeaders } = browserHeaders;
