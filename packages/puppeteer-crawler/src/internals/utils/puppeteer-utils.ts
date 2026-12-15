@@ -46,7 +46,8 @@ const jqueryPath = require.resolve('jquery');
 const MAX_INJECT_FILE_CACHE_SIZE = 10;
 const DEFAULT_BLOCK_REQUEST_URL_PATTERNS = ['.css', '.jpg', '.jpeg', '.png', '.svg', '.gif', '.woff', '.pdf', '.zip'];
 
-const BROWSER_HEADERS_REGEX = /^(user-agent|sec-ch-ua.*)$/i;
+// These identify the browser, so they need to be consistent for everything the page loads.
+const BROWSER_HEADERS_REGEX = /^(user-agent|sec-ch-ua.*)$/;
 
 const filePathSchema = z.string();
 const injectFileOptionsSchema = z.strictObject({
@@ -425,45 +426,25 @@ export async function gotoExtended(
     const { url, method, headers, payload } = request;
     const isEmpty = (o?: object) => !o || Object.keys(o).length === 0;
 
-    if (method !== 'GET' || payload) {
-        // This is not deprecated, we use it to log only once.
-        serviceLocator
-            .getLogger()
-            .deprecated(
-                'Using other request methods than GET, rewriting headers and adding payloads has a high impact on performance ' +
-                    'in recent versions of Puppeteer. Use only when necessary.',
-            );
-    } else {
-        // These identify the browser, so they need to be consistent for everything the page loads.
-        const browserHeaders = Object.entries(headers ?? {}).filter(([name]) => BROWSER_HEADERS_REGEX.test(name));
-        const extraHeaders: Record<string, string> = {};
+    let customHeaders: Record<string, string> = {};
 
-        for (const [name, value] of browserHeaders) {
-            // Chrome bundled with Puppeteer 25+ ignores a `User-Agent` passed via `setExtraHTTPHeaders()`, it has to be set explicitly.
-            if (name.toLowerCase() === 'user-agent') {
-                await page.setUserAgent(value);
-            } else {
-                extraHeaders[name] = value;
-            }
-        }
-
-        if (!isEmpty(extraHeaders)) {
-            await page.setExtraHTTPHeaders(extraHeaders);
-        }
-
-        if (Object.keys(headers ?? {}).length === browserHeaders.length) {
-            return page.goto(url, gotoOptions as Dictionary);
-        }
-
+    if (method === 'GET' && !payload && !isEmpty(headers)) {
         // Throws on invalid headers, which would otherwise leave the intercepted navigation hanging.
-        const normalizedHeaders = Object.fromEntries(new Headers(headers));
+        const entries = [...new Headers(headers)];
+        const browserHeaders = Object.fromEntries(entries.filter(([name]) => BROWSER_HEADERS_REGEX.test(name)));
+        customHeaders = Object.fromEntries(entries.filter(([name]) => !BROWSER_HEADERS_REGEX.test(name)));
+
+        // Chrome bundled with Puppeteer 25+ ignores a `User-Agent` passed via `setExtraHTTPHeaders()`, it has to be set explicitly.
+        const { 'user-agent': userAgent, ...extraHeaders } = browserHeaders;
+        if (userAgent) await page.setUserAgent(userAgent);
+        if (!isEmpty(extraHeaders)) await page.setExtraHTTPHeaders(extraHeaders);
 
         // Firefox does not support CDP, so it falls back to the request interception below.
-        const client = await page.createCDPSession().catch(() => undefined);
+        const client = isEmpty(customHeaders) ? undefined : await page.createCDPSession().catch(() => undefined);
 
         if (client) {
             try {
-                await overrideNavigationHeaders(client, normalizedHeaders);
+                await overrideNavigationHeaders(client, customHeaders);
                 return await page.goto(url, gotoOptions as Dictionary);
             } finally {
                 // Throws when the page is already closed.
@@ -472,26 +453,40 @@ export async function gotoExtended(
         }
     }
 
-    let wasCalled = false;
-    const interceptRequestHandler = async (interceptedRequest: PuppeteerRequest) => {
-        // The overrides belong only to the main navigation, not to assets, iframes or later navigations.
-        if (wasCalled || !interceptedRequest.isNavigationRequest() || interceptedRequest.frame() !== page.mainFrame()) {
-            return interceptedRequest.continue();
-        }
+    if (method !== 'GET' || payload || !isEmpty(customHeaders)) {
+        // This is not deprecated, we use it to log only once.
+        serviceLocator
+            .getLogger()
+            .deprecated(
+                'Using other request methods than GET, rewriting headers and adding payloads has a high impact on performance ' +
+                    'in recent versions of Puppeteer. Use only when necessary.',
+            );
+        let wasCalled = false;
+        const interceptRequestHandler = async (interceptedRequest: PuppeteerRequest) => {
+            // We want to ensure that this won't get executed again in a case that there is a subsequent request
+            // for example for some asset file link from main HTML.
+            if (
+                wasCalled ||
+                !interceptedRequest.isNavigationRequest() ||
+                interceptedRequest.frame() !== page.mainFrame()
+            ) {
+                return interceptedRequest.continue();
+            }
 
-        wasCalled = true;
-        const overrides: Dictionary = {};
+            wasCalled = true;
+            const overrides: Dictionary = {};
 
-        if (method !== 'GET') overrides.method = method;
-        if (payload) overrides.postData = payload;
-        if (!isEmpty(headers)) overrides.headers = headers;
-        await removeInterceptRequestHandler(page, interceptRequestHandler);
-        await interceptedRequest.continue(overrides);
+            if (method !== 'GET') overrides.method = method;
+            if (payload) overrides.postData = payload;
+            if (!isEmpty(headers)) overrides.headers = headers;
+            await removeInterceptRequestHandler(page, interceptRequestHandler);
+            await interceptedRequest.continue(overrides);
 
-        return undefined;
-    };
+            return undefined;
+        };
 
-    await addInterceptRequestHandler(page, interceptRequestHandler);
+        await addInterceptRequestHandler(page, interceptRequestHandler);
+    }
 
     return page.goto(url, gotoOptions as Dictionary);
 }
@@ -508,17 +503,15 @@ async function overrideNavigationHeaders(client: CDPSession, headers: Record<str
         const isMainFrame = frameId === frameTree.frame.id;
         if (isMainFrame) navigationId ??= networkId;
 
+        const overrides = Object.entries(request.headers)
+            .filter(([name]) => !(name.toLowerCase() in headers))
+            .concat(Object.entries(headers))
+            .map(([name, value]) => ({ name, value }));
+
         // Redirects share the `networkId` of the initial request.
         const isNavigation = isMainFrame && networkId === navigationId;
-        const mergedHeaders = new Map(
-            Object.entries({ ...request.headers, ...headers }).map(([name, value]) => [name.toLowerCase(), value]),
-        );
-
         client
-            .send('Fetch.continueRequest', {
-                requestId,
-                headers: isNavigation ? [...mergedHeaders].map(([name, value]) => ({ name, value })) : undefined,
-            })
+            .send('Fetch.continueRequest', { requestId, headers: isNavigation ? overrides : undefined })
             .catch((error) => getLog().debug('Error while overriding navigation headers', { error }));
     });
 

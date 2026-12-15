@@ -383,6 +383,11 @@ describe('playwrightUtils', () => {
 
         try {
             const page = await browser.newPage();
+            const routed: string[] = [];
+            await page.route('**/*', async (route) => {
+                routed.push(route.request().headers()['x-custom']);
+                await route.continue();
+            });
             const request = new Request({
                 url: `http://localhost:${(echoServer.address() as AddressInfo).port}/redirect`,
                 headers: {
@@ -394,6 +399,9 @@ describe('playwrightUtils', () => {
             });
 
             await playwrightUtils.gotoExtended(page, request, { waitUntil: 'networkidle' });
+
+            // The existing page routes still work and see the custom headers.
+            expect(routed[0]).toBe('foo');
 
             for (const path of ['/redirect', '/page']) {
                 expect(received[path]).toMatchObject({
@@ -414,31 +422,6 @@ describe('playwrightUtils', () => {
         } finally {
             await browser.close();
             echoServer.close();
-        }
-    }, 60_000);
-
-    test('gotoExtended() keeps existing page routes working for GET requests with headers', async () => {
-        const browser = await chromium.launch({ headless: true });
-
-        try {
-            const page = await browser.newPage();
-            const routed: string[] = [];
-            await page.route('**/*', async (route) => {
-                routed.push(route.request().headers()['x-custom']);
-                await route.continue();
-            });
-            const request = new Request({
-                url: `${serverAddress}/special/getDebug`,
-                headers: { 'X-Custom': 'foo' },
-            });
-
-            const response = await playwrightUtils.gotoExtended(page, request);
-
-            const { headers } = JSON.parse(await response!.text());
-            expect(headers['x-custom']).toBe('foo');
-            expect(routed[0]).toBe('foo');
-        } finally {
-            await browser.close();
         }
     }, 60_000);
 
