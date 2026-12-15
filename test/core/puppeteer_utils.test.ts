@@ -480,7 +480,7 @@ describe('puppeteerUtils', () => {
             const echoServer = createServer((req, res) => {
                 received[req.url!] = req.headers;
                 if (req.url === '/redirect') {
-                    res.writeHead(302, { location: '/page' }).end();
+                    res.writeHead(302, { 'location': '/page', 'set-cookie': 'auth=ok' }).end();
                     return;
                 }
                 res.setHeader('content-type', 'text/html');
@@ -493,7 +493,13 @@ describe('puppeteerUtils', () => {
                 const page = await browser.newPage();
                 const request = new Request({
                     url: `http://localhost:${(echoServer.address() as AddressInfo).port}/redirect`,
-                    headers: { 'X-Custom': 'foo', 'User-Agent': 'Demo UA', 'Sec-CH-UA-Platform': '"Demo"' },
+                    headers: {
+                        'X-Custom': 'foo',
+                        'User-Agent': 'Demo UA',
+                        'Sec-CH-UA-Platform': '"Demo"',
+                        'Accept-Language': 'cs',
+                        Cookie: 'lang=cs',
+                    },
                 });
 
                 await puppeteerUtils.gotoExtended(page, request, { waitUntil: 'networkidle' });
@@ -504,10 +510,14 @@ describe('puppeteerUtils', () => {
                     expect(received[pathname].accept).toContain('text/html');
                 }
 
+                // The `Cookie` header must not replace the cookies stored in the browser.
+                expect(received['/page'].cookie).toContain('auth=ok');
+
                 for (const pathname of ['/image', '/fetch']) {
                     expect(received[pathname]['x-custom']).toBeUndefined();
                     expect(received[pathname]['user-agent']).toBe('Demo UA');
                     expect(received[pathname]['sec-ch-ua-platform']).toBe('"Demo"');
+                    expect(received[pathname]['accept-language']).toBe('cs');
                 }
             } finally {
                 await browser.close();

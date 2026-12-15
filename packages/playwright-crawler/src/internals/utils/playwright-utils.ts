@@ -53,7 +53,7 @@ const MAX_INJECT_FILE_CACHE_SIZE = 10;
 const DEFAULT_BLOCK_REQUEST_URL_PATTERNS = ['.css', '.jpg', '.jpeg', '.png', '.svg', '.gif', '.woff', '.pdf', '.zip'];
 
 // These identify the browser, so they need to be consistent for everything the page loads.
-const BROWSER_HEADERS_REGEX = /^(user-agent|sec-ch-ua.*)$/;
+const BROWSER_HEADERS_REGEX = /^(user-agent|accept-language|sec-ch-ua.*)$/;
 
 export interface InjectFileOptions {
     /**
@@ -186,9 +186,14 @@ export interface DirectNavigationOptions {
  * browser cache which degrades performance.
  *
  * Custom headers are sent only with the navigation request (including its redirects), not with the requests made by the page.
- * The exceptions are `User-Agent` and `Sec-CH-UA*`, which apply to the whole page for GET requests. Playwright ignores some
- * of the headers here, e.g. `Origin`, `DNT`, `Sec-Fetch-*` or `Cookie`. For cookies, use `browserContext.addCookies()` instead
- * (`PlaywrightCrawler` does that automatically).
+ * The exceptions are `User-Agent`, `Accept-Language` and `Sec-CH-UA*`, which apply to the whole page for GET requests. They
+ * are set via `page.setExtraHTTPHeaders()`, so they replace the headers you set with it before.
+ *
+ * Custom headers are not sent when the page reloads itself, or when a service worker of the website handles the navigation.
+ * The HTTP cache is disabled until the navigation finishes.
+ *
+ * Playwright ignores some of the headers here, e.g. `Origin`, `DNT`, `Sec-Fetch-*` or `Cookie`. For cookies, use
+ * `browserContext.addCookies()` instead (`PlaywrightCrawler` does that automatically).
  *
  * @param page Playwright [`Page`](https://playwright.dev/docs/api/class-page) object.
  * @param request
