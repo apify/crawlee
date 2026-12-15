@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { RemoteBrowserProvider } from '@crawlee/browser-pool';
+import { ProxyConfiguration } from '@crawlee/core';
 import type { IBrowserPool } from '@crawlee/types';
 
 import type { StagehandBrowserPool, StagehandPage } from '../../packages/stagehand-crawler/src/index.js';
@@ -133,6 +135,80 @@ describe('StagehandCrawler', () => {
             'StagehandCrawler: `stagehandOptions` cannot be combined with `browserPool`',
         );
         expect(() => new StagehandCrawler({ browserPool })).not.toThrow();
+    });
+
+    test('accepts a static string remoteBrowser endpoint on StagehandCrawler and stagehandBrowserPool', () => {
+        const endpoint = 'ws://remote-browser.example.com:9222/devtools/browser/123';
+        const crawler = new StagehandCrawler({
+            remoteBrowser: { endpoint, maxOpenBrowsers: 2 },
+            stagehandOptions: { env: 'LOCAL' },
+        });
+        const pool = crawler.browserPool as unknown as StagehandBrowserPool;
+        expect(pool.browserPlugins[0].createLaunchContext().isRemote).toBe(true);
+
+        const explicitPool = stagehandBrowserPool({
+            remoteBrowser: { endpoint },
+            stagehandOptions: { env: 'LOCAL' },
+        });
+        expect(explicitPool.browserPlugins[0].createLaunchContext().isRemote).toBe(true);
+    });
+
+    test('rejects function and RemoteBrowserProvider remoteBrowser endpoints', () => {
+        class DummyProvider extends RemoteBrowserProvider {
+            async connect() {
+                return { url: 'ws://remote-browser.example.com:9222' };
+            }
+
+            override async release() {}
+        }
+
+        expect(
+            () =>
+                new StagehandCrawler({
+                    remoteBrowser: { endpoint: () => 'ws://remote-browser.example.com:9222' } as any,
+                }),
+        ).toThrow(/static string `remoteBrowser\.endpoint`/);
+
+        expect(() =>
+            stagehandBrowserPool({
+                remoteBrowser: { endpoint: new DummyProvider() } as any,
+            }),
+        ).toThrow(/static string `remoteBrowser\.endpoint`/);
+    });
+
+    test('rejects combining remoteBrowser with proxy or BROWSERBASE env', () => {
+        const endpoint = 'ws://remote-browser.example.com:9222/devtools/browser/123';
+
+        expect(
+            () =>
+                new StagehandCrawler({
+                    remoteBrowser: { endpoint },
+                    proxyConfiguration: new ProxyConfiguration({ proxyUrls: ['http://proxy.example.com:8080'] }),
+                }),
+        ).toThrow(/remoteBrowser.*proxyConfiguration/i);
+
+        expect(
+            () =>
+                new StagehandCrawler({
+                    remoteBrowser: { endpoint },
+                    launchContext: { proxyUrl: 'http://proxy.example.com:8080' },
+                }),
+        ).toThrow(/remoteBrowser.*proxy/i);
+
+        expect(() =>
+            stagehandBrowserPool({
+                remoteBrowser: { endpoint },
+                launchContext: { launchOptions: { proxy: { server: 'http://proxy.example.com:8080' } } },
+            }),
+        ).toThrow(/remoteBrowser.*proxy/i);
+
+        expect(
+            () =>
+                new StagehandCrawler({
+                    remoteBrowser: { endpoint },
+                    stagehandOptions: { env: 'BROWSERBASE', apiKey: 'k', projectId: 'p' },
+                }),
+        ).toThrow(/BROWSERBASE/);
     });
 });
 

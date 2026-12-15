@@ -1,4 +1,4 @@
-import type { BrowserLaunchContext } from '@crawlee/browser';
+import type { BrowserLaunchContext, CrawlerRemoteBrowserOptions } from '@crawlee/browser';
 import { BrowserLauncher, Configuration } from '@crawlee/browser';
 import { parseArgument, schemas } from '@crawlee/utils/internal';
 import type { BrowserType, LaunchOptions } from 'playwright';
@@ -103,12 +103,38 @@ export class StagehandLauncher extends BrowserLauncher<StagehandPlugin> {
     /**
      * Creates a new StagehandPlugin instance with resolved options.
      */
-    override createBrowserPlugin(): StagehandPlugin {
+    override createBrowserPlugin(remoteBrowser?: CrawlerRemoteBrowserOptions): StagehandPlugin {
+        let cdpUrl: string | undefined;
+
+        if (remoteBrowser) {
+            if (typeof remoteBrowser.endpoint !== 'string' || !remoteBrowser.endpoint.trim()) {
+                throw new Error(
+                    'StagehandCrawler only supports a static string `remoteBrowser.endpoint`; ' +
+                        'function and `RemoteBrowserProvider` endpoints are not supported.',
+                );
+            }
+
+            if (this.#stagehandOptions.env === 'BROWSERBASE') {
+                throw new Error(
+                    'StagehandCrawler: `remoteBrowser` cannot be combined with `stagehandOptions.env: "BROWSERBASE"`.',
+                );
+            }
+
+            if (this.proxyUrl || this.launchOptions.proxy) {
+                throw new Error(
+                    'StagehandCrawler: `remoteBrowser` cannot be combined with a proxy because Stagehand ignores launch options when attaching to an existing browser.',
+                );
+            }
+
+            cdpUrl = remoteBrowser.endpoint;
+        }
+
         return new StagehandPlugin(this.launcher as BrowserType, {
             ...this.otherLaunchContextProps,
             proxyUrl: this.proxyUrl,
             launchOptions: this.createLaunchOptions(),
             stagehandOptions: this.#stagehandOptions, // Set AFTER to override any unresolved options
+            ...(cdpUrl ? { cdpUrl } : {}),
         });
     }
 }

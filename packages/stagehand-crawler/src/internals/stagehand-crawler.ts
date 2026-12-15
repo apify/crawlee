@@ -31,7 +31,7 @@ import { assertBrowserPoolNotConfigured, parseArgument, schemas } from '@crawlee
 import type { Page, Response } from 'playwright';
 import { z } from 'zod';
 
-import { stagehandBrowserPool } from './stagehand-browser-pool.js';
+import { stagehandBrowserPool, type StagehandRemoteBrowserOptions } from './stagehand-browser-pool.js';
 import type { StagehandController } from './stagehand-controller.js';
 import type { StagehandLaunchContext } from './stagehand-launcher.js';
 import { enhancePageWithStagehand } from './utils/stagehand-utils.js';
@@ -277,6 +277,12 @@ export interface StagehandCrawlerOptions<
     headless?: boolean;
 
     /**
+     * Connect to an existing remote browser over CDP via Stagehand's `cdpUrl` instead of launching locally.
+     * Only a static string `endpoint` is supported, and it cannot be combined with a proxy.
+     */
+    remoteBrowser?: StagehandRemoteBrowserOptions;
+
+    /**
      * Function that is called to process each request.
      *
      * The function receives the {@apilink StagehandCrawlingContext} as an argument, where:
@@ -463,11 +469,9 @@ export class StagehandCrawler<
             // The pool serves plain Playwright pages - a page only becomes a `StagehandPage` further down the
             // pipeline, once `setUpStagehand` enhances it - so its page type is narrower than the crawler's.
             browserPoolBuilder: (remoteBrowser) => {
-                // Stagehand manages its own browser (local or Browserbase), so a Crawlee-level remote connection
-                // would be silently ignored.
-                if (remoteBrowser) {
+                if (remoteBrowser && browserCrawlerOptions.proxyConfiguration) {
                     throw new Error(
-                        'StagehandCrawler does not support `remoteBrowser`. Use `stagehandOptions.env: "BROWSERBASE"` instead.',
+                        'StagehandCrawler: `remoteBrowser` cannot be combined with `proxyConfiguration` because Stagehand ignores launch options when attaching to an existing browser.',
                     );
                 }
 
@@ -476,6 +480,7 @@ export class StagehandCrawler<
                     stagehandOptions,
                     headless,
                     configuration,
+                    remoteBrowser: remoteBrowser as StagehandRemoteBrowserOptions | undefined,
                 }) as unknown as OwnedBrowserPool<StagehandPage>;
             },
             contextPipelineBuilder: () => this.#buildContextPipeline(),

@@ -125,16 +125,17 @@ describe('StagehandController', () => {
         expect(cookies).toEqual([]);
     });
 
-    test('should close Stagehand on controller close', async () => {
+    test('should close Stagehand and Playwright CDP browser connection on controller close', async () => {
         const controller = new StagehandController(mockPlugin, stagehandInstances);
         (controller as any).browser = mockBrowser;
 
         await (controller as any)._close();
 
         expect(mockStagehand.close).toHaveBeenCalled();
+        expect(mockBrowser.close).toHaveBeenCalled();
     });
 
-    test('should handle close errors gracefully', async () => {
+    test('should handle close errors gracefully and still close Playwright browser connection', async () => {
         mockStagehand.close = vi.fn().mockRejectedValue(new Error('Close failed'));
 
         const controller = new StagehandController(mockPlugin, stagehandInstances);
@@ -147,22 +148,24 @@ describe('StagehandController', () => {
         // Should not throw
         await expect((controller as any)._close()).resolves.toBeUndefined();
 
-        // Verify error was logged
+        // Verify error was logged and browser connection was still closed
         expect(logErrorSpy).toHaveBeenCalledWith('Error closing Stagehand', { error: expect.any(Error) });
+        expect(mockBrowser.close).toHaveBeenCalled();
 
         logErrorSpy.mockRestore();
     });
 
-    test('should kill Stagehand on controller kill', async () => {
+    test('should kill Stagehand and close Playwright CDP browser connection on controller kill', async () => {
         const controller = new StagehandController(mockPlugin, stagehandInstances);
         (controller as any).browser = mockBrowser;
 
         await (controller as any)._kill();
 
         expect(mockStagehand.close).toHaveBeenCalledWith({ force: true });
+        expect(mockBrowser.close).toHaveBeenCalled();
     });
 
-    test('should handle kill errors gracefully', async () => {
+    test('should handle kill errors gracefully and still close Playwright browser connection', async () => {
         mockStagehand.close = vi.fn().mockRejectedValue(new Error('Kill failed'));
 
         const controller = new StagehandController(mockPlugin, stagehandInstances);
@@ -170,6 +173,7 @@ describe('StagehandController', () => {
 
         // Should not throw
         await expect((controller as any)._kill()).resolves.toBeUndefined();
+        expect(mockBrowser.close).toHaveBeenCalled();
     });
 
     describe('newPage', () => {

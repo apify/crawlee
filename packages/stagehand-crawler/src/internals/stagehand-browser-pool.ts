@@ -7,6 +7,20 @@ import type { StagehandLaunchContext } from './stagehand-launcher.js';
 import { StagehandLauncher } from './stagehand-launcher.js';
 import type { StagehandPlugin } from './stagehand-plugin.js';
 
+/**
+ * {@apilink BrowserCrawlerOptions.remoteBrowser|`remoteBrowser`} for Stagehand.
+ * Stagehand attaches to an existing remote browser over CDP using a static `endpoint` URL.
+ */
+export interface StagehandRemoteBrowserOptions {
+    /** Static CDP endpoint URL (e.g. `ws://...` or `http://...`) forwarded to Stagehand as `cdpUrl`. */
+    endpoint: string;
+
+    /**
+     * Maximum number of remote browsers open at once; see {@apilink BrowserPoolOptions.maxOpenBrowsers}.
+     */
+    maxOpenBrowsers?: number;
+}
+
 /** A {@apilink BrowserPool} of Stagehand browsers, as built by {@apilink stagehandBrowserPool}. */
 export type StagehandBrowserPool = BrowserPool<{ browserPlugins: [StagehandPlugin] }, [StagehandPlugin]>;
 
@@ -32,6 +46,9 @@ export interface StagehandBrowserPoolOptions
 
     /** Configuration to read the browser defaults from. Defaults to the global configuration. */
     configuration?: Configuration;
+
+    /** Connect to a remote browser over CDP instead of launching locally; see {@apilink BrowserCrawlerOptions.remoteBrowser}. */
+    remoteBrowser?: StagehandRemoteBrowserOptions;
 }
 
 /**

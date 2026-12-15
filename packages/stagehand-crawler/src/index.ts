@@ -58,7 +58,11 @@ export { StagehandCrawler, createStagehandRouter } from './internals/stagehand-c
 
 // Export the browser pool factories, which are how a pool with non-default options reaches the crawler
 export { stagehandBrowserPool } from './internals/stagehand-browser-pool.js';
-export type { StagehandBrowserPool, StagehandBrowserPoolOptions } from './internals/stagehand-browser-pool.js';
+export type {
+    StagehandBrowserPool,
+    StagehandBrowserPoolOptions,
+    StagehandRemoteBrowserOptions,
+} from './internals/stagehand-browser-pool.js';
 
 // Export types
 export type {

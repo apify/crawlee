@@ -1,5 +1,10 @@
 import type { Stagehand, V3Options } from '@browserbasehq/stagehand';
-import type { BrowserController, BrowserPluginOptions, LaunchContext } from '@crawlee/browser-pool';
+import type {
+    BrowserController,
+    BrowserPluginOptions,
+    CreateLaunchContextOptions,
+    LaunchContext,
+} from '@crawlee/browser-pool';
 import { anonymizeProxySugar, BrowserPlugin } from '@crawlee/browser-pool';
 import { serviceLocator } from '@crawlee/core';
 import type { Browser as PlaywrightBrowser, BrowserType, LaunchOptions } from 'playwright';
@@ -18,6 +23,11 @@ export interface StagehandPluginOptions extends BrowserPluginOptions<LaunchOptio
      * Stagehand-specific configuration options.
      */
     stagehandOptions?: StagehandOptions;
+
+    /**
+     * Static CDP URL to attach Stagehand to an existing remote browser instead of launching locally.
+     */
+    cdpUrl?: string;
 }
 
 /**
@@ -35,18 +45,44 @@ export interface StagehandPluginOptions extends BrowserPluginOptions<LaunchOptio
  */
 export class StagehandPlugin extends BrowserPlugin<BrowserType, LaunchOptions, PlaywrightBrowser> {
     readonly #stagehandOptions: StagehandOptions;
+    readonly #cdpUrl?: string;
     readonly #stagehandInstances: WeakMap<PlaywrightBrowser, Stagehand> = new WeakMap();
 
     constructor(library: BrowserType, options: StagehandPluginOptions = {}) {
         super(library, options);
         this.#stagehandOptions = options.stagehandOptions ?? {};
+        this.#cdpUrl = options.cdpUrl;
+    }
+
+    override createLaunchContext(
+        options: CreateLaunchContextOptions<BrowserType, LaunchOptions, PlaywrightBrowser> = {},
+    ): LaunchContext<BrowserType, LaunchOptions, PlaywrightBrowser> {
+        return super.createLaunchContext(this.#cdpUrl ? { ...options, isRemote: true } : options);
+    }
+
+    override async launch(
+        launchContext: LaunchContext<BrowserType, LaunchOptions, PlaywrightBrowser> = this.createLaunchContext(),
+    ): Promise<PlaywrightBrowser> {
+        if (this.#cdpUrl) {
+            return this._launch(launchContext);
+        }
+
+        return super.launch(launchContext);
     }
 
     /**
      * Launches a browser using Stagehand and connects Playwright to it via CDP.
      */
-    protected async _launch(launchContext: LaunchContext<BrowserType>): Promise<PlaywrightBrowser> {
+    protected async _launch(
+        launchContext: LaunchContext<BrowserType, LaunchOptions, PlaywrightBrowser>,
+    ): Promise<PlaywrightBrowser> {
         const { launchOptions = {}, proxyUrl } = launchContext;
+
+        if (this.#cdpUrl && (proxyUrl || launchOptions.proxy)) {
+            throw new Error(
+                'StagehandPlugin: `remoteBrowser` cannot be combined with a proxy because Stagehand ignores launch options when attaching to an existing browser.',
+            );
+        }
 
         // Import Stagehand dynamically to avoid peer dependency issues
         const { Stagehand } = await import('@browserbasehq/stagehand');
@@ -76,16 +112,18 @@ export class StagehandPlugin extends BrowserPlugin<BrowserType, LaunchOptions, P
             env: this.#stagehandOptions.env ?? 'LOCAL',
             model: modelConfig,
             localBrowserLaunchOptions: isLocal
-                ? {
-                      headless: launchOptions.headless,
-                      args: launchOptions.args,
-                      executablePath: launchOptions.executablePath,
-                      proxy: anonymizedProxyUrl ? { server: anonymizedProxyUrl } : launchOptions.proxy,
-                      viewport: (launchOptions as Record<string, unknown>).viewport as {
-                          width: number;
-                          height: number;
-                      },
-                  }
+                ? this.#cdpUrl
+                    ? { cdpUrl: this.#cdpUrl }
+                    : {
+                          headless: launchOptions.headless,
+                          args: launchOptions.args,
+                          executablePath: launchOptions.executablePath,
+                          proxy: anonymizedProxyUrl ? { server: anonymizedProxyUrl } : launchOptions.proxy,
+                          viewport: (launchOptions as Record<string, unknown>).viewport as {
+                              width: number;
+                              height: number;
+                          },
+                      }
                 : undefined,
         };
 

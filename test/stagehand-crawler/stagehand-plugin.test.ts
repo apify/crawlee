@@ -1,15 +1,16 @@
-import playwright from 'playwright';
+import playwright, { chromium } from 'playwright';
 
 import { StagehandPlugin } from '../../packages/stagehand-crawler/src/internals/stagehand-plugin.js';
 
 // Mock Stagehand
 vi.mock('@browserbasehq/stagehand', () => {
     return {
-        Stagehand: vi.fn().mockImplementation((config: any) => {
+        Stagehand: vi.fn().mockImplementation(function (config: any) {
+            const cdpUrl = config?.localBrowserLaunchOptions?.cdpUrl ?? 'ws://localhost:9222/devtools/browser';
             return {
                 init: vi.fn().mockResolvedValue(undefined),
                 close: vi.fn().mockResolvedValue(undefined),
-                connectURL: vi.fn().mockReturnValue('ws://localhost:9222/devtools/browser'),
+                connectURL: vi.fn().mockReturnValue(cdpUrl),
                 context: {
                     browser: vi.fn(() => null),
                 },
@@ -29,6 +30,7 @@ vi.mock('playwright', async () => {
                 close: vi.fn().mockResolvedValue(undefined),
                 contexts: vi.fn().mockReturnValue([]),
                 isConnected: vi.fn().mockReturnValue(true),
+                on: vi.fn(),
             }),
         },
     };
@@ -112,5 +114,48 @@ describe('StagehandPlugin', () => {
         const controller = plugin.createController();
 
         expect(controller).toBeDefined();
+    });
+
+    test('forwards cdpUrl to Stagehand localBrowserLaunchOptions and marks launchContext as remote', async () => {
+        const { Stagehand } = await import('@browserbasehq/stagehand');
+        const cdpUrl = 'ws://remote-browser.example.com:9222/devtools/browser/abc';
+        const plugin = new StagehandPlugin(playwright.chromium, {
+            cdpUrl,
+            launchOptions: {
+                headless: false,
+                args: ['--some-local-arg'],
+            },
+            stagehandOptions: {
+                env: 'LOCAL',
+                model: 'openai/gpt-4.1-mini',
+            },
+        });
+
+        const launchContext = plugin.createLaunchContext();
+        expect(launchContext.isRemote).toBe(true);
+
+        await plugin.launch(launchContext);
+
+        expect(Stagehand).toHaveBeenCalledWith(
+            expect.objectContaining({
+                env: 'LOCAL',
+                model: 'openai/gpt-4.1-mini',
+                localBrowserLaunchOptions: { cdpUrl },
+            }),
+        );
+        expect(chromium.connectOverCDP).toHaveBeenCalledWith(cdpUrl);
+    });
+
+    test('rejects launching with cdpUrl when a proxy is set on launchContext', async () => {
+        const plugin = new StagehandPlugin(playwright.chromium, {
+            cdpUrl: 'ws://remote-browser.example.com:9222/devtools/browser/abc',
+            stagehandOptions: {
+                env: 'LOCAL',
+            },
+        });
+
+        await expect(
+            plugin.launch(plugin.createLaunchContext({ proxyUrl: 'http://user:pass@proxy.example.com:8080' })),
+        ).rejects.toThrow(/remoteBrowser.*proxy/i);
     });
 });

@@ -177,6 +177,14 @@ export class StagehandController extends BrowserController<BrowserType, LaunchOp
             await stagehand.close();
         } catch (error) {
             serviceLocator.getLogger().error('Error closing Stagehand', { error });
+        } finally {
+            // Stagehand leaves an attached remote browser (and our Playwright CDP handle) open on close,
+            // so always close our own Playwright CDP connection as well.
+            try {
+                await this.browser?.close();
+            } catch {
+                // Ignore errors if the browser connection is already closed
+            }
         }
     }
 
@@ -190,6 +198,12 @@ export class StagehandController extends BrowserController<BrowserType, LaunchOp
             await stagehand.close({ force: true });
         } catch {
             // Ignore errors during force close
+        } finally {
+            try {
+                await this.browser?.close();
+            } catch {
+                // Ignore errors if the browser connection is already closed
+            }
         }
     }
 }
