@@ -31,7 +31,7 @@ import { PlaywrightCrawler } from 'crawlee';
 const crawler = new PlaywrightCrawler({
     remoteBrowser: {
         endpoint: 'http://127.0.0.1:9222',
-        connection: { protocol: 'cdp' },
+        protocol: 'cdp',
     },
     maxConcurrency: 1,
     maxRequestsPerCrawl: 20,
@@ -51,19 +51,19 @@ The crawler above is limited to a single concurrent request. The next section co
 
 Obscura serves one page per CDP connection. Two Crawlee pages on a single connection overwrite each other's execution context.
 
-Concurrency therefore requires one connection per page. [`remotePlaywrightBrowserPool`](https://crawlee.dev/js/api/playwright-crawler/function/remotePlaywrightBrowserPool) exposes the pool options that enforce this, and returns a [`RemoteBrowserPool`](https://crawlee.dev/js/api/browser-pool/class/RemoteBrowserPool).
+Concurrency therefore requires one connection per page. [`playwrightBrowserPool`](https://crawlee.dev/js/api/playwright-crawler/function/playwrightBrowserPool) takes the same `remoteBrowser` option together with the pool options that enforce this. The pool connects through a [`RemotePlaywrightPlugin`](https://crawlee.dev/js/api/browser-pool/class/RemotePlaywrightPlugin).
 
 ```typescript
-import { PlaywrightCrawler, remotePlaywrightBrowserPool } from 'crawlee';
+import { PlaywrightCrawler, playwrightBrowserPool } from 'crawlee';
 
-const browserPool = remotePlaywrightBrowserPool({
-    endpoint: 'http://127.0.0.1:9222',
-    connection: { protocol: 'cdp' },
-    maxOpenBrowsers: 4,
-    browserPoolOptions: {
-        maxOpenPagesPerBrowser: 1,
-        retireBrowserAfterPageCount: 1,
+const browserPool = playwrightBrowserPool({
+    remoteBrowser: {
+        endpoint: 'http://127.0.0.1:9222',
+        protocol: 'cdp',
+        maxOpenBrowsers: 4,
     },
+    maxOpenPagesPerBrowser: 1,
+    retireBrowserAfterPageCount: 1,
 });
 
 const crawler = new PlaywrightCrawler({
