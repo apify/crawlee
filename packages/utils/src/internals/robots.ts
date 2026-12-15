@@ -1,11 +1,16 @@
 import { FetchHttpClient } from '@crawlee/http-client';
-import type { BaseHttpClient } from '@crawlee/http-client';
-import type { CrawleeLogger } from '@crawlee/types';
-import type { Robot } from 'robots-parser';
+import type { CrawleeLogger, IHttpClient, ISession } from '@crawlee/types';
 import robotsParser from 'robots-parser';
 
 import { Sitemap } from './sitemap.js';
 import { type EnqueueStrategy, filterUrl } from './url.js';
+
+// Not imported from robots-parser: 3.1 stopped exporting `Robot`
+interface Robot {
+    isAllowed(url: string, ua?: string): boolean | undefined;
+    getSitemaps(): string[];
+    getCrawlDelay(ua?: string): number | undefined;
+}
 
 export interface RobotsTxtFileSitemapsOptions {
     /**
@@ -36,16 +41,11 @@ export interface RobotsTxtFileSitemapsOptions {
  */
 export class RobotsTxtFile {
     #url: string;
-    #robots: Pick<Robot, 'isAllowed' | 'getSitemaps' | 'getCrawlDelay'>;
+    #robots: Robot;
     #proxyUrl?: string;
     #logger?: CrawleeLogger;
 
-    private constructor(
-        url: string,
-        robots: Pick<Robot, 'isAllowed' | 'getSitemaps' | 'getCrawlDelay'>,
-        proxyUrl?: string,
-        logger?: CrawleeLogger,
-    ) {
+    private constructor(url: string, robots: Robot, proxyUrl?: string, logger?: CrawleeLogger) {
         this.#url = url;
         this.#robots = robots;
         this.#proxyUrl = proxyUrl;
@@ -59,6 +59,7 @@ export class RobotsTxtFile {
      * @param [options.signal] an AbortSignal to cancel the request
      * @param [options.timeoutMillis] timeout in milliseconds for the request
      * @param [options.proxyUrl] a proxy to be used for fetching the robots.txt file
+     * @param [options.session] a session whose fingerprint and cookies the request uses, like a page request would
      */
     static async find(
         url: string,
@@ -66,7 +67,8 @@ export class RobotsTxtFile {
             signal?: AbortSignal;
             timeoutMillis?: number;
             proxyUrl?: string;
-            httpClient?: BaseHttpClient;
+            httpClient?: IHttpClient;
+            session?: ISession;
             logger?: CrawleeLogger;
         },
     ): Promise<RobotsTxtFile> {
@@ -74,7 +76,7 @@ export class RobotsTxtFile {
         robotsTxtFileUrl.pathname = '/robots.txt';
         robotsTxtFileUrl.search = '';
 
-        return RobotsTxtFile.load(robotsTxtFileUrl.toString(), options);
+        return RobotsTxtFile.#load(robotsTxtFileUrl.toString(), options);
     }
 
     /**
@@ -88,34 +90,34 @@ export class RobotsTxtFile {
         return new RobotsTxtFile(url, robotsParser(url, content), proxyUrl);
     }
 
-    private static async load(
+    static async #load(
         url: string,
         options?: {
             signal?: AbortSignal;
             timeoutMillis?: number;
             proxyUrl?: string;
-            httpClient?: BaseHttpClient;
+            httpClient?: IHttpClient;
+            session?: ISession;
             logger?: CrawleeLogger;
         },
     ): Promise<RobotsTxtFile> {
-        const { proxyUrl, logger, httpClient = new FetchHttpClient() } = options || {};
+        const { proxyUrl, logger, session, httpClient = new FetchHttpClient() } = options || {};
 
         const response = await httpClient.sendRequest(new Request(url, { method: 'GET' }), {
+            session,
             proxyUrl,
             timeoutMillis: options?.timeoutMillis,
             signal: options?.signal,
         });
 
-        if (response.status < 200 || response.status >= 300) {
-            throw new Error(`Failed to load robots.txt from ${url}: HTTP ${response.status}`);
-        }
-
-        if (response.status === 404) {
+        // RFC 9309: an unavailable (4xx) robots.txt allows everything, an unreachable (5xx) one disallows everything.
+        if (response.status >= 400 && response.status < 600) {
+            const allowed = response.status < 500;
             return new RobotsTxtFile(
                 url,
                 {
                     isAllowed() {
-                        return true;
+                        return allowed;
                     },
                     getSitemaps() {
                         return [];
@@ -127,6 +129,10 @@ export class RobotsTxtFile {
                 proxyUrl,
                 logger,
             );
+        }
+
+        if (response.status < 200 || response.status >= 300) {
+            throw new Error(`Failed to load robots.txt from ${url}: HTTP ${response.status}`);
         }
 
         // @ts-ignore

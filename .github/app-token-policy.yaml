@@ -1,0 +1,29 @@
+# Which workflows may get GitHub App tokens for this repository through apify/actions/get-github-app-token.
+# Read from the default branch by https://github.com/apify/github-app-oidc-server, see its README for the format.
+# apify-open-source-release-bot has no organization permissions, but every rule still lists explicit `permissions`.
+version: 1
+apps:
+  apify-open-source-release-bot:
+    # Pushes the version commit and tag, creates the GitHub release, and pushes the docs version snapshot to master.
+    - workflow: .github/workflows/release.yml
+      refs:
+        - refs/heads/master
+        - refs/heads/*.x
+      environments:
+        - npm
+      events:
+        - workflow_dispatch
+      permissions:
+        contents: write
+
+    # Pushes the git tag of an RC release. Started by release.yml and test-ci.yml, or by hand.
+    - workflow: .github/workflows/publish-to-npm.yml
+      refs:
+        - refs/heads/master
+        - refs/heads/*.x
+      environments:
+        - npm
+      events:
+        - workflow_dispatch
+      permissions:
+        contents: write

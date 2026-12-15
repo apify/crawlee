@@ -1,17 +1,14 @@
-import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
+import type JSON5 from 'json5';
 import { z } from 'zod';
 
 import { log, LogLevel } from './log.js';
-import { serviceLocator } from './service_locator.js';
+import { serviceLocator } from './service-locator.js';
 
-// Crawlee attaches many listeners to shared EventEmitters (one per crawler/session/autoscaled pool),
-// which can exceed Node's default limit of 10 and trigger spurious MaxListenersExceededWarning logs.
-// Raising the global default avoids false positives; real leaks will still manifest as unbounded growth.
-// TODO: tracked in https://github.com/apify/crawlee/issues/3615 — find a less side-effecting place for this.
-EventEmitter.defaultMaxListeners = 50;
+const require = createRequire(import.meta.url);
 
 // --- Field definition helpers ---
 
@@ -68,8 +65,6 @@ export const crawleeConfigFields = {
     internalTimeoutMillis: field(coerceNumber.optional(), 'CRAWLEE_INTERNAL_TIMEOUT'),
     /** @default 1_000 */
     systemInfoIntervalMillis: field(coerceNumber.default(1_000)),
-    /** @default 'INPUT' */
-    inputKey: field(z.string().default('INPUT'), 'CRAWLEE_INPUT_KEY'),
     /** @default true */
     headless: field(coerceBoolean.default(true), 'CRAWLEE_HEADLESS'),
     /** @default false */
@@ -136,6 +131,9 @@ export interface Configuration extends ResolvedConfigValues {}
  * const crawler = new BasicCrawler({ configuration: config });
  * ```
  *
+ * The event manager is shared by the whole process, so `persistStateIntervalMillis` and `systemInfoIntervalMillis`
+ * are taken from the configuration of whoever uses it first - set them on the global configuration to be sure.
+ *
  * Configuration is immutable — values are set via the constructor and cannot be changed afterwards.
  * The priority order for resolving values is (highest to lowest):
  *
@@ -160,7 +158,6 @@ export interface Configuration extends ResolvedConfigValues {}
  *
  * Key | Environment Variable | Default Value
  * ---|---|---
- * `inputKey` | `CRAWLEE_INPUT_KEY` | `'INPUT'`
  * `xvfb` | `CRAWLEE_XVFB` | `false`
  * `chromeExecutablePath` | `CRAWLEE_CHROME_EXECUTABLE_PATH` | -
  * `defaultBrowserPath` | `CRAWLEE_DEFAULT_BROWSER_PATH` | -
@@ -185,9 +182,9 @@ export class Configuration {
      */
     constructor(options: ConfigurationInput = {}) {
         const fields = (this.constructor as typeof Configuration).fields;
-        const fileOptions = Configuration.loadFileOptions();
-        this.#resolvedValues = Configuration.resolveAll(fields, options as Record<string, unknown>, fileOptions);
-        this.registerAccessors();
+        const fileOptions = Configuration.#loadFileOptions();
+        this.#resolvedValues = Configuration.#resolveAll(fields, options as Record<string, unknown>, fileOptions);
+        this.#registerAccessors();
 
         // Set the log level
         const logLevel = this.logLevel;
@@ -209,7 +206,7 @@ export class Configuration {
      * Resolves all field values once using the priority chain:
      * constructor options > env vars > crawlee.json > schema defaults.
      */
-    private static resolveAll(
+    static #resolveAll(
         fields: Record<string, ConfigField>,
         userOptions: Record<string, unknown>,
         fileOptions: Record<string, unknown>,
@@ -224,7 +221,7 @@ export class Configuration {
             }
 
             // 2. Environment variables
-            const envValue = Configuration.readEnvVar(fieldDef);
+            const envValue = Configuration.#readEnvVar(fieldDef);
             if (envValue != null) {
                 values[key] = fieldDef.schema.parse(envValue);
                 continue;
@@ -247,7 +244,7 @@ export class Configuration {
     /**
      * Registers getters (and throwing setters) on the instance for each field.
      */
-    private registerAccessors(): void {
+    #registerAccessors(): void {
         const fields = (this.constructor as typeof Configuration).fields;
         const descriptors: PropertyDescriptorMap = {};
 
@@ -270,7 +267,7 @@ export class Configuration {
      * Empty strings are treated as unset, falling through to crawlee.json or schema defaults.
      * (Crawlee v3 coerced `''` to `false`/`0`/`''` per type — v4 drops that for consistency.)
      */
-    private static readEnvVar(fieldDef: ConfigField): string | undefined {
+    static #readEnvVar(fieldDef: ConfigField): string | undefined {
         if (!fieldDef.envVar) return undefined;
         const envVars = Array.isArray(fieldDef.envVar) ? fieldDef.envVar : [fieldDef.envVar];
         for (const envVar of envVars) {
@@ -283,10 +280,11 @@ export class Configuration {
     /**
      * Loads config options from crawlee.json in the current working directory.
      */
-    private static loadFileOptions(): Record<string, unknown> {
+    static #loadFileOptions(): Record<string, unknown> {
         try {
-            const file = readFileSync(join(process.cwd(), 'crawlee.json'));
-            return JSON.parse(file.toString());
+            const file = readFileSync(join(process.cwd(), 'crawlee.json'), 'utf8');
+            // JSON5 also handles a leading UTF-8 byte order mark, which some Windows tools write
+            return (require('json5') as typeof JSON5).parse(file);
         } catch {
             return {};
         }

@@ -19,21 +19,13 @@ export interface HttpRequest {
     timeout?: number;
 
     cookieJar?: CookieJar;
-    followRedirect?: boolean | ((response: any) => boolean); // TODO BC with got - specify type better in 4.0
-    maxRedirects?: number;
+    /**
+     * Set to `false` to get the redirect response back instead of following it.
+     * @default true
+     */
+    followRedirect?: boolean;
 
-    encoding?: BufferEncoding;
-    throwHttpErrors?: boolean;
-
-    // from got-scraping Context
     proxyUrl?: string;
-    headerGeneratorOptions?: Record<string, unknown>;
-    useHeaderGenerator?: boolean;
-    headerGenerator?: {
-        getHeaders: (options: Record<string, unknown>) => Record<string, string>;
-    };
-    insecureHTTPParser?: boolean;
-    sessionToken?: object;
 }
 
 /**
@@ -55,19 +47,23 @@ export interface HttpRequestOptions extends HttpRequest {
 }
 
 /**
- * Type of a function called when an HTTP redirect takes place. It is allowed to mutate the `updatedRequest` argument.
+ * Request overrides accepted by the `sendRequest` context helper. Unlike {@apilink HttpRequestOptions}, headers may be any
+ * `HeadersInit` and the body may be a string or a `Buffer`.
  */
-export type RedirectHandler = (
-    redirectResponse: Response,
-    updatedRequest: { url?: string | URL; headers: Headers },
-) => void;
+export type SendRequestOverrides = Omit<Partial<HttpRequestOptions>, 'headers' | 'body'> & {
+    headers?: HeadersInit;
+    body?: string | Buffer | Readable;
+};
 
 export interface SendRequestOptions {
     session?: ISession;
     cookieJar?: CookieJar;
     /** Timeout for the HTTP request in milliseconds. */
     timeoutMillis?: number;
-    /** An AbortSignal to cancel the HTTP request. */
+    /**
+     * An AbortSignal to cancel the HTTP request. When set, it replaces the HTTP client's default timeout, so pair it
+     * with `timeoutMillis` to keep the request bounded.
+     */
     signal?: AbortSignal;
     /**
      * Overrides the proxy URL set in the `session` for this request.
@@ -84,14 +80,10 @@ export interface SendRequestOptions {
     ignoreTlsErrors?: boolean;
 }
 
-export interface StreamOptions extends SendRequestOptions {
-    onRedirect?: RedirectHandler;
-}
-
 /**
  * Interface for user-defined HTTP clients to be used for plain HTTP crawling and for sending additional requests during a crawl.
  */
-export interface BaseHttpClient {
+export interface IHttpClient {
     /**
      * Perform an HTTP Request and return the complete response.
      */

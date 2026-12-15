@@ -1,0 +1,21 @@
+name: Check actions.lock
+
+on:
+    pull_request:
+        paths:
+            - .github/workflows/**
+            - .github/actions/**
+
+jobs:
+    check_actions_lock:
+        name: Check actions.lock
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: read
+        steps:
+            -   uses: actions/checkout@v7.0.1
+                with:
+                    persist-credentials: false
+            # Fails when actions.lock is out of sync with the workflows; fix by running `gh actions-lock`.
+            -   uses: github/gh-actions-lock@verify/v0.5.1

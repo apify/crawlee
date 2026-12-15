@@ -90,7 +90,8 @@ export interface SessionFingerprint {
 export interface SessionState {
     id: string;
     cookieJar: SerializedCookieJar;
-    proxyInfo?: ProxyInfo;
+    /** `password` is left out when there was one; the proxy configuration restores it. */
+    proxyInfo?: Omit<ProxyInfo, 'password'> & Partial<Pick<ProxyInfo, 'password'>>;
     userData: object;
     fingerprint?: SessionFingerprint;
     errorScore: number;
@@ -120,6 +121,12 @@ export interface ISession {
      * Session is usable when it is not expired, not blocked and the maximum usage count has not been reached.
      */
     isUsable(): boolean;
+
+    /**
+     * Indicates whether the session is blocked, i.e. its error score reached the maximum or it was retired via `retire()`.
+     * Unlike other reasons for not being usable, this means the identity itself is burned.
+     */
+    isBlocked(): boolean;
 
     /**
      * This method should be called after a successful session usage.

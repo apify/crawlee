@@ -10,7 +10,7 @@ import CodeBlock from '@theme/CodeBlock';
 import ImplementationSource from '!!raw-loader!./implementation.ts';
 import UsageSource from '!!raw-loader!./usage.ts';
 
-The <ApiLink to="basic-crawler/class/BasicCrawler">`BasicCrawler`</ApiLink> class allows you to configure the HTTP client implementation using the `httpClient` constructor option. This might be useful for testing or if you need to swap out the default implementation based on `got-scraping` for something else, such as `curl-impersonate`.
+The <ApiLink to="basic-crawler/class/BasicCrawler">`BasicCrawler`</ApiLink> class allows you to configure the HTTP client implementation using the `httpClient` constructor option. This might be useful for testing or if you need to swap out the default implementation based on `impit` for something else, such as `curl-impersonate`.
 
 ## Built-in HTTP clients
 
@@ -39,5 +39,5 @@ You may then instantiate it and pass to a crawler constructor:
 
 <CodeBlock language="ts">{UsageSource}</CodeBlock>
 
-Alternatively, you can implement the <ApiLink to="types/interface/BaseHttpClient">`BaseHttpClient`</ApiLink> interface directly if you need full control over all aspects of the HTTP request handling, including cookies, redirects, and sessions. However, this approach requires implementing significantly more logic yourself.
+Alternatively, you can implement the <ApiLink to="types/interface/IHttpClient">`IHttpClient`</ApiLink> interface directly if you need full control over all aspects of the HTTP request handling, including cookies, redirects, and sessions. However, this approach requires implementing significantly more logic yourself.
 

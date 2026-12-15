@@ -5,11 +5,10 @@ import { StringDecoder } from 'node:string_decoder';
 import { createGunzip } from 'node:zlib';
 
 import { FetchHttpClient } from '@crawlee/http-client';
-import type { BaseHttpClient } from '@crawlee/http-client';
-import type { CrawleeLogger } from '@crawlee/types';
+import type { CrawleeLogger, IHttpClient } from '@crawlee/types';
 // Imported as a type only so `sax` (a fairly heavy parser) isn't loaded eagerly with @crawlee/utils.
 import type * as sax from 'sax';
-import MIMEType from 'whatwg-mimetype';
+import { MIMEType } from 'whatwg-mimetype';
 
 import { mergeAsyncIterables } from './iterables.js';
 import { RobotsTxtFile } from './robots.js';
@@ -42,41 +41,38 @@ class SitemapTxtParser extends Transform {
         super({
             readableObjectMode: true,
             transform: (chunk, _encoding, callback) => {
-                this.processBuffer(this.#decoder.write(chunk), false);
+                this.#processBuffer(this.#decoder.write(chunk), false);
                 callback();
             },
             flush: (callback) => {
-                this.processBuffer(this.#decoder.end(), true);
+                this.#processBuffer(this.#decoder.end(), true);
                 callback();
             },
         });
     }
 
-    private processBuffer(input: string, finalize: boolean): void {
-        this.#buffer += input;
+    #processBuffer(input: string, finalize: boolean): void {
+        const lines = (this.#buffer + input).split('\n');
 
-        if (finalize || this.#buffer.includes('\n')) {
-            const parts = this.#buffer
-                .split('\n')
-                .map((part) => part.trim())
-                .filter((part) => part.length > 0);
+        // The text after the last line break may be a partial line, so it waits for the next chunk.
+        this.#buffer = finalize ? '' : lines.pop()!;
 
-            if (finalize) {
-                for (const url of parts) {
-                    this.push({ type: 'url', loc: url } satisfies SitemapItem);
-                }
-
-                this.#buffer = '';
-            } else if (parts.length > 0) {
-                for (const url of parts.slice(0, -1)) {
-                    this.push({ type: 'url', loc: url } satisfies SitemapItem);
-                }
-
-                this.#buffer = parts.at(-1)!;
+        for (const line of lines) {
+            const url = line.trim();
+            if (url.length > 0) {
+                this.push({ type: 'url', loc: url } satisfies SitemapItem);
             }
         }
     }
 }
+
+/** Namespaces of the sitemap protocol (https://www.sitemaps.org/protocol.html), including Google's legacy ones. */
+const SITEMAP_NAMESPACES = new Set([
+    'http://www.sitemaps.org/schemas/sitemap/0.9',
+    'https://www.sitemaps.org/schemas/sitemap/0.9',
+    'http://www.google.com/schemas/sitemap/0.9',
+    'http://www.google.com/schemas/sitemap/0.84',
+]);
 
 class SitemapXmlParser extends Transform {
     #decoder: StringDecoder = new StringDecoder('utf8');
@@ -85,9 +81,13 @@ class SitemapXmlParser extends Transform {
     #rootTagName?: 'sitemapindex' | 'urlset';
     #currentTag?: 'loc' | 'lastmod' | 'changefreq' | 'priority' = undefined;
     #url: Partial<SitemapUrl> = {};
+    /** Text of the current `loc`, `lastmod`, `priority` or `changefreq` element, which can arrive in several pieces. */
+    #text = '';
+    /** Prefixes bound to the sitemap namespace, e.g. `ns0` for `<ns0:urlset xmlns:ns0="...">`. */
+    #sitemapPrefixes = new Set<string>();
 
     static async create(): Promise<SitemapXmlParser> {
-        const { SAXParser } = await import('sax');
+        const { SAXParser } = (await import('sax')).default;
         return new SitemapXmlParser(new SAXParser(true));
     }
 
@@ -110,37 +110,57 @@ class SitemapXmlParser extends Transform {
         });
 
         this.#parser = parser;
-        this.#parser.onopentag = this.onOpenTag.bind(this);
-        this.#parser.onclosetag = this.onCloseTag.bind(this);
+        this.#parser.onopentag = this.#onOpenTag.bind(this);
+        this.#parser.onclosetag = this.#onCloseTag.bind(this);
 
-        this.#parser.ontext = this.onText.bind(this);
-        this.#parser.oncdata = this.onText.bind(this);
+        this.#parser.ontext = this.#onText.bind(this);
+        this.#parser.oncdata = this.#onText.bind(this);
 
         this.#parser.onerror = this.destroy.bind(this);
     }
 
-    private onOpenTag(node: sax.Tag | sax.QualifiedTag) {
-        if (this.#rootTagName !== undefined) {
-            if (
-                node.name === 'loc' ||
-                node.name === 'lastmod' ||
-                node.name === 'priority' ||
-                node.name === 'changefreq'
-            ) {
-                this.#currentTag = node.name;
+    /**
+     * Returns the local name of a sitemap protocol element, or `undefined` for an element of another
+     * namespace (such as `image:loc`). Unprefixed elements are sitemap elements, as before.
+     */
+    #sitemapTagName(qualifiedName: string): string | undefined {
+        const colon = qualifiedName.indexOf(':');
+        if (colon === -1) return qualifiedName;
+        return this.#sitemapPrefixes.has(qualifiedName.slice(0, colon)) ? qualifiedName.slice(colon + 1) : undefined;
+    }
+
+    #onOpenTag(node: sax.Tag | sax.QualifiedTag) {
+        for (const [attribute, value] of Object.entries(node.attributes)) {
+            if (attribute.startsWith('xmlns:') && SITEMAP_NAMESPACES.has(String(value).trim())) {
+                this.#sitemapPrefixes.add(attribute.slice('xmlns:'.length));
             }
         }
-        if (node.name === 'urlset') {
+
+        const name = this.#sitemapTagName(node.name);
+
+        if (this.#rootTagName !== undefined) {
+            if (name === 'loc' || name === 'lastmod' || name === 'priority' || name === 'changefreq') {
+                this.#currentTag = name;
+                this.#text = '';
+            }
+        }
+        if (name === 'urlset') {
             this.#rootTagName = 'urlset';
         }
-        if (node.name === 'sitemapindex') {
+        if (name === 'sitemapindex') {
             this.#rootTagName = 'sitemapindex';
         }
     }
 
-    private onCloseTag(name: string) {
+    #onCloseTag(qualifiedName: string) {
+        const name = this.#sitemapTagName(qualifiedName);
+
         if (name === 'loc' || name === 'lastmod' || name === 'priority' || name === 'changefreq') {
+            if (this.#currentTag !== undefined) {
+                this.#onValue(this.#text.trim());
+            }
             this.#currentTag = undefined;
+            this.#text = '';
         }
 
         if (name === 'url') {
@@ -151,19 +171,29 @@ class SitemapXmlParser extends Transform {
         }
     }
 
-    private onText(text: string) {
+    #onText(text: string) {
+        // A CDATA section or a comment splits the element's text into several events, so collect the
+        // pieces and read the value when the element closes.
+        if (this.#currentTag !== undefined) {
+            this.#text += text;
+        }
+    }
+
+    #onValue(text: string) {
+        if (text === '') {
+            return;
+        }
+
         if (this.#currentTag === 'loc') {
             if (this.#rootTagName === 'sitemapindex') {
-                this.push({ type: 'sitemapUrl', url: text.trim() } satisfies SitemapItem);
+                this.push({ type: 'sitemapUrl', url: text } satisfies SitemapItem);
             }
 
             if (this.#rootTagName === 'urlset') {
                 this.#url ??= {};
-                this.#url.loc = text.trim();
+                this.#url.loc = text;
             }
         }
-
-        text = text.trim();
 
         if (this.#currentTag === 'lastmod') {
             const lastmod = new Date(text);
@@ -209,7 +239,7 @@ export interface ParseSitemapOptions {
     /**
      * Custom HTTP client to be used for fetching sitemaps.
      */
-    httpClient?: BaseHttpClient;
+    httpClient?: IHttpClient;
     /**
      * Optional filter for nested sitemap URLs discovered in sitemap index files.
      * Called with the URL of each child sitemap before it is fetched.
@@ -248,7 +278,8 @@ export async function* parseSitemap<T extends ParseSitemapOptions>(
     } = options ?? {};
 
     const sources = [...initialSources];
-    const visitedSitemapUrls = new Set<string>();
+    // Marked when queued, not when fetched, so a sitemap that is both a source and a nested entry is queued once.
+    const visitedSitemapUrls = new Set(initialSources.flatMap((source) => (source.type === 'url' ? [source.url] : [])));
 
     const createParser = async (contentType = '', url?: URL): Promise<Duplex> => {
         let mimeType: MIMEType | null;
@@ -265,6 +296,11 @@ export async function* parseSitemap<T extends ParseSitemapOptions>(
 
         if (mimeType?.essence === 'text/plain' || url?.pathname.endsWith('.txt')) {
             return new SitemapTxtParser();
+        }
+
+        // A name like `sitemap.gz` says nothing about what was compressed. Sitemaps are XML unless named otherwise.
+        if (mimeType?.essence === 'application/gzip') {
+            return SitemapXmlParser.create();
         }
 
         throw new Error(`Unsupported sitemap content type (contentType = ${contentType}, url = ${url?.toString()})`);
@@ -284,7 +320,6 @@ export async function* parseSitemap<T extends ParseSitemapOptions>(
 
         if (source.type === 'url') {
             sitemapUrl = new URL(source.url);
-            visitedSitemapUrls.add(sitemapUrl.toString());
             let retriesLeft = sitemapRetries + 1;
 
             while (retriesLeft-- > 0) {
@@ -385,48 +420,72 @@ export async function* parseSitemap<T extends ParseSitemapOptions>(
         // the loop (per-entry warnings could flood the log; individual drops are logged at debug level).
         let droppedUrlEntries = 0;
 
-        for await (const item of items) {
-            if (item.type === 'sitemapUrl' && !visitedSitemapUrls.has(item.url)) {
-                if (nestedSitemapFilter && !nestedSitemapFilter(item.url)) {
-                    logger?.debug(`Skipping sitemap ${item.url} due to nestedSitemapFilter.`);
-                    continue;
-                }
+        // The same for every entry of this source, so compute it once.
+        const originSitemapUrl =
+            source.type === 'url'
+                ? source.url
+                : `raw://${createHash('sha256').update(source.content).digest('base64')}`;
 
-                // Keep only nested sitemaps matching the strategy (and using http(s)) relative to the
-                // parent. Raw string sources have no parent URL, so the check is skipped.
-                if (source.type === 'url') {
-                    const { allowed, reason } = filterUrl(item.url, sitemapUrl!, enqueueStrategy);
-                    if (!allowed) {
-                        logger?.warning(`Skipping nested sitemap ${item.url} (parent ${source.url}): ${reason}.`);
+        const iterator = items[Symbol.asyncIterator]();
+        try {
+            while (true) {
+                let next: IteratorResult<SitemapItem>;
+                try {
+                    next = await iterator.next();
+                } catch (e) {
+                    // Parsing failed: give up on this sitemap, keep the others.
+                    // Raw sources already logged the error in their pipeline callback.
+                    if (source.type !== 'raw') {
+                        logger?.warning(`Malformed sitemap content: ${source.url} (${e})`);
+                    }
+                    break;
+                }
+                if (next.done) break;
+                const item = next.value;
+
+                if (item.type === 'sitemapUrl' && !visitedSitemapUrls.has(item.url)) {
+                    if (nestedSitemapFilter && !nestedSitemapFilter(item.url)) {
+                        logger?.debug(`Skipping sitemap ${item.url} due to nestedSitemapFilter.`);
                         continue;
+                    }
+
+                    // Keep only nested sitemaps matching the strategy (and using http(s)) relative to the
+                    // parent. Raw string sources have no parent URL, so the check is skipped.
+                    if (source.type === 'url') {
+                        const { allowed, reason } = filterUrl(item.url, sitemapUrl!, enqueueStrategy);
+                        if (!allowed) {
+                            logger?.warning(`Skipping nested sitemap ${item.url} (parent ${source.url}): ${reason}.`);
+                            continue;
+                        }
+                    }
+
+                    visitedSitemapUrls.add(item.url);
+                    sources.push({ type: 'url', url: item.url, depth: (source.depth ?? 0) + 1 });
+                    if (emitNestedSitemaps) {
+                        yield { loc: item.url, originSitemapUrl: null } as any;
                     }
                 }
 
-                sources.push({ type: 'url', url: item.url, depth: (source.depth ?? 0) + 1 });
-                if (emitNestedSitemaps) {
-                    yield { loc: item.url, originSitemapUrl: null } as any;
-                }
-            }
-
-            if (item.type === 'url') {
-                // Keep only URL entries that match the enqueue strategy relative to the parent (see above).
-                if (source.type === 'url') {
-                    const { allowed, reason } = filterUrl(item.loc, sitemapUrl!, enqueueStrategy);
-                    if (!allowed) {
-                        droppedUrlEntries++;
-                        logger?.debug(`Skipping sitemap URL ${item.loc} (parent ${source.url}): ${reason}.`);
-                        continue;
+                if (item.type === 'url') {
+                    // Keep only URL entries that match the enqueue strategy relative to the parent (see above).
+                    if (source.type === 'url') {
+                        const { allowed, reason } = filterUrl(item.loc, sitemapUrl!, enqueueStrategy);
+                        if (!allowed) {
+                            droppedUrlEntries++;
+                            logger?.debug(`Skipping sitemap URL ${item.loc} (parent ${source.url}): ${reason}.`);
+                            continue;
+                        }
                     }
-                }
 
-                yield {
-                    ...item,
-                    originSitemapUrl:
-                        source.type === 'url'
-                            ? source.url
-                            : `raw://${createHash('sha256').update(source.content).digest('base64')}`,
-                };
+                    yield {
+                        ...item,
+                        originSitemapUrl,
+                    };
+                }
             }
+        } finally {
+            // Mirrors `for await` cleanup: destroys the stream when we stop early or the consumer bails out.
+            await iterator.return?.();
         }
 
         if (droppedUrlEntries > 0 && source.type === 'url') {
@@ -487,7 +546,7 @@ export class Sitemap {
         proxyUrl?: string,
         parseSitemapOptions?: ParseSitemapOptions,
     ): Promise<Sitemap> {
-        return await this.parse(
+        return await this.#parse(
             (Array.isArray(urls) ? urls : [urls]).map((url) => ({ type: 'url', url })),
             proxyUrl,
             parseSitemapOptions,
@@ -504,10 +563,10 @@ export class Sitemap {
         proxyUrl?: string,
         parseSitemapOptions?: ParseSitemapOptions,
     ): Promise<Sitemap> {
-        return await this.parse([{ type: 'raw', content }], proxyUrl, parseSitemapOptions);
+        return await this.#parse([{ type: 'raw', content }], proxyUrl, parseSitemapOptions);
     }
 
-    private static async parse(
+    static async #parse(
         sources: SitemapSource[],
         proxyUrl?: string,
         parseSitemapOptions?: ParseSitemapOptions,
@@ -564,7 +623,7 @@ export async function* discoverValidSitemaps(
         /**
          * HTTP client to be used for network requests.
          */
-        httpClient?: BaseHttpClient;
+        httpClient?: IHttpClient;
         /**
          * Optional logger for reporting warnings during sitemap discovery.
          */
@@ -591,8 +650,17 @@ export async function* discoverValidSitemaps(
         }
     }
 
+    const canonicalizeSitemapUrl = (url: string): string => {
+        try {
+            return new URL(url).toString();
+        } catch {
+            return url;
+        }
+    };
+
     const signal = controller.signal;
     const sitemapUrls = new Set<string>();
+    const canonicalSitemapUrls = new Set<string>();
 
     const addSitemapUrl = (url: string): string | undefined => {
         const sizeBefore = sitemapUrls.size;
@@ -600,6 +668,7 @@ export async function* discoverValidSitemaps(
         sitemapUrls.add(url);
 
         if (sitemapUrls.size > sizeBefore) {
+            canonicalSitemapUrls.add(canonicalizeSitemapUrl(url));
             return url;
         }
 
@@ -653,11 +722,23 @@ export async function* discoverValidSitemaps(
             }
         } else {
             const firstUrl = new URL(domainUrls[0]);
+            // The guessed candidates are well-known paths on the same origin, so the query string
+            // and fragment of the input URL are not part of them - carrying them over probes (and
+            // yields) URLs like `/sitemap.xml?page=2`, which servers may well answer with a 404.
+            firstUrl.search = '';
+            firstUrl.hash = '';
             const possibleSitemapPathnames = ['/sitemap.xml', '/sitemap.txt', '/sitemap_index.xml'];
-            const candidateSitemapUrls = possibleSitemapPathnames.map((pathname) => {
-                firstUrl.pathname = pathname;
-                return firstUrl.toString();
-            });
+            const candidateSitemapUrls = possibleSitemapPathnames
+                .map((pathname) => {
+                    firstUrl.pathname = pathname;
+                    return firstUrl.toString();
+                })
+                .filter((url) => !canonicalSitemapUrls.has(url));
+
+            if (candidateSitemapUrls.length === 0) {
+                return;
+            }
+
             const candidateResults = await Promise.allSettled(candidateSitemapUrls.map(urlExists));
 
             for (const [index, result] of candidateResults.entries()) {

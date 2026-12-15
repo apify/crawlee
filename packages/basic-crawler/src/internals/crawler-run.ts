@@ -1,8 +1,8 @@
 import type { CrawleeLogger } from '@crawlee/core';
 
-import type { AutoscaledPoolOptions } from './autoscaling/autoscaled_pool.js';
-import { AutoscaledPool } from './autoscaling/autoscaled_pool.js';
-import type { IConcurrencySystem } from './autoscaling/concurrency_system.js';
+import type { AutoscaledPoolOptions } from './autoscaling/autoscaled-pool.js';
+import { AutoscaledPool } from './autoscaling/autoscaled-pool.js';
+import type { IConcurrencySystem } from './autoscaling/concurrency-system.js';
 
 /** Everything a run needs to exist. Whatever a crawler resolves per run is resolved before the run is built. */
 export interface CrawlerRunSetup {
@@ -39,9 +39,6 @@ export class CrawlerRun {
     #wakeTimer?: NodeJS.Timeout;
     #wakeAt = 0;
 
-    /** Whether this run initialized the ambient event manager, and is therefore the one that closes it. */
-    ownsEventManager = false;
-
     constructor(setup: CrawlerRunSetup) {
         this.#log = setup.log;
 
@@ -57,6 +54,8 @@ export class CrawlerRun {
      * running by now — the task loop refuses to book anything against one that is not.
      */
     async dispatchRequests(): Promise<void> {
+        if (this.#ended) return;
+
         this.#dispatching = true;
 
         try {

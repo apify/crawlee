@@ -232,10 +232,22 @@ export interface RequestQueueInfo {
 }
 
 /**
+ * Options of storage backend calls the caller may cut short.
+ */
+export interface AbortableOptions {
+    /**
+     * Aborts when the caller stops waiting for the call. The backend should then end the work in flight, stop
+     * retrying and reject with the signal's `reason`. An aborted call must not leave anything half-done that
+     * calling it again would not put right.
+     */
+    signal?: AbortSignal;
+}
+
+/**
  * Options for request-queue operations that add or return requests to the queue
  * ({@link RequestQueueBackend.addBatchOfRequests}, {@link RequestQueueBackend.reclaimRequest}).
  */
-export interface RequestQueueOperationOptions {
+export interface RequestQueueOperationOptions extends AbortableOptions {
     /** Place the affected request(s) at the beginning of the queue so they are processed sooner. */
     forefront?: boolean;
 }
@@ -245,14 +257,14 @@ export interface RequestSchema {
     url: string;
     uniqueKey: string;
     method?: AllowedHttpMethods;
-    payload?: string;
-    noRetry?: boolean;
+    payload?: string | null;
+    noRetry?: boolean | null;
     retryCount?: number;
-    errorMessages?: string[];
-    headers?: Dictionary<string>;
+    errorMessages?: string[] | null;
+    headers?: Dictionary<string> | null;
     userData?: Dictionary;
-    handledAt?: string;
-    loadedUrl?: string;
+    handledAt?: string | null;
+    loadedUrl?: string | null;
 }
 
 export interface UpdateRequestSchema extends RequestSchema {
@@ -329,7 +341,7 @@ export interface RequestQueueBackend {
      * requests right now. Use {@link isEmpty} (together with the frontend's knowledge of pending
      * add operations) to determine whether the queue is truly finished.
      */
-    fetchNextRequest(): Promise<UpdateRequestSchema | undefined>;
+    fetchNextRequest(options?: AbortableOptions): Promise<UpdateRequestSchema | undefined>;
 
     /**
      * Mark a request previously returned by {@link fetchNextRequest} as handled.
@@ -337,12 +349,16 @@ export interface RequestQueueBackend {
      * Handled requests are never returned again by {@link fetchNextRequest}. Returns information
      * about the operation, or `undefined` if the request was not in progress.
      *
-     * An `undefined` result is a no-op, not an error: the request is simply not something this client is
-     * currently processing, so nothing is changed and the request is never added to the queue as a side
-     * effect. (Marking an already-handled request is idempotent and still returns operation info with
-     * `wasAlreadyHandled: true` rather than `undefined`.)
+     * An `undefined` result is not an error: the request is simply not something this client is currently
+     * processing, and it is never added to the queue as a side effect. A backend may either leave such a
+     * request untouched or still mark it as handled; the result is `undefined` in both cases. (Marking an
+     * already-handled request is idempotent and still returns operation info with `wasAlreadyHandled: true`
+     * rather than `undefined`.)
      */
-    markRequestAsHandled(request: UpdateRequestSchema): Promise<QueueOperationInfo | undefined>;
+    markRequestAsHandled(
+        request: UpdateRequestSchema,
+        options?: AbortableOptions,
+    ): Promise<QueueOperationInfo | undefined>;
 
     /**
      * Reclaim a failed request back to the queue so it can be processed again by a later call to
@@ -351,8 +367,9 @@ export interface RequestQueueBackend {
      *
      * The request is expected to already be present in the queue (it should have been obtained via
      * {@link fetchNextRequest}); reclaiming releases its lock rather than inserting it. An `undefined` result
-     * is a no-op, not an error: the request is simply not something this client is currently processing,
-     * so nothing is changed and the request is never added to the queue as a side effect. Use
+     * is not an error: the request is simply not something this client is currently processing, and it is
+     * never added to the queue as a side effect. A backend may either leave such a request untouched or still
+     * reorder it (e.g. to honor `forefront`); the result is `undefined` in both cases. Use
      * {@link addBatchOfRequests} to insert a new request.
      */
     reclaimRequest(
@@ -392,7 +409,17 @@ export interface RequestQueueBackend {
      * this long, so that a long-running consumer does not have its request handed out again while it is
      * still being processed. Clients that do not lock may ignore it.
      */
-    setExpectedRequestProcessingTimeSecs?(secs: number): Promise<void>;
+    setExpectedRequestProcessingTime?(processingTimeSecs: number): Promise<void>;
+
+    /**
+     * Extends the lock on a request previously handed out by {@link fetchNextRequest}, for a consumer
+     * that needs more time than the sizing hint reserved.
+     *
+     * @returns `true` when prolonged, `false` when this client does not hold the request locked (or
+     * does not lock at all). `false` is information, not an error: the request may be processed twice.
+     * Non-locking backends leave this unimplemented.
+     */
+    extendRequestProcessingTime?(requestId: string, extensionSecs: number): Promise<boolean>;
 }
 
 /**
@@ -424,6 +451,9 @@ export type StorageIdentifier =
  *
  * The `StorageBackend` acts as an async factory: each `create*` method either opens an existing
  * storage or creates a new one, returning a sub-backend bound to that storage instance.
+ *
+ * Backends own the retries of their calls: they retry transient failures as suits the underlying storage,
+ * and callers do not, so a rejection is final. The deadline is the caller's - see {@link AbortableOptions}.
  */
 export interface StorageBackend {
     /**
@@ -468,7 +498,7 @@ export interface StorageBackend {
 
     /**
      * Empty the run-scoped storages — the default one and every alias-keyed one, including any left
-     * behind by a previous run. Named storages persist across runs, as does the default store's `INPUT`.
+     * behind by a previous run. Named storages persist across runs.
      */
     purge?(): Promise<void>;
     teardown?(): Promise<void>;

@@ -1,5 +1,5 @@
-import type { StatisticPersistedState, StatisticsOptions } from '@crawlee/basic';
-import { Statistics } from '@crawlee/basic';
+import type { IStatistics, StatisticPersistedState, StatisticsOptions } from '@crawlee/basic';
+import { BasicCrawler, Statistics } from '@crawlee/basic';
 import { EventType, KeyValueStore, MemoryStorageBackend, serviceLocator } from '@crawlee/core';
 import type { Dictionary } from '@crawlee/types';
 import { z } from 'zod';
@@ -21,6 +21,8 @@ describe('Statistics', () => {
     beforeEach(async () => {
         // Restarted for every test so that the timestamps of a persisted record are predictable.
         vitest.setSystemTime(0);
+        // The global setup resets the freshly loaded modules once a test has loaded them, not these.
+        serviceLocator.reset();
         serviceLocator.setStorageBackend(new MemoryStorageBackend());
         stats = new Statistics();
         store = await KeyValueStore.open();
@@ -637,5 +639,100 @@ describe('Statistics', () => {
 
             await statsB.stopCapturing();
         });
+
+        test('a crawler with an explicit id persists its statistics under that id', async () => {
+            const crawler = new BasicCrawler({ id: 'my-crawler', requestHandler: async () => {} });
+
+            await crawler.statistics.startCapturing();
+            await crawler.statistics.stopCapturing();
+
+            expect(await store.keys({ prefix: 'CRAWLEE_CRAWLER_STATISTICS_' })).toEqual([
+                'CRAWLEE_CRAWLER_STATISTICS_my-crawler',
+            ]);
+        });
+    });
+
+    describe('alongside a crawler', () => {
+        // Statistics and crawlers are numbered by process-wide counters, so each test starts from fresh modules.
+        const loadFreshModules = async () => {
+            vitest.resetModules();
+            const fresh = await import('@crawlee/basic');
+            fresh.serviceLocator.setStorageBackend(new fresh.MemoryStorageBackend());
+            const persistedKeys = async () =>
+                (await fresh.KeyValueStore.open()).keys({ prefix: 'CRAWLEE_CRAWLER_STATISTICS_' });
+            return { ...fresh, persistedKeys };
+        };
+
+        const persist = async (statistics: IStatistics) => {
+            await statistics.startCapturing();
+            await statistics.stopCapturing();
+        };
+
+        test('a standalone instance created after a crawler gets its own key', async () => {
+            const fresh = await loadFreshModules();
+            const crawler = new fresh.BasicCrawler({ requestHandler: async () => {} });
+            const standalone = new fresh.Statistics();
+
+            await persist(crawler.statistics);
+            expect(await fresh.persistedKeys()).toEqual(['CRAWLEE_CRAWLER_STATISTICS_0']);
+
+            await persist(standalone);
+            expect(await fresh.persistedKeys()).toEqual([
+                'CRAWLEE_CRAWLER_STATISTICS_0',
+                'CRAWLEE_CRAWLER_STATISTICS_1',
+            ]);
+        });
+
+        test('a standalone instance created before a crawler gets its own key', async () => {
+            const fresh = await loadFreshModules();
+            const standalone = new fresh.Statistics();
+            const crawler = new fresh.BasicCrawler({ requestHandler: async () => {} });
+
+            await persist(standalone);
+            await persist(crawler.statistics);
+            expect(await fresh.persistedKeys()).toEqual([
+                'CRAWLEE_CRAWLER_STATISTICS_0',
+                'CRAWLEE_CRAWLER_STATISTICS_1',
+            ]);
+        });
+    });
+
+    test('should track retries in real-time and handle safeguards against negative/NaN indices', () => {
+        // TC-01: First retry increment
+        stats.registerRetry(1);
+        expect(stats.state.requestsRetries).toEqual(1);
+        expect(stats.requestRetryHistogram[1]).toEqual(1);
+
+        // TC-02: Subsequent retries decrement previous indices
+        stats.registerRetry(2);
+        expect(stats.state.requestsRetries).toEqual(1); // Should not increment again
+        expect(stats.requestRetryHistogram[2]).toEqual(1);
+        expect(stats.requestRetryHistogram[1]).toEqual(0); // Successfully decremented
+
+        // TC-04: Non-sequential retries (e.g., after migration / state restore)
+        // Simulate a job reporting a 4th retry out of nowhere
+        stats.registerRetry(4);
+        expect(stats.requestRetryHistogram[4]).toEqual(1);
+        expect(stats.requestRetryHistogram[3]).toEqual(0); // Filled with 0, not null/undefined
+        expect(stats.requestRetryHistogram[1]).toEqual(0);
+
+        // TC-03: Finish job with 0 retries (happy path without errors)
+        stats.recordRequestStart(10);
+        stats.recordRequestSuccess(10, 0);
+        expect(stats.requestRetryHistogram[0]).toEqual(1);
+
+        // Verify final array serialization safety (no sparse arrays or null values)
+        const serialized = JSON.parse(JSON.stringify(stats.toJSON()));
+        expect(serialized.requestRetryHistogram).not.toContain(null);
+        expect(serialized.requestRetryHistogram).toEqual([1, 0, 1, 0, 1]);
+    });
+
+    test('should handle invalid or negative retryCount safely', () => {
+        // Safeguard check against negative or invalid inputs to prevent infinite loops
+        stats.registerRetry(-1);
+        expect(stats.requestRetryHistogram.length).toEqual(0); // Should be ignored or not crash
+
+        stats.registerRetry(NaN);
+        expect(stats.requestRetryHistogram.length).toEqual(0); // Should be ignored or not crash
     });
 });

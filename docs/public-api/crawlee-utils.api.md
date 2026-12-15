@@ -5,10 +5,11 @@
 ```ts
 
 import { ArgumentValidationError } from '@apify/validations';
-import type { BaseHttpClient } from '@crawlee/http-client';
 import type { CheerioAPI } from 'cheerio';
 import type { CrawleeLogger } from '@crawlee/types';
 import type { Dictionary } from '@crawlee/types';
+import type { IHttpClient } from '@crawlee/types';
+import type { ISession } from '@crawlee/types';
 
 export { ArgumentValidationError }
 
@@ -24,7 +25,7 @@ export function discoverValidSitemaps(urls: string[], options?: {
     timeoutMillis?: number;
     signal?: AbortSignal;
     requestTimeoutMillis?: number;
-    httpClient?: BaseHttpClient;
+    httpClient?: IHttpClient;
     logger?: CrawleeLogger;
 }): AsyncIterable<string>;
 
@@ -34,7 +35,7 @@ export function downloadListOfUrls(options: DownloadListOfUrlsOptions): Promise<
 // @public (undocumented)
 export interface DownloadListOfUrlsOptions {
     encoding?: BufferEncoding;
-    httpClient?: BaseHttpClient;
+    httpClient?: IHttpClient;
     proxyUrl?: string;
     url: string;
     urlRegExp?: RegExp;
@@ -106,15 +107,6 @@ export interface MicrodataItem {
 // @public
 export type MicrodataValue = string | MicrodataItem;
 
-// Not exported by the entry point; reachable only as a referenced type.
-// @public (undocumented)
-interface NestedSitemap {
-    // (undocumented)
-    loc: string;
-    // (undocumented)
-    originSitemapUrl: null;
-}
-
 // @public (undocumented)
 export interface OpenGraphProperty {
     // (undocumented)
@@ -139,13 +131,10 @@ export function parseOpenGraph(raw: string, additionalProperties?: OpenGraphProp
 export function parseOpenGraph($: CheerioAPI, additionalProperties?: OpenGraphProperty[]): Promise<Dictionary<OpenGraphResult>>;
 
 // @public (undocumented)
-export function parseSitemap<T extends ParseSitemapOptions>(initialSources: SitemapSource[], proxyUrl?: string, options?: T): AsyncIterable<T['emitNestedSitemaps'] extends true ? SitemapUrl | NestedSitemap : SitemapUrl>;
-
-// @public (undocumented)
 export interface ParseSitemapOptions {
     emitNestedSitemaps?: true | false;
     enqueueStrategy?: EnqueueStrategy | `${EnqueueStrategy}`;
-    httpClient?: BaseHttpClient;
+    httpClient?: IHttpClient;
     logger?: CrawleeLogger;
     maxDepth?: number;
     nestedSitemapFilter?: (sitemapUrl: string) => boolean;
@@ -172,7 +161,8 @@ export class RobotsTxtFile {
         signal?: AbortSignal;
         timeoutMillis?: number;
         proxyUrl?: string;
-        httpClient?: BaseHttpClient;
+        httpClient?: IHttpClient;
+        session?: ISession;
         logger?: CrawleeLogger;
     }): Promise<RobotsTxtFile>;
     static from(url: string, content: string, proxyUrl?: string): RobotsTxtFile;
@@ -196,36 +186,6 @@ export class Sitemap {
     static tryCommonNames(url: string, proxyUrl?: string, parseSitemapOptions?: ParseSitemapOptions): Promise<Sitemap>;
     // (undocumented)
     readonly urls: string[];
-}
-
-// Not exported by the entry point; reachable only as a referenced type.
-// @public (undocumented)
-type SitemapSource = ({
-    type: 'url';
-    url: string;
-} | {
-    type: 'raw';
-    content: string;
-}) & {
-    depth?: number;
-};
-
-// @public (undocumented)
-export type SitemapUrl = SitemapUrlData & {
-    originSitemapUrl: string;
-};
-
-// Not exported by the entry point; reachable only as a referenced type.
-// @public (undocumented)
-interface SitemapUrlData {
-    // (undocumented)
-    changefreq?: 'always' | 'hourly' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'never';
-    // (undocumented)
-    lastmod?: Date;
-    // (undocumented)
-    loc: string;
-    // (undocumented)
-    priority?: number;
 }
 
 // @public

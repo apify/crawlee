@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 import type {
     BrowserCrawlerOptions,
     BrowserCrawlingContext,
@@ -5,20 +7,19 @@ import type {
     ContextPipeline,
     CrawlingContext,
     GetUserDataFromRequest,
-    RequestHandler,
     RouterHandler,
     RouterRoutes,
     RouteSchemas,
     RoutesFromSchemas,
 } from '@crawlee/browser';
-import { assertBrowserPoolNotConfigured, BrowserCrawler, RequestState, Router, serviceLocator } from '@crawlee/browser';
+import { BrowserCrawler, DownloadStartedError, RequestState, Router, serviceLocator } from '@crawlee/browser';
 import type { Dictionary } from '@crawlee/types';
-import { parseArgument, schemas } from '@crawlee/utils/internal';
-import type { Download, LaunchOptions, Page, Response } from 'playwright';
+import { assertBrowserPoolNotConfigured, parseArgument, schemas } from '@crawlee/utils/internal';
+import type { Download, Page, Response } from 'playwright';
 import { z } from 'zod';
 
 import type { EnqueueLinksByClickingElementsOptions } from './enqueue-links/click-elements.js';
-import { playwrightBrowserPool, remotePlaywrightBrowserPool } from './playwright-browser-pool.js';
+import { playwrightBrowserPool, type PlaywrightRemoteBrowserOptions } from './playwright-browser-pool.js';
 import type { PlaywrightLaunchContext } from './playwright-launcher.js';
 import type {
     BlockRequestsOptions,
@@ -29,7 +30,18 @@ import type {
     PlaywrightContextUtils,
     SaveSnapshotOptions,
 } from './utils/playwright-utils.js';
-import { gotoExtended, playwrightUtils } from './utils/playwright-utils.js';
+import {
+    blockRequests,
+    compileScript,
+    enqueueLinksByClickingElements,
+    gotoExtended,
+    handleCloudflareChallenge,
+    infiniteScroll,
+    injectFile,
+    injectJQuery,
+    parseWithCheerio,
+    saveSnapshot,
+} from './utils/playwright-utils.js';
 
 export type PlaywrightGotoOptions = NonNullable<Parameters<Page['goto']>[1]>;
 
@@ -69,41 +81,23 @@ export interface PlaywrightCrawlerOptions<
      */
     headless?: boolean;
 
-    /**
-     * Function that is called to process each request.
-     *
-     * The function receives the {@apilink PlaywrightCrawlingContext} as an argument, where:
-     * - `request` is an instance of the {@apilink Request} object with details about the URL to open, HTTP method etc.
-     * - `page` is an instance of the `Playwright`
-     * [`Page`](https://playwright.dev/docs/api/class-page)
-     * - `response` is an instance of the `Playwright`
-     * [`Response`](https://playwright.dev/docs/api/class-response),
-     * which is the main resource response as returned by `page.goto(request.url)`.
-     *
-     * The function must return a promise, which is then awaited by the crawler.
-     *
-     * If the function throws an exception, the crawler will try to re-crawl the
-     * request later, up to `option.maxRequestRetries` times.
-     * If all the retries fail, the crawler calls the function
-     * provided to the `failedRequestHandler` parameter.
-     * To make this work, you should **always**
-     * let your function throw exceptions rather than catch them.
-     * The exceptions are logged to the request using the
-     * {@apilink Request.pushErrorMessage} function.
-     */
-    requestHandler?: RouterHandler<ExtendedContext, Routes> | RequestHandler<ExtendedContext>;
+    /** See {@apilink BrowserCrawlerOptions.remoteBrowser}; Playwright additionally lets you pick the `protocol`. */
+    remoteBrowser?: PlaywrightRemoteBrowserOptions;
 
     /**
-     * Async functions that are sequentially evaluated before the navigation. Good for setting additional cookies
-     * or browser properties before navigation. The function receives the `crawlingContext`; the options object
-     * forwarded to `page.goto()` is available as `crawlingContext.gotoOptions` and can be mutated in place.
+     * Async functions that are sequentially evaluated after the page is created and before the navigation,
+     * which means the page is typically still at `about:blank`. Anything set with `page.evaluate()` is therefore
+     * lost on navigation; use `page.addInitScript()` to run code in the navigated document. Good for setting
+     * additional cookies or browser properties before navigation. The function receives the `crawlingContext`;
+     * the options object forwarded to `page.goto()` is available as `crawlingContext.gotoOptions` and can be
+     * mutated in place.
      * A hook may optionally return a partial object whose properties are merged into the crawling context
      * (e.g. to override context members for subsequent hooks and pipeline stages).
      * Example:
      * ```
      * preNavigationHooks: [
      *     async ({ page, gotoOptions }) => {
-     *         await page.evaluate((attr) => { window.foo = attr; }, 'bar');
+     *         await page.addInitScript((attr) => { window.foo = attr; }, 'bar');
      *         gotoOptions.timeout = 60_000;
      *     },
      * ]
@@ -115,9 +109,10 @@ export interface PlaywrightCrawlerOptions<
     >[];
 
     /**
-     * Async functions that are sequentially evaluated after the navigation. Good for checking if the navigation was successful.
-     * The function accepts `crawlingContext` as the only parameter. A hook may optionally return a partial object
-     * whose properties are merged into the crawling context (e.g. to override `response` after solving a challenge).
+     * Async functions that are sequentially evaluated after the navigation and before the `requestHandler`.
+     * Good for checking if the navigation was successful. The function accepts `crawlingContext` as the only parameter.
+     * A hook may optionally return a partial object whose properties are merged into the crawling context
+     * (e.g. to override `response` after solving a challenge).
      * Example:
      * ```
      * postNavigationHooks: [
@@ -212,7 +207,6 @@ export class PlaywrightCrawler<
 > extends BrowserCrawler<
     Page,
     Response,
-    LaunchOptions,
     PlaywrightCrawlingContext,
     ContextExtension,
     ExtendedContext,
@@ -224,8 +218,8 @@ export class PlaywrightCrawler<
      */
     protected static override optionsShape = {
         ...BrowserCrawler.optionsShape,
+        launchContext: schemas.anyObject.default(() => ({})),
         headless: z.boolean().optional(),
-        launcher: schemas.anyObject.optional(),
     };
 
     /** @internal */
@@ -239,8 +233,7 @@ export class PlaywrightCrawler<
     ) {
         const parsedOptions = parseArgument(options, PlaywrightCrawler.optionsSchema, 'PlaywrightCrawlerOptions');
 
-        const { launchContext, headless, configuration, contextPipelineBuilder, ...browserCrawlerOptions } =
-            parsedOptions;
+        const { launchContext, headless, configuration, ...browserCrawlerOptions } = parsedOptions;
 
         if (launchContext.proxyUrl) {
             throw new Error(
@@ -264,31 +257,62 @@ export class PlaywrightCrawler<
                 Routes,
                 StatisticStateExtension
             >),
-            launchContext,
             configuration,
             browserPoolBuilder: (remoteBrowser) =>
-                remoteBrowser
-                    ? remotePlaywrightBrowserPool({ ...remoteBrowser, launchContext, headless, configuration })
-                    : playwrightBrowserPool({ launchContext, headless, configuration }),
-            contextPipelineBuilder: contextPipelineBuilder ?? (() => this.buildContextPipeline()),
+                playwrightBrowserPool({ launchContext, headless, configuration, remoteBrowser }),
+            contextPipelineBuilder: () => this.#buildContextPipeline(),
         });
     }
 
-    protected override buildContextPipeline(): ContextPipeline<CrawlingContext, PlaywrightCrawlingContext> {
-        return super.buildContextPipeline().compose(this.enhanceContext.bind(this));
+    #buildContextPipeline(): ContextPipeline<CrawlingContext, PlaywrightCrawlingContext> {
+        return this.buildContextPipeline().compose(this.#enhanceContext.bind(this));
     }
 
     protected override async navigationHandler(
         crawlingContext: PlaywrightCrawlingContext,
         gotoOptions: DirectNavigationOptions,
     ) {
-        return gotoExtended(crawlingContext.page, crawlingContext.request, gotoOptions);
+        const { page } = crawlingContext;
+        const { promise: downloadStarted, resolve } = Promise.withResolvers<void>();
+        const onDownload = () => resolve();
+        page.once('download', onDownload);
+        try {
+            return await gotoExtended(page, crawlingContext.request, gotoOptions);
+        } catch (error) {
+            // `goto` can reject before the `download` event arrives, and `listDownloads()` would miss it.
+            // ponytail: fixed 5 s bound, tie it to the navigation window if downloads start slower than that
+            if ((error as Error).message?.includes('Download is starting')) {
+                await Promise.race([downloadStarted, delay(5_000, undefined, { ref: false })]);
+                throw new DownloadStartedError((error as Error).message, { cause: error });
+            }
+            throw error;
+        } finally {
+            page.off('download', onDownload);
+        }
     }
 
-    private async enhanceContext(context: BrowserCrawlingContext<Page, Response, Dictionary>) {
+    async #enhanceContext(context: BrowserCrawlingContext<Page, Response, Dictionary>) {
         const waitForSelector = async (selector: string, timeoutMs = 5_000) => {
             const locator = context.page.locator(selector).first();
             await locator.waitFor({ timeout: timeoutMs, state: 'attached' });
+        };
+        const parseWithCheerioFn = async (selector?: string, timeoutMs = 5_000) => {
+            if (selector) {
+                await waitForSelector(selector, timeoutMs);
+            }
+
+            return parseWithCheerio(context.page, this.ignoreShadowRoots, this.ignoreIframes);
+        };
+        const querySelectorAll = async (selector: string, timeoutMs?: number) => {
+            const matches = (await parseWithCheerioFn(selector, timeoutMs))(selector);
+
+            // The browser located it but the Cheerio snapshot does not have it - a Playwright-only selector,
+            // or an element under a shadow root/iframe the snapshot was told to ignore.
+            if (matches.length === 0) {
+                throw new Error(`Selector '${selector}' not found in the page snapshot.`);
+            }
+
+            return matches;
         };
 
         const downloads: Download[] = [];
@@ -296,46 +320,47 @@ export class PlaywrightCrawler<
 
         return {
             injectFile: async (filePath: string, options?: InjectFileOptions) =>
-                playwrightUtils.injectFile(context.page, filePath, options),
+                injectFile(context.page, filePath, options),
             injectJQuery: async () => {
                 if (context.request.state === RequestState.BEFORE_NAV) {
                     context.log.warning(
                         'Using injectJQuery() in preNavigationHooks leads to unstable results. Use it in a postNavigationHook or a requestHandler instead.',
                     );
-                    await playwrightUtils.injectJQuery(context.page);
+                    await injectJQuery(context.page);
                     return;
                 }
-                await playwrightUtils.injectJQuery(context.page, { surviveNavigations: false });
+                await injectJQuery(context.page, { surviveNavigations: false });
             },
-            blockRequests: async (options?: BlockRequestsOptions) =>
-                playwrightUtils.blockRequests(context.page, options),
+            blockRequests: async (options?: BlockRequestsOptions) => blockRequests(context.page, options),
             waitForSelector,
-            parseWithCheerio: async (selector?: string, timeoutMs = 5_000) => {
-                if (selector) {
-                    await waitForSelector(selector, timeoutMs);
-                }
-
-                return playwrightUtils.parseWithCheerio(context.page, this.ignoreShadowRoots, this.ignoreIframes);
-            },
-            infiniteScroll: async (options?: InfiniteScrollOptions) =>
-                playwrightUtils.infiniteScroll(context.page, options),
+            parseWithCheerio: parseWithCheerioFn,
+            querySelectorAll,
+            querySelectorOne: async (selector: string, timeoutMs?: number) =>
+                (await querySelectorAll(selector, timeoutMs)).first(),
+            infiniteScroll: async (options?: InfiniteScrollOptions) => infiniteScroll(context.page, options),
             listDownloads: async () => downloads,
             saveSnapshot: async (options?: SaveSnapshotOptions) =>
-                playwrightUtils.saveSnapshot(context.page, {
+                saveSnapshot(context.page, {
                     ...options,
                     configuration: serviceLocator.getConfiguration(),
                 }),
             enqueueLinksByClickingElements: async (
                 options: Omit<EnqueueLinksByClickingElementsOptions, 'page' | 'requestManager'>,
             ) =>
-                playwrightUtils.enqueueLinksByClickingElements({
+                enqueueLinksByClickingElements({
                     ...options,
                     page: context.page,
                     requestManager: this.requestManager!,
                 }),
-            compileScript: (scriptString: string, ctx?: Dictionary) => playwrightUtils.compileScript(scriptString, ctx),
+            compileScript: (scriptString: string, ctx?: Dictionary) => compileScript(scriptString, ctx),
             handleCloudflareChallenge: async (options?: HandleCloudflareChallengeOptions) => {
-                return playwrightUtils.handleCloudflareChallenge(context.page, context.request.url, options);
+                let response: Response | undefined;
+                try {
+                    response = context.response;
+                } catch {
+                    // the getter throws before navigation, with `skipNavigation`, and when navigation produced no response
+                }
+                return handleCloudflareChallenge(context.page, context.request.url, options, response);
             },
         };
     }
@@ -344,6 +369,11 @@ export class PlaywrightCrawler<
 /**
  * Returns a `postNavigationHooks`-ready hook that runs {@apilink PlaywrightContextUtils.handleCloudflareChallenge}
  * and propagates the post-challenge {@apilink Response} back into the crawling context via its return value.
+ *
+ * Cloudflare serves its challenge pages with a 403 status, which is part of the default `blockedStatusCodes`.
+ * Keep it there - the hook runs before the blocked-status check and replaces the response on a solved
+ * challenge, so solved requests pass it, while unsolved or undetected challenges keep the 403 and get
+ * retried with a fresh session.
  *
  * **Example usage**
  * ```ts

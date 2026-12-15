@@ -10,18 +10,17 @@ import type {
     RouteSchemas,
     RoutesFromSchemas,
 } from '@crawlee/browser';
-import { assertBrowserPoolNotConfigured, BrowserCrawler, RequestState, Router } from '@crawlee/browser';
+import { BrowserCrawler, RequestState, Router } from '@crawlee/browser';
 import { serviceLocator } from '@crawlee/core';
 import type { Dictionary } from '@crawlee/types';
-import { parseArgument } from '@crawlee/utils/internal';
-// @ts-ignore This only throws when compiled against puppeteer 25+ (ESM only), we only import types, so its alllll gooooood
-import type { HTTPResponse, LaunchOptions, Page } from 'puppeteer';
+import { assertBrowserPoolNotConfigured, parseArgument, schemas } from '@crawlee/utils/internal';
+import type { HTTPResponse, Page } from 'puppeteer';
 import { z } from 'zod';
 
 import type { EnqueueLinksByClickingElementsOptions } from './enqueue-links/click-elements.js';
-import { puppeteerBrowserPool, remotePuppeteerBrowserPool } from './puppeteer-browser-pool.js';
+import { puppeteerBrowserPool } from './puppeteer-browser-pool.js';
 import type { PuppeteerLaunchContext } from './puppeteer-launcher.js';
-import type { InterceptHandler } from './utils/puppeteer_request_interception.js';
+import type { InterceptHandler } from './utils/puppeteer-request-interception.js';
 import type {
     BlockRequestsOptions,
     DirectNavigationOptions,
@@ -29,8 +28,8 @@ import type {
     InjectFileOptions,
     PuppeteerContextUtils,
     SaveSnapshotOptions,
-} from './utils/puppeteer_utils.js';
-import { gotoExtended, puppeteerUtils } from './utils/puppeteer_utils.js';
+} from './utils/puppeteer-utils.js';
+import * as puppeteerUtils from './utils/puppeteer-utils.js';
 
 export type PuppeteerGoToOptions = NonNullable<Parameters<Page['goto']>[1]>;
 
@@ -71,16 +70,19 @@ export interface PuppeteerCrawlerOptions<
     headless?: boolean | 'new' | 'old';
 
     /**
-     * Async functions that are sequentially evaluated before the navigation. Good for setting additional cookies
-     * or browser properties before navigation. The function receives the `crawlingContext`; the options object
-     * forwarded to `page.goto()` is available as `crawlingContext.gotoOptions` and can be mutated in place.
+     * Async functions that are sequentially evaluated after the page is created and before the navigation,
+     * which means the page is typically still at `about:blank`. Anything set with `page.evaluate()` is therefore
+     * lost on navigation; use `page.evaluateOnNewDocument()` to run code in the navigated document. Good for
+     * setting additional cookies or browser properties before navigation. The function receives the
+     * `crawlingContext`; the options object forwarded to `page.goto()` is available as
+     * `crawlingContext.gotoOptions` and can be mutated in place.
      * A hook may optionally return a partial object whose properties are merged into the crawling context
      * (e.g. to override context members for subsequent hooks and pipeline stages).
      * Example:
      * ```
      * preNavigationHooks: [
      *     async ({ page, gotoOptions }) => {
-     *         await page.evaluate((attr) => { window.foo = attr; }, 'bar');
+     *         await page.evaluateOnNewDocument((attr) => { window.foo = attr; }, 'bar');
      *         gotoOptions.timeout = 60_000;
      *     },
      * ]
@@ -92,9 +94,10 @@ export interface PuppeteerCrawlerOptions<
     >[];
 
     /**
-     * Async functions that are sequentially evaluated after the navigation. Good for checking if the navigation was successful.
-     * The function accepts `crawlingContext` as the only parameter. A hook may optionally return a partial object
-     * whose properties are merged into the crawling context (e.g. to override `response` after solving a challenge).
+     * Async functions that are sequentially evaluated after the navigation and before the `requestHandler`.
+     * Good for checking if the navigation was successful. The function accepts `crawlingContext` as the only parameter.
+     * A hook may optionally return a partial object whose properties are merged into the crawling context
+     * (e.g. to override `response` after solving a challenge).
      * Example:
      * ```
      * postNavigationHooks: [
@@ -189,7 +192,6 @@ export class PuppeteerCrawler<
 > extends BrowserCrawler<
     Page,
     HTTPResponse,
-    LaunchOptions,
     PuppeteerCrawlingContext,
     ContextExtension,
     ExtendedContext,
@@ -201,6 +203,7 @@ export class PuppeteerCrawler<
      */
     protected static override optionsShape = {
         ...BrowserCrawler.optionsShape,
+        launchContext: schemas.anyObject.default(() => ({})),
         // Deliberately looser than the declared type: Puppeteer's own accepted string values have moved over
         // time (`'new'`/`'old'`, now `'shell'`), and the value is forwarded to it verbatim.
         headless: z.union([z.boolean(), z.string()]).optional(),
@@ -217,14 +220,7 @@ export class PuppeteerCrawler<
     ) {
         const parsedOptions = parseArgument(options, PuppeteerCrawler.optionsSchema, 'PuppeteerCrawlerOptions');
 
-        const {
-            launchContext,
-            headless,
-            configuration,
-            proxyConfiguration,
-            contextPipelineBuilder,
-            ...browserCrawlerOptions
-        } = parsedOptions;
+        const { launchContext, headless, configuration, proxyConfiguration, ...browserCrawlerOptions } = parsedOptions;
 
         if (launchContext.proxyUrl) {
             throw new Error(
@@ -251,24 +247,39 @@ export class PuppeteerCrawler<
                 Routes,
                 StatisticStateExtension
             >),
-            launchContext,
             configuration,
             proxyConfiguration,
             browserPoolBuilder: (remoteBrowser) =>
-                remoteBrowser
-                    ? remotePuppeteerBrowserPool({ ...remoteBrowser, launchContext, headless, configuration })
-                    : puppeteerBrowserPool({ launchContext, headless, configuration }),
-            contextPipelineBuilder: contextPipelineBuilder ?? (() => this.buildContextPipeline()),
+                puppeteerBrowserPool({ launchContext, headless, configuration, remoteBrowser }),
+            contextPipelineBuilder: () => this.#buildContextPipeline(),
         });
     }
 
-    protected override buildContextPipeline(): ContextPipeline<CrawlingContext, PuppeteerCrawlingContext> {
-        return super.buildContextPipeline().compose(this.enhanceContext.bind(this));
+    #buildContextPipeline(): ContextPipeline<CrawlingContext, PuppeteerCrawlingContext> {
+        return this.buildContextPipeline().compose(this.#enhanceContext.bind(this));
     }
 
-    private async enhanceContext(context: BrowserCrawlingContext<Page, HTTPResponse>) {
+    async #enhanceContext(context: BrowserCrawlingContext<Page, HTTPResponse>) {
         const waitForSelector = async (selector: string, timeoutMs = 5_000) => {
             await context.page.waitForSelector(selector, { timeout: timeoutMs });
+        };
+        const parseWithCheerio = async (selector?: string, timeoutMs = 5_000) => {
+            if (selector) {
+                await waitForSelector(selector, timeoutMs);
+            }
+
+            return puppeteerUtils.parseWithCheerio(context.page, this.ignoreShadowRoots, this.ignoreIframes);
+        };
+        const querySelectorAll = async (selector: string, timeoutMs?: number) => {
+            const matches = (await parseWithCheerio(selector, timeoutMs))(selector);
+
+            // The browser located it but the Cheerio snapshot does not have it - a Puppeteer-only selector,
+            // or an element under a shadow root/iframe the snapshot was told to ignore.
+            if (matches.length === 0) {
+                throw new Error(`Selector '${selector}' not found in the page snapshot.`);
+            }
+
+            return matches;
         };
 
         return {
@@ -285,13 +296,10 @@ export class PuppeteerCrawler<
                 await puppeteerUtils.injectJQuery(context.page, { surviveNavigations: false });
             },
             waitForSelector,
-            parseWithCheerio: async (selector?: string, timeoutMs = 5_000) => {
-                if (selector) {
-                    await waitForSelector(selector, timeoutMs);
-                }
-
-                return puppeteerUtils.parseWithCheerio(context.page, this.ignoreShadowRoots, this.ignoreIframes);
-            },
+            parseWithCheerio,
+            querySelectorAll,
+            querySelectorOne: async (selector: string, timeoutMs?: number) =>
+                (await querySelectorAll(selector, timeoutMs)).first(),
             enqueueLinksByClickingElements: async (
                 options: Omit<EnqueueLinksByClickingElementsOptions, 'page' | 'requestManager'>,
             ) =>
@@ -321,7 +329,7 @@ export class PuppeteerCrawler<
         crawlingContext: PuppeteerCrawlingContext,
         gotoOptions: DirectNavigationOptions,
     ) {
-        return gotoExtended(crawlingContext.page, crawlingContext.request, gotoOptions);
+        return puppeteerUtils.gotoExtended(crawlingContext.page, crawlingContext.request, gotoOptions);
     }
 }
 

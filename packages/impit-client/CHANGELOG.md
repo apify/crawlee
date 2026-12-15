@@ -3,6 +3,21 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.0.1](https://github.com/apify/crawlee/compare/v4.0.0...v4.0.1) (2026-12-14)
+
+### Performance Improvements
+
+* **impit-client:** raise default client cache size to 256 ([#4570](https://github.com/apify/crawlee/issues/4570)) ([31b44dd](https://github.com/apify/crawlee/commit/31b44dd55b7d42882cc8159aeaa48390140f94e5)), closes [#4284](https://github.com/apify/crawlee/issues/4284)
+
+
+# [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
+
+**Note:** Version bump only for package @crawlee/impit-client
+
+
+
+
+
 ## [3.18.1](https://github.com/apify/crawlee/compare/v3.18.0...v3.18.1) (2026-08-12)
 
 **Note:** Version bump only for package @crawlee/impit-client

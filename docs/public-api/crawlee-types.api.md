@@ -6,13 +6,16 @@
 
 import type { Readable } from 'node:stream';
 
+// @public
+export interface AbortableOptions {
+    signal?: AbortSignal;
+}
+
 // @public (undocumented)
 export type AllowedHttpMethods = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'DELETE' | 'TRACE' | 'OPTIONS' | 'CONNECT' | 'PATCH' | 'get' | 'head' | 'post' | 'put' | 'delete' | 'trace' | 'options' | 'connect' | 'patch';
 
-// @public
-export interface BaseHttpClient {
-    sendRequest(request: Request, options?: SendRequestOptions): Promise<Response>;
-}
+// @public (undocumented)
+export type Awaitable<T> = T | PromiseLike<T>;
 
 // @public (undocumented)
 export interface BatchAddRequestsResult {
@@ -23,12 +26,7 @@ export interface BatchAddRequestsResult {
 }
 
 // @public (undocumented)
-export interface BrowserLikeResponse {
-    // (undocumented)
-    headers(): Dictionary<string | string[]>;
-    // (undocumented)
-    url(): string;
-}
+export type Constructor<T = unknown> = new (...args: any[]) => T;
 
 // @public (undocumented)
 export interface Cookie {
@@ -159,38 +157,19 @@ export interface HttpRequest {
     body?: Readable;
     // (undocumented)
     cookieJar?: CookieJar;
-    // (undocumented)
-    encoding?: BufferEncoding;
-    // (undocumented)
-    followRedirect?: boolean | ((response: any) => boolean);
-    // (undocumented)
-    headerGenerator?: {
-        getHeaders: (options: Record<string, unknown>) => Record<string, string>;
-    };
-    // (undocumented)
-    headerGeneratorOptions?: Record<string, unknown>;
+    followRedirect?: boolean;
     // (undocumented)
     headers?: Headers;
-    // (undocumented)
-    insecureHTTPParser?: boolean;
-    // (undocumented)
-    maxRedirects?: number;
     // (undocumented)
     method?: AllowedHttpMethods;
     // (undocumented)
     proxyUrl?: string;
     // (undocumented)
-    sessionToken?: object;
-    // (undocumented)
     signal?: AbortSignal;
-    // (undocumented)
-    throwHttpErrors?: boolean;
     // (undocumented)
     timeout?: number;
     // (undocumented)
     url: string | URL;
-    // (undocumented)
-    useHeaderGenerator?: boolean;
 }
 
 // @public
@@ -213,6 +192,11 @@ export interface IBrowserPool<Page = unknown> {
 }
 
 // @public
+export interface IHttpClient {
+    sendRequest(request: Request, options?: SendRequestOptions): Promise<Response>;
+}
+
+// @public
 export interface ISession {
     // (undocumented)
     cookieJar: CookieJar;
@@ -220,6 +204,7 @@ export interface ISession {
     fingerprint?: SessionFingerprint;
     // (undocumented)
     readonly id: string;
+    isBlocked(): boolean;
     isUsable(): boolean;
     markBad(): void;
     markGood(): void;
@@ -365,24 +350,19 @@ export interface QueueOperationInfo {
 }
 
 // @public
-export type RedirectHandler = (redirectResponse: Response, updatedRequest: {
-    url?: string | URL;
-    headers: Headers;
-}) => void;
-
-// @public
 export interface RequestQueueBackend {
     addBatchOfRequests(requests: RequestSchema[], options?: RequestQueueOperationOptions): Promise<BatchAddRequestsResult>;
     drop(): Promise<void>;
-    fetchNextRequest(): Promise<UpdateRequestSchema | undefined>;
+    extendRequestProcessingTime?(requestId: string, extensionSecs: number): Promise<boolean>;
+    fetchNextRequest(options?: AbortableOptions): Promise<UpdateRequestSchema | undefined>;
     getMetadata(): Promise<RequestQueueInfo>;
     getRequest(uniqueKey: string): Promise<UpdateRequestSchema | undefined>;
     isEmpty(): Promise<boolean>;
     isFinished(): Promise<boolean>;
-    markRequestAsHandled(request: UpdateRequestSchema): Promise<QueueOperationInfo | undefined>;
+    markRequestAsHandled(request: UpdateRequestSchema, options?: AbortableOptions): Promise<QueueOperationInfo | undefined>;
     purge(): Promise<void>;
     reclaimRequest(request: UpdateRequestSchema, options?: RequestQueueOperationOptions): Promise<QueueOperationInfo | undefined>;
-    setExpectedRequestProcessingTimeSecs?(secs: number): Promise<void>;
+    setExpectedRequestProcessingTime?(processingTimeSecs: number): Promise<void>;
 }
 
 // @public (undocumented)
@@ -406,28 +386,28 @@ export interface RequestQueueInfo {
 }
 
 // @public
-export interface RequestQueueOperationOptions {
+export interface RequestQueueOperationOptions extends AbortableOptions {
     forefront?: boolean;
 }
 
 // @public (undocumented)
 export interface RequestSchema {
     // (undocumented)
-    errorMessages?: string[];
+    errorMessages?: string[] | null;
     // (undocumented)
-    handledAt?: string;
+    handledAt?: string | null;
     // (undocumented)
-    headers?: Dictionary<string>;
+    headers?: Dictionary<string> | null;
     // (undocumented)
     id?: string;
     // (undocumented)
-    loadedUrl?: string;
+    loadedUrl?: string | null;
     // (undocumented)
     method?: AllowedHttpMethods;
     // (undocumented)
-    noRetry?: boolean;
+    noRetry?: boolean | null;
     // (undocumented)
-    payload?: string;
+    payload?: string | null;
     // (undocumented)
     retryCount?: number;
     // (undocumented)
@@ -452,6 +432,12 @@ export interface SendRequestOptions {
     signal?: AbortSignal;
     timeoutMillis?: number;
 }
+
+// @public
+export type SendRequestOverrides = Omit<Partial<HttpRequestOptions>, 'headers' | 'body'> & {
+    headers?: HeadersInit;
+    body?: string | Buffer | Readable;
+};
 
 // @public
 export interface SerializedCookieJar {
@@ -574,12 +560,6 @@ export type StorageIdentifier = {
     name?: never;
     alias?: never;
 };
-
-// @public (undocumented)
-export interface StreamOptions extends SendRequestOptions {
-    // (undocumented)
-    onRedirect?: RedirectHandler;
-}
 
 // @public (undocumented)
 export interface UnprocessedRequest {

@@ -1,10 +1,4 @@
-import type {
-    BaseHttpClient as BaseHttpClientInterface,
-    CookieJar,
-    CrawleeLogger,
-    SendRequestOptions,
-    SessionFingerprint,
-} from '@crawlee/types';
+import type { CookieJar, CrawleeLogger, IHttpClient, SendRequestOptions, SessionFingerprint } from '@crawlee/types';
 
 /**
  * Per-request options handed to a concrete client's `fetch` implementation.
@@ -44,12 +38,23 @@ export interface CustomFetchOptions {
     ignoreTlsErrors?: boolean;
 }
 
+/** URL schemes `sendRequest` fetches, including redirect targets. */
+const ALLOWED_SCHEMES: ReadonlySet<string> = new Set(['http:', 'https:']);
+
+function assertAllowedUrlScheme(url: string): void {
+    const { protocol } = new URL(url);
+
+    if (!ALLOWED_SCHEMES.has(protocol)) {
+        throw new Error(`Invalid request URL '${url}': unsupported URL scheme (only http and https are allowed).`);
+    }
+}
+
 /**
  * Base HTTP client that provides fetch-like `sendRequest` with Crawlee-managed
  * behaviors (redirect handling, proxy and cookie handling). Concrete clients
  * implement only the low-level network call in `fetch`.
  */
-export abstract class BaseHttpClient implements BaseHttpClientInterface {
+export abstract class BaseHttpClient implements IHttpClient {
     #log?: CrawleeLogger;
 
     constructor(options?: { logger?: CrawleeLogger }) {
@@ -62,7 +67,7 @@ export abstract class BaseHttpClient implements BaseHttpClientInterface {
      */
     protected abstract fetch(input: Request, init?: RequestInit & CustomFetchOptions): Promise<Response>;
 
-    private async applyCookies(request: Request, cookieJar: CookieJar): Promise<Request> {
+    async #applyCookies(request: Request, cookieJar: CookieJar): Promise<Request> {
         try {
             const requestCookies = request.headers.get('cookie') ?? '';
 
@@ -97,7 +102,7 @@ export abstract class BaseHttpClient implements BaseHttpClientInterface {
         return request;
     }
 
-    private async setCookies(response: Response, cookieJar: CookieJar): Promise<void> {
+    async #setCookies(response: Response, cookieJar: CookieJar): Promise<void> {
         const setCookieHeaders = response.headers.getSetCookie();
 
         for (const header of setCookieHeaders) {
@@ -109,7 +114,7 @@ export abstract class BaseHttpClient implements BaseHttpClientInterface {
         }
     }
 
-    private async resolveRequestContext(options?: SendRequestOptions): Promise<{
+    async #resolveRequestContext(options?: SendRequestOptions): Promise<{
         proxyUrl?: string;
         cookieJar: CookieJar;
         signal?: AbortSignal;
@@ -118,7 +123,7 @@ export abstract class BaseHttpClient implements BaseHttpClientInterface {
     }> {
         const proxyUrl = options?.proxyUrl ?? options?.session?.proxyInfo?.url;
         const cookieJar = options?.cookieJar ?? options?.session?.cookieJar ?? (await this.#createDefaultCookieJar());
-        const signal = this.createAbortSignal(options?.signal, options?.timeoutMillis);
+        const signal = this.#createAbortSignal(options?.signal, options?.timeoutMillis);
         return {
             proxyUrl,
             cookieJar,
@@ -133,7 +138,7 @@ export abstract class BaseHttpClient implements BaseHttpClientInterface {
         return new ToughCookieJar();
     }
 
-    private createAbortSignal(signal?: AbortSignal, timeoutMillis?: number): AbortSignal | undefined {
+    #createAbortSignal(signal?: AbortSignal, timeoutMillis?: number): AbortSignal | undefined {
         if (signal && timeoutMillis) {
             return AbortSignal.any([signal, AbortSignal.timeout(timeoutMillis)]);
         }
@@ -143,12 +148,12 @@ export abstract class BaseHttpClient implements BaseHttpClientInterface {
         return timeoutMillis ? AbortSignal.timeout(timeoutMillis) : undefined;
     }
 
-    private isRedirect(response: Response): boolean {
+    #isRedirect(response: Response): boolean {
         const status = response.status;
         return status >= 300 && status < 400 && !!response.headers.get('location');
     }
 
-    private buildRedirectRequest(currentRequest: Request, response: Response, initialRequest: Request): Request {
+    #buildRedirectRequest(currentRequest: Request, response: Response, initialRequest: Request): Request {
         const location = response.headers.get('location')!;
         const nextUrl = new URL(location, response.url ?? currentRequest.url);
 
@@ -157,12 +162,13 @@ export abstract class BaseHttpClient implements BaseHttpClientInterface {
         let nextBody: BodyInit | null = null;
 
         if (
-            response.status === 303 ||
+            (response.status === 303 && prevMethod !== 'HEAD') ||
             ((response.status === 301 || response.status === 302) && prevMethod === 'POST')
         ) {
             nextMethod = 'GET';
             nextBody = null;
-        } else {
+        } else if (currentRequest.body !== null) {
+            // `currentRequest.body` is null once an earlier redirect switched the method to GET and dropped the body
             const clonedRequest = initialRequest.clone();
             nextBody = clonedRequest.body;
         }
@@ -190,19 +196,25 @@ export abstract class BaseHttpClient implements BaseHttpClientInterface {
 
     /**
      * Public fetch-like method that handles redirects and uses provided proxy and cookie jar.
+     *
+     * Like `fetch`, it honors the `redirect` mode of the request: `follow` (the default) follows redirects,
+     * `manual` returns the redirect response as is and `error` rejects. Unlike the `opaqueredirect` response
+     * of `fetch`, the redirect response returned with `manual` keeps its status, headers and body.
      */
     async sendRequest(initialRequest: Request, options?: SendRequestOptions): Promise<Response> {
         const maxRedirects = 10;
         let currentRequest = initialRequest;
         let redirectCount = 0;
 
-        const { proxyUrl, cookieJar, signal, fingerprint, ignoreTlsErrors } = await this.resolveRequestContext(options);
+        const { proxyUrl, cookieJar, signal, fingerprint, ignoreTlsErrors } =
+            await this.#resolveRequestContext(options);
         currentRequest = initialRequest.clone();
 
         while (true) {
-            await this.applyCookies(currentRequest, cookieJar);
+            assertAllowedUrlScheme(currentRequest.url);
 
-            const response = await this.fetch(currentRequest, {
+            // Like `fetch`, set the jar cookies on a copy, so that the next redirect hop does not inherit them
+            const response = await this.fetch(await this.#applyCookies(new Request(currentRequest), cookieJar), {
                 signal,
                 proxyUrl,
                 cookieJar,
@@ -211,13 +223,21 @@ export abstract class BaseHttpClient implements BaseHttpClientInterface {
                 redirect: 'manual',
             });
 
-            await this.setCookies(response, cookieJar);
+            await this.#setCookies(response, cookieJar);
 
-            if (this.isRedirect(response)) {
+            if (this.#isRedirect(response)) {
+                if (initialRequest.redirect === 'manual') {
+                    return response;
+                }
+                // Release the unread body, or its connection and any pipe through the abort signal stay open.
+                await response.body?.cancel().catch(() => {});
+                if (initialRequest.redirect === 'error') {
+                    throw new Error(`Unexpected redirect while requesting ${currentRequest.url}`);
+                }
                 if (redirectCount++ >= maxRedirects) {
                     throw new Error(`Too many redirects (${maxRedirects}) while requesting ${currentRequest.url}`);
                 }
-                currentRequest = this.buildRedirectRequest(currentRequest, response, initialRequest);
+                currentRequest = this.#buildRedirectRequest(currentRequest, response, initialRequest);
                 continue;
             }
 

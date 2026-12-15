@@ -3,6 +3,52 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.0.1](https://github.com/apify/crawlee/compare/v4.0.0...v4.0.1) (2026-12-14)
+
+### Bug Fixes
+
+* accept only http(s) URLs to align with crawlee-python ([#4559](https://github.com/apify/crawlee/issues/4559)) ([372e4c1](https://github.com/apify/crawlee/commit/372e4c1cd2c1513b902b7c50df9be5b25b1c01e9))
+* **basic:** avoid inheriting fetch automatic Content-Type in sendRequest ([#4602](https://github.com/apify/crawlee/issues/4602)) ([f3d5adb](https://github.com/apify/crawlee/commit/f3d5adb50670979cc349322e3454d1866bcf4385)), closes [#4600](https://github.com/apify/crawlee/issues/4600)
+* **basic:** don't reuse the crawled request's payload when `sendRequest` switches to GET or HEAD ([#4589](https://github.com/apify/crawlee/issues/4589)) ([9439fae](https://github.com/apify/crawlee/commit/9439faefef3329ef5f396e280e0c753e5f089102)), closes [#3313](https://github.com/apify/crawlee/issues/3313)
+* **basic:** pace domains by the longest robots.txt Crawl-delay ([#4493](https://github.com/apify/crawlee/issues/4493)) ([f6ba3d5](https://github.com/apify/crawlee/commit/f6ba3d56a8d475dc1e2b988c43cd955625749f8f)), closes [#4491](https://github.com/apify/crawlee/issues/4491)
+* **core:** drop the MIGRATING listener when a request queue is dropped ([#4575](https://github.com/apify/crawlee/issues/4575)) ([3a13224](https://github.com/apify/crawlee/commit/3a1322483c753f28aaf2729bad5c9cbd297ff0eb)), closes [#4518](https://github.com/apify/crawlee/issues/4518) [#4519](https://github.com/apify/crawlee/issues/4519)
+* **core:** keep per-request label and userData changes out of the shared userData ([#4583](https://github.com/apify/crawlee/issues/4583)) ([6226f8a](https://github.com/apify/crawlee/commit/6226f8a060e11a9e8ba237ffba14cd7251d46401)), closes [#4319](https://github.com/apify/crawlee/issues/4319)
+* **http-client:** don't resend the body after a redirect switched to GET ([#4590](https://github.com/apify/crawlee/issues/4590)) ([5471855](https://github.com/apify/crawlee/commit/547185559d274ab4ff6b8e0ac30a0cfa67cbcc8f))
+* **http:** decode HTML using Buffer-supported charsets ([#4568](https://github.com/apify/crawlee/issues/4568)) ([825c4fc](https://github.com/apify/crawlee/commit/825c4fcfb3d6f1233bf7379972f74d956665b35c)), closes [#4567](https://github.com/apify/crawlee/issues/4567)
+* **http:** forward a re-encoded body's error instead of leaving it uncaught ([#4578](https://github.com/apify/crawlee/issues/4578)) ([e42f7ac](https://github.com/apify/crawlee/commit/e42f7ac4663d4c5e275b246777164aea3f78d0dc)), closes [#4577](https://github.com/apify/crawlee/issues/4577)
+* **http:** set `loadedUrl` in FileDownload instead of overwriting `request.url` ([#4588](https://github.com/apify/crawlee/issues/4588)) ([f3efd98](https://github.com/apify/crawlee/commit/f3efd981e2def8f375bdbf654f75de02ced99bdc))
+* release response bodies that are never read ([#4539](https://github.com/apify/crawlee/issues/4539)) ([341eaac](https://github.com/apify/crawlee/commit/341eaace8df6d828217b599dd08f238aff697f6b)), closes [#4538](https://github.com/apify/crawlee/issues/4538)
+
+### Performance Improvements
+
+* **impit-client:** raise default client cache size to 256 ([#4570](https://github.com/apify/crawlee/issues/4570)) ([31b44dd](https://github.com/apify/crawlee/commit/31b44dd55b7d42882cc8159aeaa48390140f94e5)), closes [#4284](https://github.com/apify/crawlee/issues/4284)
+* **utils:** skip HEAD probes for well-known sitemaps already in robots.txt ([#4587](https://github.com/apify/crawlee/issues/4587)) ([560fa17](https://github.com/apify/crawlee/commit/560fa17bf4c5824555326a0146eefeaa4606ed81)), closes [#3870](https://github.com/apify/crawlee/issues/3870)
+
+
+# [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
+
+### Bug Fixes
+
+* **adaptive:** Handle ignoreTlsErrors, additionalMimeTypes and ignoreIframes options ([#4517](https://github.com/apify/crawlee/issues/4517)) ([54f2463](https://github.com/apify/crawlee/commit/54f2463a31dfd4a7d2917be2d1b6db63707e2b5c)), closes [#4260](https://github.com/apify/crawlee/issues/4260)
+* **basic:** adapt per-domain concurrency after HTTP 429 responses ([#4474](https://github.com/apify/crawlee/issues/4474)) ([10ba99b](https://github.com/apify/crawlee/commit/10ba99b39709c806fadb82f19724fa9c9bf5c542)), closes [#4355](https://github.com/apify/crawlee/issues/4355)
+* **basic:** match every URL against a global or sticky RegExp in include and exclude ([#4514](https://github.com/apify/crawlee/issues/4514)) ([1f6c602](https://github.com/apify/crawlee/commit/1f6c602dc98d322db3540166698020b327892f38)), closes [#4513](https://github.com/apify/crawlee/issues/4513)
+* **basic:** reject duplicate crawler IDs ([#4522](https://github.com/apify/crawlee/issues/4522)) ([af48580](https://github.com/apify/crawlee/commit/af48580c87e4e7a82c40776704f782857b70d758)), closes [#4516](https://github.com/apify/crawlee/issues/4516)
+* **core:** persist recoverable state outside any storage transaction ([#4431](https://github.com/apify/crawlee/issues/4431)) ([8ef9ecf](https://github.com/apify/crawlee/commit/8ef9ecf5dac7d74b2e4cb725f6ddfb5af0c77f60)), closes [apify/apify-sdk-js#843](https://github.com/apify/apify-sdk-js/issues/843)
+* **core:** read memory and cpu limits from the whole cgroup hierarchy ([#4347](https://github.com/apify/crawlee/issues/4347)) ([94c14f6](https://github.com/apify/crawlee/commit/94c14f67ffa093f820d327a7df856186a4413c92)), closes [#4057](https://github.com/apify/crawlee/issues/4057) [#4208](https://github.com/apify/crawlee/issues/4208)
+* Do not store proxy passwords in persisted SessionPool state ([#4532](https://github.com/apify/crawlee/issues/4532)) ([f3cc422](https://github.com/apify/crawlee/commit/f3cc422ac30655cc6b6c3998fab171590aef488e))
+* don't hang on requests that cannot be loaded from the queue ([#4305](https://github.com/apify/crawlee/issues/4305)) ([f890fa6](https://github.com/apify/crawlee/commit/f890fa635d0edafe4a9d61fa460031ddc5cd0e7b)), closes [#4304](https://github.com/apify/crawlee/issues/4304)
+* don't preallocate 16 MB for every request queue's dedup cache ([#4519](https://github.com/apify/crawlee/issues/4519)) ([a714ce6](https://github.com/apify/crawlee/commit/a714ce67663617272ae316a38de2a316b3267f72)), closes [#3120](https://github.com/apify/crawlee/issues/3120) [#4518](https://github.com/apify/crawlee/issues/4518)
+* Fix getValue decoding ([#4537](https://github.com/apify/crawlee/issues/4537)) ([1c6a922](https://github.com/apify/crawlee/commit/1c6a9226122dfa53699bd414fd518b8191fb6ede)), closes [#4530](https://github.com/apify/crawlee/issues/4530)
+* Handle exceptions from addBatchOfRequests ([#4523](https://github.com/apify/crawlee/issues/4523)) ([8287f4a](https://github.com/apify/crawlee/commit/8287f4a14376d73b84d76f808f212028e607d9c5)), closes [#4509](https://github.com/apify/crawlee/issues/4509)
+* **http:** release the connection when a post-navigation hook fails ([#4528](https://github.com/apify/crawlee/issues/4528)) ([2a7ca45](https://github.com/apify/crawlee/commit/2a7ca451008e6b6a46de45cba913211be79116a7))
+* keep a crawler's default statistics off a standalone `Statistics`' persist key ([#4299](https://github.com/apify/crawlee/issues/4299)) ([06929f1](https://github.com/apify/crawlee/commit/06929f1ab7ba2c7f25b2417cc80f1c5903250af5)), closes [#4295](https://github.com/apify/crawlee/issues/4295)
+* When using FetchHttpClient, crash on requests with proxyUrl ([#4510](https://github.com/apify/crawlee/issues/4510)) ([ecee2b4](https://github.com/apify/crawlee/commit/ecee2b4e320b5a8d90ba6e16936b1d7ea758a56b)), closes [#4504](https://github.com/apify/crawlee/issues/4504)
+
+### Features
+
+* add `@crawlee/upgrade` package ([#4497](https://github.com/apify/crawlee/issues/4497)) ([467b17e](https://github.com/apify/crawlee/commit/467b17e4841d0425c915b6455e46606e9ba82c59))
+
+
 ## [3.18.1](https://github.com/apify/crawlee/compare/v3.18.0...v3.18.1) (2026-08-12)
 
 ### Bug Fixes
@@ -1653,7 +1699,7 @@ const crawler = new BasicCrawler({
 
 #### How to use `sendRequest()`?
 
-See [the Got Scraping guide](https://crawlee.dev/js/docs/guides/got-scraping).
+See [the Got Scraping guide](https://crawlee.dev/js/docs/3.18/guides/got-scraping).
 
 #### Removed options
 

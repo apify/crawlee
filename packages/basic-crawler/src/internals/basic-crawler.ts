@@ -25,7 +25,6 @@ import {
     currentStorageTransaction,
     Dataset,
     EnqueueStrategy,
-    EventManager,
     EventType,
     getObjectType,
     KeyValueStore,
@@ -45,69 +44,81 @@ import { BaseHttpClient, FetchHttpClient } from '@crawlee/http-client';
 import type {
     Awaitable,
     Dictionary,
+    IHttpClient,
     ISession,
     ISessionPool,
-    ProxyInfo,
     SetStatusMessageOptions,
     StorageBackend,
 } from '@crawlee/types';
-import { isAsyncIterable, isIterable, parseArgument, ROTATE_PROXY_ERRORS, schemas } from '@crawlee/utils/internal';
+import {
+    filterUrl,
+    isAllowedUrlScheme,
+    isAsyncIterable,
+    isIterable,
+    matchesEnqueueStrategy,
+    parseArgument,
+    ROTATE_PROXY_ERRORS,
+    schemas,
+    UNSUPPORTED_SCHEME_MESSAGE,
+} from '@crawlee/utils/internal';
 import { RobotsTxtFile } from '@crawlee/utils';
-import { getDomain } from 'tldts';
 import type { ReadonlyDeep } from 'type-fest';
 import { z } from 'zod';
 
+import { KEY_VALUE_STORE_KEY_REGEX } from '@apify/consts';
 import { LruCache } from '@apify/datastructures';
-import { addTimeoutToPromise, extendTimeout, storage as timeoutStorage, TimeoutError, tryCancel } from '@apify/timeout';
+import {
+    addTimeoutToPromise,
+    extendTimeout,
+    storage as timeoutStorage,
+    suspendTimeout,
+    TimeoutError,
+    tryCancel,
+} from '@apify/timeout';
 import { cryptoRandomObjectId } from '@apify/utilities';
 
-import type { AutoscaledPoolOptions, TaskLoopOptions } from './autoscaling/autoscaled_pool.js';
-import type { ConcurrencySystemOptions, IConcurrencySystem } from './autoscaling/concurrency_system.js';
-import { ConcurrencySystem } from './autoscaling/concurrency_system.js';
-import type { FinalStatistics } from './autoscaling/system_status.js';
-import { mergeCookies } from './cookie_utils.js';
-import type { CleanupRegistrar } from './crawlers/context_pipeline.js';
-import { ContextPipeline } from './crawlers/context_pipeline.js';
-import type { CrawlingContext, TypedRequestsLike } from './crawlers/crawler_commons.js';
-import type { CrawlingRequestData, SkippedRequestReason } from './crawling_request.js';
-import { CrawlingRequest, RequestState } from './crawling_request.js';
+import type { AutoscaledPoolOptions, TaskLoopPredicates } from './autoscaling/autoscaled-pool.js';
+import type { ConcurrencySystemOptions, IConcurrencySystem } from './autoscaling/concurrency-system.js';
+import { ConcurrencySystem } from './autoscaling/concurrency-system.js';
+import type { FinalStatistics } from './autoscaling/system-status.js';
+import { mergeCookies } from './cookie-utils.js';
+import type { CleanupRegistrar, ContextMiddleware } from './crawlers/context-pipeline.js';
+import { ContextPipeline } from './crawlers/context-pipeline.js';
+import type { CrawlingContext, TypedRequestsLike } from './crawlers/crawler-commons.js';
+import type { CrawlingRequestData, SkippedRequestReason } from './crawling-request.js';
+import { CrawlingRequest, RequestState } from './crawling-request.js';
 import {
     ContextPipelineCleanupError,
+    DownloadStartedError,
     ContextPipelineInterruptedError,
     MissingSessionError,
     NavigationSkippedError,
     PersistentRateLimitError,
+    ContextPipelineInitializationError,
     RequestHandlerError,
     RequestThrottledError,
     RetryRequestError,
 } from './errors.js';
 import type { IStatistics, StatisticState } from './crawlers/statistics.js';
 import { Statistics } from './crawlers/statistics.js';
-import type { EnqueueUrlsOptions, SkippedRequestCallback, UrlPatternObject } from './enqueue_links/index.js';
+import type { EnqueueUrlsOptions, SkippedRequestCallback } from './enqueue-links/index.js';
 import {
     applyRequestTransform,
-    buildEnqueueStrategyPatterns,
     constructUrlPatternObjects,
     createRequestOptions,
     createSkippedRequestArgs,
     filterRequestOptionsByPatterns,
-} from './enqueue_links/index.js';
+} from './enqueue-links/index.js';
 import { parseRetryAfterHeader } from './http.js';
 import { CrawlerRun } from './crawler-run.js';
-import {
-    extendTimeoutKey,
-    navigationDeadlineKey,
-    raceWithTimeout,
-    type RequestTimeoutContext,
-    timeoutExpiredKey,
-} from './request-timeout.js';
+import { navigationDeadlineKey, type RequestTimeoutContext, timeoutExpiredKey } from './request-timeout.js';
 import { createSendRequest } from './send-request.js';
 import type { GetUserDataFromRequest, RouterHandler, RouterRoutes } from './router.js';
 import { Router, validateUserData } from './router.js';
-import { BLOCKED_STATUS_CODES } from './session_pool/consts.js';
-import { Session } from './session_pool/session.js';
-import { SessionPool } from './session_pool/session_pool.js';
-import { ThrottlingRequestManager } from './throttling_request_manager.js';
+import { BLOCKED_STATUS_CODES } from './session-pool/consts.js';
+import { Session } from './session-pool/session.js';
+import { SessionPool } from './session-pool/session-pool.js';
+import { ThrottlingRequestManager } from './throttling-request-manager.js';
 
 class LazyDefaultHttpClient extends BaseHttpClient {
     readonly #delegatePromise: Promise<BaseHttpClient>;
@@ -119,7 +130,7 @@ class LazyDefaultHttpClient extends BaseHttpClient {
             .catch(() => {
                 (options?.logger ?? log).warning(
                     'Optional dependency @crawlee/impit-client is not installed. ' +
-                        'Falling back to native fetch — proxy support and browser fingerprinting are unavailable.',
+                        'Falling back to native fetch — proxies are not supported and browser fingerprinting is unavailable.',
                 );
                 return new FetchHttpClient(options);
             });
@@ -145,9 +156,9 @@ export interface BasicCrawlingContext<UserData extends Dictionary = Dictionary> 
  * results after migration.
  * @ignore
  */
-const SAFE_MIGRATION_WAIT_MILLIS = 20000;
+const SAFE_MIGRATION_WAIT_SECS = 20;
 
-// The request timeout plumbing (the window helper, the context symbols, and the race) lives in its own module.
+// The request timeout plumbing (the window helper and the context symbols) lives in its own module.
 export { navigationDeadlineKey, remainingNavigationWindowMillis } from './request-timeout.js';
 
 const urlPatternSchema = z.union([
@@ -179,7 +190,7 @@ const addRequestsOptionsSchema = z.looseObject({
     onSkippedRequest: schemas.anyFunction.optional(),
 });
 
-/** The in-flight context, carrying the timeout slots ({@apilink raceWithTimeout} hangs its extender on them). */
+/** The in-flight context, carrying the timeout slots (see `#withRequestTimeout`). */
 type PendingCrawlingContext = { request: CrawlingRequest } & Partial<CrawlingContext> & RequestTimeoutContext;
 
 export type RequestHandler<Context extends CrawlingContext = CrawlingContext> = (inputs: Context) => Awaitable<void>;
@@ -254,6 +265,10 @@ export interface BasicCrawlerOptions<
      * **not** include navigation-dependent members (e.g. `page`, `response`, `$`, `body`). If you need
      * those, use a `postNavigationHook` or the `requestHandler` instead.
      *
+     * The second argument is the same {@apilink CleanupRegistrar|`onCleanup`} registrar used by
+     * {@apilink ContextPipeline.compose}. Use it to register teardown callbacks that run after the
+     * request handler or a pipeline failure, in reverse registration order.
+     *
      * **Example usage:**
      *
      * ```javascript
@@ -272,7 +287,7 @@ export interface BasicCrawlerOptions<
      * });
      * ```
      */
-    extendContext?: (context: CrawlingContext) => Awaitable<ContextExtension>;
+    extendContext?: ContextMiddleware<CrawlingContext, ContextExtension>;
 
     /**
      * *Intended for BasicCrawler subclasses*. Prepares a context pipeline that transforms the initial crawling context into the shape given by the `Context` type parameter.
@@ -375,7 +390,7 @@ export interface BasicCrawlerOptions<
      * Concurrency is configured elsewhere — through the `minConcurrency`/`maxConcurrency`/`maxRequestsPerMinute`
      * shortcuts, or a {@apilink BasicCrawlerOptions.concurrencySystem|`concurrencySystem`} for finer control.
      */
-    taskLoopOptions?: TaskLoopOptions;
+    taskLoopOptions?: TaskLoopPredicates;
 
     /**
      * A pre-configured concurrency governor — the component that decides whether there is free compute for one more
@@ -429,7 +444,16 @@ export interface BasicCrawlerOptions<
     /**
      * Allows to keep the crawler alive even if the {@apilink RequestQueue} gets empty.
      * By default, the `crawler.run()` will resolve once the queue is empty. With `keepAlive: true` it will keep running,
-     * waiting for more requests to come. Use `crawler.stop()` to exit the crawler gracefully, or `crawler.teardown()` to stop it immediately.
+     * waiting for more requests to come.
+     *
+     * `crawler.stop()` only stops the crawler from dispatching new requests — it does not wait for or drain
+     * requests already sitting in the queue. If this crawler is fed by another crawler or an external producer,
+     * calling `stop()` as soon as the producer finishes can abandon requests the producer already enqueued but
+     * this crawler had not yet picked up.
+     *
+     * To shut down only once the queue is genuinely empty and the producer has stopped, override
+     * {@apilink BasicCrawlerOptions.taskLoopOptions|`taskLoopOptions.isFinishedFunction`} to check both
+     * `(await requestManager.checkReadiness()).status === 'finished'` and the producer's own running/finished flag.
      */
     keepAlive?: boolean;
 
@@ -481,7 +505,12 @@ export interface BasicCrawlerOptions<
      *
      * Currently supports:
      * - [**Cloudflare** Bot Management](https://www.cloudflare.com/products/bot-management/)
+     * - [**AWS WAF** Challenge and CAPTCHA](https://docs.aws.amazon.com/waf/latest/developerguide/waf-captcha-and-challenge.html)
      * - [**Google Search** Rate Limiting](https://www.google.com/sorry/)
+     * - **Imperva Incapsula**
+     *
+     * Blocking is detected from the HTTP response, so this option only takes effect in the HTTP and browser
+     * crawlers. A plain {@apilink BasicCrawler} has no blocking detection and ignores it.
      */
     retryOnBlocked?: boolean;
 
@@ -500,7 +529,8 @@ export interface BasicCrawlerOptions<
      * 1. based on robots.txt file,
      * 2. because they don't match enqueueLinks filters,
      * 3. because they are redirected to a URL that doesn't match the enqueueLinks strategy,
-     * 4. or because the {@apilink BasicCrawlerOptions.maxRequestsPerCrawl|`maxRequestsPerCrawl`} limit has been reached
+     * 4. because the {@apilink BasicCrawlerOptions.maxRequestsPerCrawl|`maxRequestsPerCrawl`} limit has been reached,
+     * 5. or by {@apilink RestrictedCrawlingContext.skipRequest|`context.skipRequest()`}.
      */
     onSkippedRequest?: SkippedRequestCallback;
 
@@ -533,7 +563,7 @@ export interface BasicCrawlerOptions<
      * HTTP client implementation for the `sendRequest` context helper and for plain HTTP crawling.
      * Defaults to {@apilink ImpitHttpClient} when `@crawlee/impit-client` is installed, otherwise {@apilink FetchHttpClient}.
      */
-    httpClient?: BaseHttpClient;
+    httpClient?: IHttpClient;
 
     /**
      * If set, the crawler will be configured for all connections to use
@@ -554,12 +584,6 @@ export interface BasicCrawlerOptions<
     storageBackend?: StorageBackend;
 
     /**
-     * Custom event manager to use for this crawler.
-     * If provided, the crawler will use its own ServiceLocator instance instead of the global one.
-     */
-    eventManager?: EventManager;
-
-    /**
      * Custom logger to use for this crawler.
      * If provided, the crawler will use its own ServiceLocator instance instead of the global one.
      */
@@ -567,14 +591,21 @@ export interface BasicCrawlerOptions<
 
     /**
      * A unique identifier for the crawler instance. This ID is used to isolate the state returned by
-     * {@apilink BasicCrawler.useState|`crawler.useState()`} from other crawler instances.
+     * {@apilink BasicCrawler.useState|`crawler.useState()`} from other crawler instances. The state is stored
+     * under the `CRAWLEE_STATE_{id}` key.
      *
-     * When multiple crawler instances use `useState()` without an explicit `id`, they will share the same
-     * state object for backward compatibility. A warning will be logged in this case.
+     * Without an `id`, the crawler uses its creation index, such as `'0'`, so every crawler instance has its
+     * own state. To make sure a crawler finds its state again after a script restart (e.g., during Apify
+     * migrations), provide a stable, unique ID for each crawler instance. A warning is logged when more than one
+     * crawler without an `id` uses `useState()`.
+     * Two live crawler instances in the same process cannot use the same ID; the ID is freed by
+     * {@apilink BasicCrawler.destroy|`destroy()`} (or `await using`).
+     * Explicit IDs share one namespace with the generated ones, so avoid explicit IDs like `'0'` or `'1'`.
      *
-     * To ensure each crawler has its own isolated state that also persists across script restarts
-     * (e.g., during Apify migrations), provide a stable, unique ID for each crawler instance.
+     * To share state between crawler instances, use the standalone {@apilink useState|`useState()`} function.
      *
+     * The ID is also used in the key-value store keys of the statistics, session pool and other components the
+     * crawler creates, so it may only contain the characters `a-zA-Z0-9!-_.'()`.
      */
     id?: string;
 
@@ -637,7 +668,8 @@ export interface BasicCrawlerOptions<
  *
  * The crawler finishes if there are no more {@apilink Request} objects to crawl.
  *
- * New requests are only dispatched when there is enough free CPU and memory available, as judged by the crawler's
+ * The crawler keeps `minConcurrency` requests in flight even while the system is overloaded, and dispatches
+ * additional ones only when there is enough free CPU and memory available, as judged by its
  * {@apilink ConcurrencySystem}.
  * Concurrency is tuned via the {@apilink BasicCrawlerOptions.minConcurrency|`minConcurrency`},
  * {@apilink BasicCrawlerOptions.maxConcurrency|`maxConcurrency`} and
@@ -709,8 +741,14 @@ export class BasicCrawler<
     static #instanceCount = 0;
 
     /**
-     * Tracks crawler instances that accessed shared state without having an explicit id.
-     * Used to detect and warn about multiple crawlers sharing the same state.
+     * IDs of live crawlers, mapped to the identity of the crawler holding each. Explicit and generated IDs share
+     * this namespace.
+     */
+    static readonly #idsInUse = new Map<string, CrawlerIdentity>();
+
+    /**
+     * Tracks crawler instances that accessed their state without having an explicit id.
+     * Used to detect and warn about multiple crawlers whose state keys depend on their creation order.
      */
     static #useStateAnonymousIndices = new Set<number>();
 
@@ -725,12 +763,16 @@ export class BasicCrawler<
         return this.#statisticsDep.value;
     }
 
+    #requestManager?: IRequestManager;
+
     /**
      * The main request-handling component of the crawler. It manages the requests that the crawler processes,
      * combining any provided request loader and/or queue. It's initialized during the crawler startup or lazily
      * via {@apilink BasicCrawler.getRequestManager|`getRequestManager()`}.
      */
-    protected requestManager?: IRequestManager;
+    protected get requestManager(): IRequestManager | undefined {
+        return this.#requestManager;
+    }
 
     /** Backs the {@apilink BasicCrawler.sessionPool|`sessionPool`} getter. */
     #sessionPoolDep: OwnedOrInjected<ISessionPool, SessionPool>;
@@ -816,21 +858,19 @@ export class BasicCrawler<
      * pipelines expect the basic crawler fields to already be present in the context at runtime.
      *
      * Context built with this pipeline can be passed into multiple crawler pipelines at once.
-     * This is used e.g. in the {@apilink AdaptivePlaywrightCrawler|`AdaptivePlaywrightCrawler`}.
      */
-    get basicContextPipeline(): ContextPipeline<{ request: CrawlingRequest }, CrawlingContext> {
-        if (this.#basicContextPipeline === undefined) {
-            this.#basicContextPipeline = this.buildBasicContextPipeline();
-        }
+    get #basicPipeline(): ContextPipeline<{ request: CrawlingRequest }, CrawlingContext> {
+        this.#basicContextPipeline ??= this.#buildBasicContextPipeline();
 
         return this.#basicContextPipeline;
     }
 
     #contextPipeline?: ContextPipeline<CrawlingContext, ExtendedContext>;
 
+    /** @internal */
     get contextPipeline(): ContextPipeline<CrawlingContext, ExtendedContext> {
         if (this.#contextPipeline === undefined) {
-            this.#contextPipeline = this.buildFinalContextPipeline();
+            this.#contextPipeline = this.#buildFinalContextPipeline();
         }
 
         return this.#contextPipeline;
@@ -858,7 +898,7 @@ export class BasicCrawler<
     readonly #maxCrawlDepth?: number;
     readonly #maxRequestsPerCrawl?: number;
 
-    private get handledRequestsCount(): number {
+    get #handledRequestsCount(): number {
         return this.statistics.state.requestsSucceeded + this.statistics.state.requestsFailed;
     }
 
@@ -874,7 +914,7 @@ export class BasicCrawler<
      * settable here.
      */
     #taskLoopOptions: Omit<AutoscaledPoolOptions, 'concurrencySystem' | 'consumer'>;
-    protected readonly httpClient: BaseHttpClient;
+    protected readonly httpClient: IHttpClient;
     protected readonly retryOnBlocked: boolean;
     #respectRobotsTxtFile: boolean | { userAgent?: string };
     /** Whether `runInStorageTransaction()` opens a transaction at all. */
@@ -886,7 +926,7 @@ export class BasicCrawler<
     readonly #identity: CrawlerIdentity;
     readonly #contextPipelineOptions: {
         contextPipelineBuilder?: () => ContextPipeline<CrawlingContext, Context>;
-        extendContext?: (context: CrawlingContext) => Awaitable<ContextExtension>;
+        extendContext?: ContextMiddleware<CrawlingContext, ContextExtension>;
     };
 
     /**
@@ -933,7 +973,6 @@ export class BasicCrawler<
 
         configuration: z.instanceof(Configuration).optional(),
         storageBackend: validators.storageBackend.optional(),
-        eventManager: z.instanceof(EventManager).optional(),
         logger: validators.logger.optional(),
 
         // AutoscaledPool shorthands
@@ -948,7 +987,13 @@ export class BasicCrawler<
 
         statistics: schemas.anyObject.optional(),
 
-        id: z.string().optional(),
+        // The ID ends up in key-value store keys, so it has to be a valid part of one.
+        id: z
+            .string()
+            .regex(KEY_VALUE_STORE_KEY_REGEX, {
+                message: `Must be at most 256 characters long and only contain the following characters: a-zA-Z0-9!-_.'()`,
+            })
+            .optional(),
     };
 
     static #optionsSchema = z.strictObject(BasicCrawler.optionsShape);
@@ -963,9 +1008,7 @@ export class BasicCrawler<
         const parsedOptions = parseArgument(options, BasicCrawler.#optionsSchema, 'BasicCrawlerOptions');
 
         const {
-            // oxlint-disable-next-line typescript/no-deprecated -- still accepted and folded into `requestManager` for back-compat
             requestList,
-            // oxlint-disable-next-line typescript/no-deprecated -- still accepted and folded into `requestManager` for back-compat
             requestQueue,
             requestManager,
             maxRequestRetries,
@@ -984,7 +1027,6 @@ export class BasicCrawler<
             // Service locator options
             configuration,
             storageBackend,
-            eventManager,
             logger,
 
             // AutoscaledPool shorthands
@@ -1036,7 +1078,6 @@ export class BasicCrawler<
 
         if (
             storageBackend ||
-            eventManager ||
             logger ||
             (configuration !== undefined && configuration !== serviceLocator.getConfiguration())
         ) {
@@ -1046,12 +1087,13 @@ export class BasicCrawler<
             const ambientServices = serviceLocator.getServicesIfSet();
             const scopedServiceLocator = new ServiceLocator(
                 configuration ?? ambientServices.configuration,
-                eventManager ?? ambientServices.eventManager,
                 storageBackend ?? ambientServices.storageBackend,
                 logger ?? ambientServices.logger,
             );
             serviceLocatorScope = bindMethodsToServiceLocator(scopedServiceLocator, this);
         }
+
+        this.#identity = BasicCrawler.#claimIdentity(id);
 
         try {
             serviceLocatorScope.enterScope();
@@ -1064,9 +1106,6 @@ export class BasicCrawler<
 
             // Initialize the Configuration instance to avoid lazy loading in the components
             serviceLocator.getConfiguration();
-
-            const instanceIndex = BasicCrawler.#instanceCount++;
-            this.#identity = { instanceIndex, hasExplicitId: id !== undefined, id: id ?? String(instanceIndex) };
 
             if (requestManager !== undefined && (requestList !== undefined || requestQueue !== undefined)) {
                 throw new Error(
@@ -1097,21 +1136,22 @@ export class BasicCrawler<
                       domains: 'all',
                       minCrawlDelaySecs: sameDomainDelaySecs,
                       throttleBy: 'registrableDomain',
-                      persistStateKey: `CRAWLEE_THROTTLED_DOMAINS_${this.#identity.id}`,
+                      // Only an explicit ID, as the creation index would collide with the manager's own generated IDs.
+                      id,
                       // A factory, because the default queue is only opened on first use.
-                      inner: suppliedManager ?? (() => this.openOwnedRequestQueue()),
+                      inner: suppliedManager ?? (() => this.#openOwnedRequestQueue()),
                   })
                 : suppliedManager;
 
             if (requestList !== undefined) {
                 // The list is read first, while new requests still have somewhere writable to go.
-                this.requestManager = new RequestManagerTandem(
+                this.#requestManager = new RequestManagerTandem(
                     requestList,
-                    writableManager ?? (() => this.openOwnedRequestQueue()),
+                    writableManager ?? (() => this.#openOwnedRequestQueue()),
                 );
             } else if (writableManager !== undefined) {
                 // A RequestQueue is itself a request manager.
-                this.requestManager = writableManager;
+                this.#requestManager = writableManager;
             }
 
             this.httpClient = httpClient ?? new LazyDefaultHttpClient({ logger: this.log });
@@ -1163,15 +1203,15 @@ export class BasicCrawler<
                     new Statistics({
                         logMessage: `${this.constructor.name} request statistics:`,
                         log: this.log,
-                        id: this.#identity.id,
+                        // Only an explicit ID, as the creation index would collide with the statistics' own generated IDs.
+                        id,
                     }) as Statistics<StatisticStateExtension>,
             );
 
             if (sessionPool && proxyConfiguration) {
-                this.log.warning(
-                    'Both `sessionPool` and `proxyConfiguration` were provided to the crawler. ' +
-                        'The `proxyConfiguration` is ignored - sessions from the supplied pool keep whatever ' +
-                        '`proxyInfo` they were created with. Configure proxies on the pool instead, ' +
+                throw new Error(
+                    'Both `sessionPool` and `proxyConfiguration` were provided to the crawler, but a supplied pool ' +
+                        'ignores `proxyConfiguration`. Configure proxies on the pool instead, ' +
                         'e.g. via `addSession({ proxyInfo })` or a custom `createSessionFunction`.',
                 );
             }
@@ -1180,11 +1220,14 @@ export class BasicCrawler<
                 sessionPool,
                 () =>
                     new SessionPool({
+                        // Only an explicit ID, as the creation index would collide with the pool's own generated IDs.
+                        id,
                         createSessionFunction: async (opts) =>
                             new Session({
                                 ...opts?.sessionOptions,
-                                proxyInfo:
-                                    opts?.sessionOptions?.proxyInfo ?? (await this.proxyConfiguration?.newProxyInfo()),
+                                proxyInfo: this.proxyConfiguration
+                                    ? await this.proxyConfiguration.newProxyInfo(opts?.sessionOptions?.proxyInfo)
+                                    : opts?.sessionOptions?.proxyInfo,
                             }),
                     }),
             );
@@ -1206,7 +1249,7 @@ export class BasicCrawler<
             this.#maxRequestsPerCrawl = maxRequestsPerCrawl;
 
             const isMaxPagesExceeded = () =>
-                this.#maxRequestsPerCrawl && this.#maxRequestsPerCrawl <= this.handledRequestsCount;
+                this.#maxRequestsPerCrawl && this.#maxRequestsPerCrawl <= this.#handledRequestsCount;
 
             // eslint-disable-next-line prefer-const
             let { isFinishedFunction, isTaskReadyFunction } = taskLoopOptions;
@@ -1223,7 +1266,7 @@ export class BasicCrawler<
                     const source = this.requestManager;
                     if (!source) throw new Error('Request provider is not initialized!');
 
-                    const request = await this.resolveRequest();
+                    const request = await this.#resolveRequest();
                     if (!request) {
                         return;
                     }
@@ -1234,82 +1277,41 @@ export class BasicCrawler<
                     // matching `recordRequestStart`.
                     this.statistics.recordRequestStart(request.id || request.uniqueKey);
 
-                    const crawlingContext = { request } as { request: CrawlingRequest } & Partial<CrawlingContext>;
-
-                    // Runs inside the pipeline call, so the deferred cleanups registered by earlier middlewares
-                    // (e.g. closing the page) only fire after the error handler has seen the partial context.
-                    const handleInitializationError = async (rawError: unknown) => {
-                        // Roll back *before* the error handler runs, for the same reason `handleRequest` does.
-                        currentStorageTransaction()?.rollback();
-
-                        // ContextPipelineInterruptedError means the request was intentionally skipped
-                        // (e.g., doesn't match enqueue strategy after redirect). Just return gracefully.
-                        if (rawError instanceof ContextPipelineInterruptedError) {
-                            this.statistics.discardRequestRecord(request.id || request.uniqueKey);
-                            await this.timeoutAndRetry(
-                                async () => this.requestManager?.markRequestAsHandled(request),
-                                this.internalTimeoutMillis,
-                                `Marking request ${crawlingContext.request.url} (${crawlingContext.request.id}) as handled timed out after ${
-                                    this.internalTimeoutMillis / 1e3
-                                } seconds.`,
-                            );
-                            return;
-                        }
-
-                        // An error during pipeline initialization (e.g., navigation timeout, session/proxy error,
-                        // i.e. not in user's requestHandler) goes through the normal error flow.
-                        const error = this.unwrapError(rawError);
-                        await this.requestFunctionErrorHandler(
-                            error,
-                            crawlingContext as CrawlingContext,
-                            request,
-                            this.requestManager!,
-                        );
-                        // SessionError already retired the session in `requestFunctionErrorHandler`;
-                        // skip `markBad` to avoid double-counting usage/error score.
-                        if (!this.errorAbsolvesSession(error)) {
-                            crawlingContext.session?.markBad();
-                        }
-                    };
+                    const crawlingContext: PendingCrawlingContext = { request };
 
                     try {
                         // The transaction spans the whole pipeline call, covering the navigation hooks
-                        // and `extendContext` too; `handleRequest` drives its outcome explicitly.
+                        // and `extendContext` too; `handleRequest` commits it and `handleRequestFailure` rolls it back.
                         await this.runInStorageTransaction(
                             async () =>
                                 // Navigation, the navigation hooks and the request handler are timed individually, but the
                                 // phases between them are not, so a request could still get stuck indefinitely. This is the
-                                // catch-all for that - see `raceWithTimeout` for why it is a bare timer, not a timeout frame.
-                                await this.withRequestTimeout(
-                                    crawlingContext,
-                                    this.basicContextPipeline
-                                        .chain(this.contextPipeline)
-                                        .call(
-                                            crawlingContext,
-                                            (ctx) => this.handleRequest(ctx, source, request),
-                                            handleInitializationError,
-                                        ),
+                                // catch-all for that.
+                                await this.#withRequestTimeout(crawlingContext, async () =>
+                                    this.#basicPipeline.chain(this.contextPipeline).call(
+                                        crawlingContext,
+                                        (ctx) => this.handleRequest(ctx, source),
+                                        (error) => this.#handleRequestFailure(error, crawlingContext, source),
+                                    ),
                                 ),
                         );
                     } catch (error) {
-                        // A bare `TimeoutError` is the internal timeout above firing; a `SessionError` can only be a
-                        // secondary error from `handleRequest` - both take the normal error flow. Anything else thrown
-                        // inside the pipeline arrives wrapped.
-                        if (error instanceof SessionError || error instanceof TimeoutError) {
-                            const unwrappedError = this.unwrapError(error);
+                        // The internal timeout above fired, or `handleRequestFailure` threw a `SessionError` - both
+                        // take the normal error flow. Anything else is fatal.
+                        if (error instanceof SessionError || crawlingContext[timeoutExpiredKey]?.()) {
+                            const unwrappedError = this.#unwrapError(error);
 
                             await this.requestFunctionErrorHandler(
                                 unwrappedError,
                                 crawlingContext as CrawlingContext,
-                                request,
                                 this.requestManager!,
                             );
-                            if (!this.errorAbsolvesSession(unwrappedError)) {
+                            if (!this.#errorAbsolvesSession(unwrappedError)) {
                                 crawlingContext.session?.markBad();
                             }
                             return;
                         }
-                        throw this.unwrapError(error);
+                        throw this.#unwrapError(error);
                     }
                 },
                 isTaskReadyFunction: async () => {
@@ -1331,14 +1333,14 @@ export class BasicCrawler<
                         return false;
                     }
 
-                    return isTaskReadyFunction ? await isTaskReadyFunction() : await this.isTaskReadyFunction();
+                    return isTaskReadyFunction ? await isTaskReadyFunction() : await this.#isTaskReadyFunction();
                 },
                 isFinishedFunction: async () => {
                     if (isMaxPagesExceeded()) {
                         this.log.info(
                             `Earlier, the crawler reached the maxRequestsPerCrawl limit of ${this.#maxRequestsPerCrawl} requests ` +
                                 'and all requests that were in progress at that time have now finished. ' +
-                                `In total, the crawler processed ${this.handledRequestsCount} requests and will shut down.`,
+                                `In total, the crawler processed ${this.#handledRequestsCount} requests and will shut down.`,
                         );
                         return true;
                     }
@@ -1350,7 +1352,7 @@ export class BasicCrawler<
                         return true;
                     }
 
-                    // `maybeFinish()` calls this only once nothing is in flight (`autoscaled_pool.ts`) - the point
+                    // `maybeFinish()` calls this only once nothing is in flight (`autoscaled-pool.ts`) - the point
                     // where a crawl that cannot progress becomes distinguishable from one that is merely waiting,
                     // and the only place where throwing does not abandon requests mid-processing.
                     const state = await this.requestManager?.checkReadiness();
@@ -1390,8 +1392,49 @@ export class BasicCrawler<
                         log: this.log,
                     }),
                 );
+        } catch (error) {
+            BasicCrawler.#releaseIdentity(this.#identity);
+            throw error;
         } finally {
             serviceLocatorScope.exitScope();
+        }
+    }
+
+    /**
+     * Reserves the ID of a new crawler until {@apilink BasicCrawler.destroy|`destroy()`}. An explicit ID must not be
+     * in use yet, and a generated one skips the creation indices that explicit IDs already took.
+     */
+    static #claimIdentity(id: string | undefined): CrawlerIdentity {
+        const holder = id === undefined ? undefined : BasicCrawler.#idsInUse.get(id);
+
+        if (holder !== undefined) {
+            const otherCrawler = holder.hasExplicitId
+                ? 'another crawler instance'
+                : 'a crawler created without an `id`, which uses its creation index as its ID';
+            const remedy = holder.hasExplicitId ? 'a different `id`' : 'an `id` that is not a plain number';
+
+            throw new Error(
+                `Crawler ID "${id}" is already in use by ${otherCrawler}. A crawler keeps its persisted state ` +
+                    `under its ID (e.g. the "CRAWLEE_STATE_${id}" record of \`useState()\`), so two crawlers ` +
+                    `cannot share one. Pass ${remedy}, or call \`destroy()\` on the other crawler first.`,
+            );
+        }
+
+        const instanceIndex = BasicCrawler.#instanceCount++;
+        let generatedId = instanceIndex;
+        while (id === undefined && BasicCrawler.#idsInUse.has(String(generatedId))) {
+            generatedId++;
+        }
+
+        const identity = { instanceIndex, hasExplicitId: id !== undefined, id: id ?? String(generatedId) };
+        BasicCrawler.#idsInUse.set(identity.id, identity);
+        return identity;
+    }
+
+    /** Frees a crawler's ID, unless a newer crawler has taken it since - after a repeated `destroy()`, say. */
+    static #releaseIdentity(identity: CrawlerIdentity) {
+        if (BasicCrawler.#idsInUse.get(identity.id) === identity) {
+            BasicCrawler.#idsInUse.delete(identity.id);
         }
     }
 
@@ -1424,41 +1467,26 @@ export class BasicCrawler<
      * Builds the basic context pipeline that transforms `{ request }` into a full `CrawlingContext`.
      * This handles base context creation, session resolution, and context helpers.
      */
-    private buildBasicContextPipeline(): ContextPipeline<{ request: CrawlingRequest }, CrawlingContext> {
+    #buildBasicContextPipeline(): ContextPipeline<{ request: CrawlingRequest }, CrawlingContext> {
         return ContextPipeline.create<{ request: CrawlingRequest }>()
-            .compose(this.checkRobotsTxt.bind(this))
-            .compose(this.createBaseContext.bind(this))
-            .compose(this.resolveSession.bind(this))
-            .compose(this.createContextHelpers.bind(this));
+            .compose(this.#checkRobotsTxt.bind(this))
+            .compose(this.#createBaseContext.bind(this))
+            .compose(this.#resolveSession.bind(this))
+            .compose(this.#createContextHelpers.bind(this));
     }
 
-    private async checkRobotsTxt({ request }: { request: CrawlingRequest }) {
-        if (!(await this.isAllowedBasedOnRobotsTxtFile(request.url))) {
+    async #checkRobotsTxt({ request }: { request: CrawlingRequest }) {
+        if (!(await this.#isAllowedBasedOnRobotsTxtFile(request.url))) {
             this.log.warning(
                 `Skipping request ${request.url} (${request.id}) because it is disallowed based on robots.txt`,
             );
-            request.state = RequestState.SKIPPED;
-            request.noRetry = true;
-            await this.#handleSkippedRequest({
-                request,
-                reason: 'robotsTxt',
-            });
-
-            throw new ContextPipelineInterruptedError(`Skipping request ${request.url} as disallowed by robots.txt`);
+            throw new ContextPipelineInterruptedError('robotsTxt');
         }
 
         return {};
     }
 
-    /**
-     * Builds the subclass-specific context pipeline that transforms a `CrawlingContext` into the crawler's target context type.
-     * Subclasses should override this to add their own pipeline stages.
-     */
-    protected buildContextPipeline(): ContextPipeline<CrawlingContext, CrawlingContext> {
-        return ContextPipeline.create<CrawlingContext>();
-    }
-
-    private createBaseContext(context: PendingCrawlingContext, onCleanup: CleanupRegistrar) {
+    #createBaseContext(context: PendingCrawlingContext, onCleanup: CleanupRegistrar) {
         return {
             id: cryptoRandomObjectId(10),
             log: this.log,
@@ -1490,15 +1518,25 @@ export class BasicCrawler<
             extendTimeout: (secs: number) => {
                 const extraMillis = secs * 1000;
 
-                // the current `addTimeoutToPromise` window (the request handler, or a navigation hook)...
+                // the current `addTimeoutToPromise` window (the request handler, or a navigation hook) and the enclosing
+                // ones, including the internal timeout around the whole request...
                 extendTimeout(extraMillis);
-                // ...the internal timeout around the whole request, which is not an `addTimeoutToPromise` frame...
-                context[extendTimeoutKey]?.(extraMillis);
                 // ...and, when called from within the navigation phase, its shared window, so extending a hook
                 // extends the whole navigation budget rather than just that hook's step.
                 if (context[navigationDeadlineKey] !== undefined) {
                     context[navigationDeadlineKey] += extraMillis;
                 }
+
+                // Extension failure must not fail the request that asked for more time.
+                this.requestManager?.extendRequestProcessingTime?.(context.request, secs)?.catch((error) => {
+                    this.log.debug('Extending the request processing time failed', { url: context.request.url, error });
+                });
+            },
+            skipRequest: (message?: string): never => {
+                this.log.debug(
+                    `Skipping request ${context.request.url} (${context.request.id})${message ? `: ${message}` : ''}`,
+                );
+                throw new ContextPipelineInterruptedError('manual', message);
             },
         };
     }
@@ -1508,10 +1546,9 @@ export class BasicCrawler<
      * instance: managers key on `uniqueKey`/`id`, and it is this copy that flows back into `reclaimRequest` /
      * `markRequestAsHandled`, so nothing observes the difference.
      */
-    private async resolveRequest(): Promise<CrawlingRequest | null> {
-        const fetched = await this.timeoutAndRetry(
-            this.fetchNextRequest.bind(this),
-            this.internalTimeoutMillis,
+    async #resolveRequest(): Promise<CrawlingRequest | null> {
+        const fetched = await this.#withDeadline(
+            (signal) => this.#fetchNextRequest(signal),
             `Fetching next request timed out after ${this.internalTimeoutMillis / 1e3} seconds.`,
         );
 
@@ -1526,8 +1563,8 @@ export class BasicCrawler<
         return request;
     }
 
-    private async resolveSession({ request }: { request: CrawlingRequest }) {
-        const session = await this.timeoutAndRetry(
+    async #resolveSession({ request }: { request: CrawlingRequest }) {
+        const session = await this.#withDeadline(
             async () => {
                 const existingSession = await this.sessionPool.getSession(request.sessionId);
 
@@ -1537,14 +1574,13 @@ export class BasicCrawler<
 
                 return existingSession;
             },
-            this.internalTimeoutMillis,
             `Fetching session timed out after ${this.internalTimeoutMillis / 1e3} seconds.`,
         );
 
         return { session, proxyInfo: session?.proxyInfo };
     }
 
-    private async createContextHelpers({ request, session }: { request: CrawlingRequest; session: ISession }) {
+    async #createContextHelpers({ request, session }: { request: CrawlingRequest; session: ISession }) {
         const addRequests: CrawlingContext['addRequests'] = async (requests, options = {}) => {
             const newCrawlDepth = request!.crawlDepth + 1;
             const requestsGenerator = this.addCrawlDepthRequestGenerator(requests, newCrawlDepth);
@@ -1557,9 +1593,9 @@ export class BasicCrawler<
         return { addRequests, sendRequest };
     }
 
-    private buildFinalContextPipeline(): ContextPipeline<CrawlingContext, ExtendedContext> {
+    #buildFinalContextPipeline(): ContextPipeline<CrawlingContext, ExtendedContext> {
         const subclassPipeline = (this.#contextPipelineOptions.contextPipelineBuilder?.() ??
-            this.buildContextPipeline()) as ContextPipeline<CrawlingContext, Context>;
+            ContextPipeline.create<CrawlingContext>()) as ContextPipeline<CrawlingContext, Context>;
 
         // `extendContext` runs *before* the subclass navigation pipeline (which includes the
         // pre/post-navigation hooks). This makes the extension visible to those hooks and to the
@@ -1575,7 +1611,7 @@ export class BasicCrawler<
         let contextPipeline: ContextPipeline<CrawlingContext, Context>;
         if (extendContext !== undefined) {
             contextPipeline = ContextPipeline.create<CrawlingContext>()
-                .compose(async (context) => await extendContext(context))
+                .compose(extendContext)
                 .chain(
                     subclassPipeline as unknown as ContextPipeline<
                         CrawlingContext & ContextExtension,
@@ -1588,17 +1624,11 @@ export class BasicCrawler<
 
         contextPipeline = contextPipeline.compose(async (context) => {
             const { request } = context;
-            if (request && !this.requestMatchesEnqueueStrategy(request)) {
+            if (request && !this.#requestMatchesEnqueueStrategy(request)) {
                 // eslint-disable-next-line dot-notation
                 const message = `Skipping request ${request.id} (starting url: ${request.url} -> loaded url: ${request.loadedUrl}) because it does not match the enqueue strategy (${request['enqueueStrategy']}).`;
                 this.log.debug(message);
-
-                request.noRetry = true;
-                request.state = RequestState.SKIPPED;
-
-                await this.#handleSkippedRequest({ request, reason: 'redirect' });
-
-                throw new ContextPipelineInterruptedError(message);
+                throw new ContextPipelineInterruptedError('redirect');
             }
             return context;
         });
@@ -1613,7 +1643,7 @@ export class BasicCrawler<
      * @param error The error to check.
      */
     protected isProxyError(error: Error): boolean {
-        return ROTATE_PROXY_ERRORS.some((x: string) => (this.getMessageFromError(error) as any)?.includes(x));
+        return ROTATE_PROXY_ERRORS.some((x: string) => this.getMessageFromError(error).includes(x));
     }
 
     /**
@@ -1646,7 +1676,7 @@ export class BasicCrawler<
         } satisfies EventStatusMessageData);
     }
 
-    private getPeriodicLogger() {
+    #getPeriodicLogger() {
         let previousState = { ...this.statistics.state };
 
         const getOperationMode = (): { mode: 'ERROR' | 'REGULAR'; failedDelta: number } => {
@@ -1718,20 +1748,6 @@ export class BasicCrawler<
                         'This crawler instance is already running, you can add more requests to it via `crawler.addRequests()`.',
                     );
                 }
-
-                if (this.#hasFinishedBefore) {
-                    // A supplied statistics instance keeps whatever state it was handed - only wipe a default we built.
-                    await this.#statisticsDep.ifOwned(async (stats) => {
-                        stats.reset();
-                        await stats.resetStore();
-                    });
-                    // A session pool the crawler built follows the same blank-slate rule as its statistics.
-                    await this.#sessionPoolDep.ifOwned(async (pool) => {
-                        pool.reset();
-                        await pool.resetStore();
-                    });
-                }
-
                 // An owned governor is rebuilt for every run, so it always starts from a clean slate — stale
                 // resource snapshots or a previous run's scaled desired concurrency would otherwise distort this
                 // run's scaling. An injected one is long-lived and its lifecycle belongs to the caller.
@@ -1746,6 +1762,19 @@ export class BasicCrawler<
                 this.#run = run;
 
                 try {
+                    if (this.#hasFinishedBefore) {
+                        // A supplied statistics instance keeps whatever state it was handed - only wipe a default we built.
+                        await this.#statisticsDep.ifOwned(async (stats) => {
+                            stats.reset();
+                            await stats.resetStore();
+                        });
+                        // A session pool the crawler built follows the same blank-slate rule as its statistics.
+                        await this.#sessionPoolDep.ifOwned(async (pool) => {
+                            pool.reset();
+                            await pool.resetStore();
+                        });
+                    }
+
                     await purgeDefaultStorages({
                         onlyPurgeOnce: true,
                         storageBackend: serviceLocator.getStorageBackend(),
@@ -1776,19 +1805,19 @@ export class BasicCrawler<
                     throw error;
                 }
 
-                const periodicLogger = this.getPeriodicLogger();
+                const periodicLogger = this.#getPeriodicLogger();
                 this.setStatusMessage('Starting the crawler.', { level: 'INFO' });
 
                 const sigintHandler = async () => {
                     this.log.warning(
                         'Pausing... Press CTRL+C again to force exit. To resume, do: CRAWLEE_PURGE_ON_START=0 npm start',
                     );
-                    await this.pauseOnMigration();
+                    await this.#pauseOnMigration();
                     await run.abort();
                 };
 
                 // Attach a listener to handle migration and aborting events gracefully.
-                const boundPauseOnMigration = this.pauseOnMigration.bind(this);
+                const boundPauseOnMigration = this.#pauseOnMigration.bind(this);
                 process.once('SIGINT', sigintHandler);
                 const eventManager = serviceLocator.getEventManager();
                 eventManager.on(EventType.MIGRATING, boundPauseOnMigration);
@@ -1934,19 +1963,19 @@ export class BasicCrawler<
      * if none has been configured or opened yet.
      */
     async getRequestManager(): Promise<IRequestManager> {
-        if (!this.requestManager) {
-            this.requestManager = await this.openOwnedRequestQueue();
+        if (!this.#requestManager) {
+            this.#requestManager = await this.#openOwnedRequestQueue();
         }
 
         // Apply the processing-time hint here (an async lifecycle point) rather than in the constructor,
-        // now that `setExpectedRequestProcessingTimeSecs` is async. The hint is raise-only and idempotent,
+        // now that `setExpectedRequestProcessingTime` is async. The hint is raise-only and idempotent,
         // but guard so we do not re-issue it on every call.
         if (!this.#requestManagerTimeoutsApplied) {
             this.#requestManagerTimeoutsApplied = true;
-            await this.applyRequestManagerTimeouts(this.requestManager);
+            await this.#applyRequestManagerTimeouts(this.#requestManager);
         }
 
-        return this.requestManager;
+        return this.#requestManager;
     }
 
     /**
@@ -1959,9 +1988,8 @@ export class BasicCrawler<
 
     /**
      * Opens the default {@apilink RequestQueue} — the crawler's own, read from when the caller supplied nothing.
-     * @private
      */
-    private async openOwnedRequestQueue(): Promise<RequestQueue> {
+    async #openOwnedRequestQueue(): Promise<RequestQueue> {
         // The first crawler instance uses the default queue (null identifier);
         // subsequent instances get their own queue via a unique alias so they don't collide.
         const identifier = this.#identity.instanceIndex === 0 ? null : { alias: `__default_${this.#identity.id}__` };
@@ -1976,14 +2004,14 @@ export class BasicCrawler<
      * request from being handed out a second time while it is still being processed — and it works
      * regardless of whether the manager is a plain {@apilink RequestQueue} or a `RequestManagerTandem`.
      */
-    private async applyRequestManagerTimeouts(requestManager: IRequestManager): Promise<void> {
+    async #applyRequestManagerTimeouts(requestManager: IRequestManager): Promise<void> {
         // A router route may hold a request for longer than the crawler's own timeout, and we cannot know
         // which routes a run will hit, so reserve for the longest one any route asked for. The hint is
         // raise-only, so erring high here is safe.
         const maxRouteTimeoutSecs = (this.requestHandler as Partial<RouterHandler>).getMaxTimeoutSecs?.() ?? 0;
         const handlerTimeoutSecs = Math.max(this.#requestHandlerTimeoutMillis / 1000, maxRouteTimeoutSecs);
 
-        await requestManager.setExpectedRequestProcessingTimeSecs?.(Math.max(handlerTimeoutSecs + 5, 60));
+        await requestManager.setExpectedRequestProcessingTime?.(Math.max(handlerTimeoutSecs + 5, 60));
     }
 
     /**
@@ -1993,7 +2021,7 @@ export class BasicCrawler<
      * the request's label. Applied by the crawler on the add paths it owns — `crawler.addRequests`,
      * `crawler.run`, `context.addRequests` and `context.enqueueLinks`.
      */
-    private async validateRequestUserData(source: Source | string): Promise<void> {
+    async #validateRequestUserData(source: Source | string): Promise<void> {
         if (typeof source === 'string') {
             return;
         }
@@ -2004,10 +2032,12 @@ export class BasicCrawler<
             return;
         }
 
-        // Resolve the label via its public accessors only — the top-level `label` of a `RequestOptions` or the
-        // `Request.label` getter — rather than reaching into `userData`, where the request happens to store it.
+        // Resolve the label the request will be routed by, with the same precedence as the `Request` constructor:
+        // the top-level `label` of a `RequestOptions` (or the `Request.label` getter), else `userData.label`, which
+        // is also where the `label` option of `addRequests` and `enqueueLinks` puts it.
         const target = source as { label?: string; userData?: Dictionary };
-        const schema = getSchema(target.label);
+        const label: string | undefined = target.label ?? target.userData?.label;
+        const schema = getSchema(label);
 
         if (!schema) {
             return;
@@ -2015,14 +2045,15 @@ export class BasicCrawler<
 
         // Store the parsed value rather than the raw input, so the queue holds the same coerced `userData` the
         // handler will see. Assigning through a `Request` instance's setter keeps its internal `__crawlee` meta.
-        target.userData = await validateUserData(target.label!, schema, target.userData ?? {});
+        target.userData = await validateUserData(label!, schema, target.userData ?? {});
     }
 
     async useState<State extends Dictionary = Dictionary>(defaultValue = {} as State): Promise<State> {
         const kvs = await KeyValueStore.open(null, { configuration: serviceLocator.getConfiguration() });
 
+        const stateKey = `${BasicCrawler.#CRAWLEE_STATE_KEY}_${this.#identity.id}`;
+
         if (this.#identity.hasExplicitId) {
-            const stateKey = `${BasicCrawler.#CRAWLEE_STATE_KEY}_${this.#identity.id}`;
             return kvs.getAutoSavedValue<State>(stateKey, defaultValue);
         }
 
@@ -2033,13 +2064,13 @@ export class BasicCrawler<
                 .getLogger()
                 .warningOnce(
                     'Multiple crawler instances are calling useState() without an explicit `id` option. \n' +
-                        'This means they will share the same state object, which is likely unintended. \n' +
+                        'The crawler states are separate, but Crawlee cannot ensure correct storage mapping in case of a reboot or storage reuse. \n' +
                         'To fix this, provide a unique `id` option to each crawler instance. \n' +
                         'Example: new BasicCrawler({ id: "my-crawler-1", ... })',
                 );
         }
 
-        return kvs.getAutoSavedValue<State>(BasicCrawler.#CRAWLEE_STATE_KEY, defaultValue);
+        return kvs.getAutoSavedValue<State>(stateKey, defaultValue);
     }
 
     async #getPendingRequestCountApproximation(): Promise<number> {
@@ -2053,7 +2084,9 @@ export class BasicCrawler<
 
         const limit = Math.max(
             0,
-            this.#maxRequestsPerCrawl - this.handledRequestsCount - (await this.#getPendingRequestCountApproximation()),
+            this.#maxRequestsPerCrawl -
+                this.#handledRequestsCount -
+                (await this.#getPendingRequestCountApproximation()),
         );
 
         return Math.min(limit, explicitLimit ?? Infinity);
@@ -2120,27 +2153,21 @@ export class BasicCrawler<
         // its own per-item validation below, and validating an absent label/userData here would spuriously
         // check them against a registered default-route schema.
         if (options.label !== undefined || options.userData !== undefined) {
-            await this.validateRequestUserData({ label: options.label, userData: options.userData });
+            await this.#validateRequestUserData({ label: options.label, userData: options.userData });
         }
 
         const requestLimit = await this.#calculateEnqueuedRequestLimit(options.limit);
 
         const strategy = options.strategy ?? EnqueueStrategy.All;
-        const urlExcludePatternObjects: UrlPatternObject[] = options.exclude?.length
-            ? constructUrlPatternObjects(options.exclude)
-            : [];
-        const urlPatternObjects: UrlPatternObject[] = options.include?.length
-            ? constructUrlPatternObjects(options.include)
-            : [];
+        const urlExcludePatternObjects = options.exclude?.length ? constructUrlPatternObjects(options.exclude) : [];
+        const urlPatternObjects = options.include?.length ? constructUrlPatternObjects(options.include) : [];
         // The strategy always applies, even when `include` patterns are provided - the two are AND-ed together
         // (a URL must match an `include` pattern *and* satisfy the strategy). This mirrors crawlee-python.
-        const enqueueStrategyPatterns: UrlPatternObject[] = options.baseUrl
-            ? buildEnqueueStrategyPatterns(options.baseUrl, strategy)
-            : [];
+        const strategyBaseUrl = options.baseUrl ? new URL(options.baseUrl) : undefined;
 
-        const isAllowedBasedOnRobotsTxtFile = this.isAllowedBasedOnRobotsTxtFile.bind(this);
+        const isAllowedBasedOnRobotsTxtFile = this.#isAllowedBasedOnRobotsTxtFile.bind(this);
         const maxCrawlDepth = this.#maxCrawlDepth;
-        const validateRequestUserData = this.validateRequestUserData.bind(this);
+        const validateRequestUserData = this.#validateRequestUserData.bind(this);
 
         const allSkipped: { source: string | Source; reason: SkippedRequestReason }[] = [];
         // A skipped source (which can carry arbitrary userData) is only retained if something reads it -
@@ -2184,6 +2211,9 @@ export class BasicCrawler<
             );
         };
 
+        const log = this.log;
+        let schemeWarned = false;
+
         async function* filteredRequests() {
             for await (const request of requests) {
                 const [requestOptions] = createRequestOptions(
@@ -2195,13 +2225,19 @@ export class BasicCrawler<
                     continue; // invalid URL, silently dropped (matches `createRequestOptions`'s own filtering)
                 }
 
-                if (maxCrawlDepth !== undefined && requestOptions.crawlDepth! > maxCrawlDepth) {
-                    allSkipped.push({ source: keepSkippedSource(requestOptions), reason: 'depth' });
+                // Links with a non-http(s) scheme (`mailto:`, `javascript:`, ...) are dropped before any other filter
+                // and never reported to `onSkippedRequest`, warning once per call. Without a `baseUrl`, the `Request`
+                // constructor rejects them instead.
+                if (strategyBaseUrl && !isAllowedUrlScheme(requestOptions.url)) {
+                    if (!schemeWarned) {
+                        log.warning(`Skipping enqueue URL '${requestOptions.url}': ${UNSUPPORTED_SCHEME_MESSAGE}.`);
+                        schemeWarned = true;
+                    }
                     continue;
                 }
 
-                if (!(await isAllowedBasedOnRobotsTxtFile(requestOptions.url))) {
-                    allSkipped.push({ source: keepSkippedSource(requestOptions), reason: 'robotsTxt' });
+                if (maxCrawlDepth !== undefined && requestOptions.crawlDepth! > maxCrawlDepth) {
+                    allSkipped.push({ source: keepSkippedSource(requestOptions), reason: 'depth' });
                     continue;
                 }
 
@@ -2217,19 +2253,25 @@ export class BasicCrawler<
                     onSkippedByFilter,
                 );
                 // ...then filter by the enqueue strategy (making this an AND check)
-                filtered = filterRequestOptionsByPatterns(
-                    filtered,
-                    enqueueStrategyPatterns.length > 0 ? enqueueStrategyPatterns : undefined,
-                    [],
-                    strategy,
-                    onSkippedByFilter,
-                );
+                if (strategyBaseUrl) {
+                    filtered = filtered.filter((opts) => {
+                        const { allowed } = filterUrl(opts.url, strategyBaseUrl, strategy);
+                        if (!allowed) onSkippedByFilter(opts);
+                        return allowed;
+                    });
+                }
 
                 if (filtered.length === 0) {
                     continue;
                 }
 
                 let [finalOptions] = filtered;
+
+                // After the filters, because the check may fetch the robots.txt of the request's origin.
+                if (!(await isAllowedBasedOnRobotsTxtFile(finalOptions.url))) {
+                    allSkipped.push({ source: keepSkippedSource(finalOptions), reason: 'robotsTxt' });
+                    continue;
+                }
 
                 if (options.transformRequestFunction) {
                     const transformed = applyRequestTransform([finalOptions], options.transformRequestFunction, (r) =>
@@ -2250,7 +2292,7 @@ export class BasicCrawler<
 
         const result = await this.requestManager!.addRequestsBatched(filteredRequests(), {
             forefront: options.forefront,
-            waitForAllRequestsToBeAdded: options.waitForAllRequestsToBeAdded,
+            waitForAllRequestsToBeAdded: options.waitForAllRequestsToBeAdded || requestLimit !== undefined,
             batchSize: options.batchSize,
             waitBetweenBatchesMillis: options.waitBetweenBatchesMillis,
             maxNewRequests: requestLimit,
@@ -2270,6 +2312,7 @@ export class BasicCrawler<
         });
         // Keep callback failures observable to callers that await this promise without emitting an unhandled rejection
         // when callers intentionally leave background additions running, matching `drainRequestBatches` behavior.
+        // Background failures are already logged by `drainRequestBatches`.
         void waitForAllRequestsToBeAdded.catch(() => {});
 
         return { ...result, waitForAllRequestsToBeAdded };
@@ -2372,18 +2415,11 @@ export class BasicCrawler<
             throw new Error('There is no crawl in progress - `run()` is the only thing that starts one.');
         }
 
-        const eventManager = serviceLocator.getEventManager();
-
-        if (!eventManager.isInitialized()) {
-            await eventManager.init();
-            run.ownsEventManager = true;
-        }
-
         // Warn once at startup if the internal timeout is shorter than the phases it is meant to outlast. It is
         // floored per request so it will not actually cut them short, but the configured value is then effectively
         // ignored, which is worth flagging. Checked here (not in the constructor) because a subclass sets its
         // navigation timeout only after `super()`.
-        const phasesMillis = this.getNavigationTimeoutMillis() + this.resolveRequestHandlerTimeoutMillis(undefined);
+        const phasesMillis = this.getNavigationTimeoutMillis() + this.#resolveRequestHandlerTimeoutMillis(undefined);
         if (this.internalTimeoutMillis < phasesMillis) {
             this.log.warning(
                 `CRAWLEE_INTERNAL_TIMEOUT (${this.internalTimeoutMillis / 1000}s) is shorter than the navigation ` +
@@ -2405,17 +2441,26 @@ export class BasicCrawler<
     }
 
     /**
-     * Races the request against the internal timeout (see {@apilink raceWithTimeout}), sized to outlast the phases
-     * that have their own timeout - the navigation, its hooks, and the request handler - so a legitimately slow
-     * request, a per-route override, or a low `CRAWLEE_INTERNAL_TIMEOUT` is not cut short mid-phase. It takes
-     * whichever is larger: the configured internal timeout, or this request's combined phase budget.
+     * Runs the request within the internal timeout, sized to outlast the phases that have their own timeout - the
+     * navigation, its hooks, and the request handler - so a legitimately slow request, a per-route override, or a
+     * low `CRAWLEE_INTERNAL_TIMEOUT` is not cut short mid-phase. It takes whichever is larger: the configured
+     * internal timeout, or this request's combined phase budget.
      */
-    private async withRequestTimeout(crawlingContext: PendingCrawlingContext, work: Promise<void>): Promise<void> {
+    async #withRequestTimeout(crawlingContext: PendingCrawlingContext, work: () => Promise<void>): Promise<void> {
         const { request } = crawlingContext;
-        const phasesMillis = this.getNavigationTimeoutMillis() + this.resolveRequestHandlerTimeoutMillis(request.label);
+        const phasesMillis =
+            this.getNavigationTimeoutMillis() + this.#resolveRequestHandlerTimeoutMillis(request.label);
         const timeoutMillis = Math.max(this.internalTimeoutMillis, phasesMillis);
 
-        await raceWithTimeout(crawlingContext, work, { timeoutMillis, requestId: request.id });
+        await addTimeoutToPromise(
+            async () => {
+                const { signal } = timeoutStorage.getStore()!.cancelTask;
+                crawlingContext[timeoutExpiredKey] = () => signal.aborted;
+                await work();
+            },
+            timeoutMillis,
+            `Request timed out after ${timeoutMillis / 1e3} seconds (${request.id}).`,
+        );
     }
 
     /**
@@ -2425,18 +2470,18 @@ export class BasicCrawler<
      * @param label The request's route label, or `undefined` for the default route / no specific request.
      * @param fallbackMillis Timeout to use when no route overrides it.
      */
-    private resolveRequestHandlerTimeoutMillis(
+    #resolveRequestHandlerTimeoutMillis(
         label: string | undefined,
         fallbackMillis = this.#requestHandlerTimeoutMillis,
     ): number {
-        return this.getRouteTimeoutMillis(label) ?? fallbackMillis;
+        return this.#getRouteTimeoutMillis(label) ?? fallbackMillis;
     }
 
     /**
      * The timeout the router route with the given label asked for, or `undefined` when it did not override one
      * (or the request handler is not a router at all).
      */
-    private getRouteTimeoutMillis(label: string | undefined): number | undefined {
+    #getRouteTimeoutMillis(label: string | undefined): number | undefined {
         const getTimeoutSecs = (this.requestHandler as Partial<RouterHandler>).getTimeoutSecs;
 
         if (typeof getTimeoutSecs !== 'function') {
@@ -2449,7 +2494,7 @@ export class BasicCrawler<
     }
 
     protected async runRequestHandler(crawlingContext: ExtendedContext): Promise<void> {
-        const timeoutMillis = this.resolveRequestHandlerTimeoutMillis(crawlingContext.request.label);
+        const timeoutMillis = this.#resolveRequestHandlerTimeoutMillis(crawlingContext.request.label);
 
         await addTimeoutToPromise(
             async () => this.requestHandler(crawlingContext),
@@ -2460,9 +2505,10 @@ export class BasicCrawler<
 
     /**
      * Runs `callback` inside a {@apilink StorageTransaction}, unless transactional storage is disabled.
-     * Deliberately does **not** commit on return - `handleRequest` swallows request handler failures, so
-     * a normal return says nothing about success. `handleRequest` owns the outcome.
+     * Deliberately does **not** commit on return - the pipeline hands failures to `handleRequestFailure`, so a
+     * normal return says nothing about success. `handleRequest` commits on success.
      */
+    // oxlint-disable-next-line crawlee/prefer-private-fields -- accessed by tests
     private async runInStorageTransaction<T>(callback: () => Promise<T>): Promise<T> {
         if (!this.#transactionalStorageEnabled) {
             return callback();
@@ -2480,7 +2526,7 @@ export class BasicCrawler<
             return result;
         } finally {
             if (transaction.state === 'open') {
-                // `handleRequest` commits or rolls back on every normal path, so an open transaction on
+                // `handleRequest` commits or `handleRequestFailure` rolls back on every normal path, so an open transaction on
                 // a normal return is a wiring bug; on a propagating throw (a pipeline-level failure) it is
                 // expected. Either way, discard the unvalidated writes; only the former is worth flagging.
                 if (!threw) {
@@ -2509,7 +2555,7 @@ export class BasicCrawler<
         }
     }
 
-    private async isAllowedBasedOnRobotsTxtFile(url: string): Promise<boolean> {
+    async #isAllowedBasedOnRobotsTxtFile(url: string): Promise<boolean> {
         if (!this.#respectRobotsTxtFile) {
             return true;
         }
@@ -2520,7 +2566,7 @@ export class BasicCrawler<
         if (robotsTxtFile) {
             const crawlDelay = robotsTxtFile.getCrawlDelay(userAgent);
             if (crawlDelay !== undefined) {
-                this.applyCrawlDelay(url, crawlDelay);
+                this.#applyCrawlDelay(url, crawlDelay);
             }
         }
 
@@ -2557,7 +2603,7 @@ export class BasicCrawler<
     }
 
     /** Hands a robots.txt `Crawl-delay` to the request manager, warning if it will not be honoured. */
-    private applyCrawlDelay(url: string, delaySeconds: number): void {
+    #applyCrawlDelay(url: string, delaySeconds: number): void {
         // robots.txt is per-origin; `hostname` is the closest pacing scope and errs wide (http and https to one
         // host share a clock).
         if (
@@ -2580,6 +2626,7 @@ export class BasicCrawler<
         );
     }
 
+    /** @internal */
     protected async getRobotsTxtFileForUrl(url: string): Promise<RobotsTxtFile | undefined> {
         if (!this.#respectRobotsTxtFile) {
             return undefined;
@@ -2593,7 +2640,15 @@ export class BasicCrawler<
                 return cachedRobotsTxtFile;
             }
 
-            const robotsTxtFile = await RobotsTxtFile.find(url, { logger: this.log });
+            // Fetch robots.txt the way pages are fetched: through the crawler's HTTP client, with a session's browser
+            // fingerprint and proxy. Sites with bot protection answer a bare request with 4xx or 5xx, and that status
+            // alone would then decide whether everything is allowed or disallowed.
+            const robotsTxtFile = await RobotsTxtFile.find(url, {
+                httpClient: this.httpClient,
+                session: await this.sessionPool.getSession(),
+                timeoutMillis: 30_000,
+                logger: this.log,
+            });
             this.#robotsTxtFileCache.add(origin, robotsTxtFile);
 
             return robotsTxtFile;
@@ -2603,11 +2658,11 @@ export class BasicCrawler<
         }
     }
 
-    private async pauseOnMigration() {
+    async #pauseOnMigration() {
         const run = this.#dispatchingRun;
 
         if (run) {
-            await run.pause(SAFE_MIGRATION_WAIT_MILLIS).catch((err) => {
+            await run.pause(SAFE_MIGRATION_WAIT_SECS).catch((err) => {
                 if (err.message.includes('running tasks did not finish')) {
                     this.log.error(
                         'The crawler was paused due to migration to another host, ' +
@@ -2627,21 +2682,17 @@ export class BasicCrawler<
     /**
      * Fetches the next request to process from the underlying request provider.
      */
-    private async fetchNextRequest() {
+    async #fetchNextRequest(signal?: AbortSignal) {
         if (this.requestManager === undefined) {
             throw new Error(`fetchNextRequest called on an uninitialized crawler`);
         }
 
-        return this.requestManager.fetchNextRequest();
+        return this.requestManager.fetchNextRequest({ signal });
     }
 
-    /** Handles a single request - runs the request handler with retries, error handling, and lifecycle management. */
+    /** Runs the request handler and marks the request as handled. Failures are left to `handleRequestFailure`. */
     // oxlint-disable-next-line crawlee/prefer-private-fields -- patched by @crawlee/otel
-    private async handleRequest(
-        crawlingContext: ExtendedContext,
-        requestSource: IRequestManager,
-        request: CrawlingRequest,
-    ) {
+    private async handleRequest(crawlingContext: ExtendedContext, requestSource: IRequestManager) {
         // An earlier phase we cannot cancel (e.g. a slow `extendContext`) may have run past the internal timeout,
         // which already failed the request in `runTaskFunction`. Bail before running the handler so it does not
         // execute (and re-report) on top of a request the crawler has already moved past.
@@ -2649,91 +2700,125 @@ export class BasicCrawler<
             return;
         }
 
-        const statisticsId = request.id || request.uniqueKey;
+        const { request } = crawlingContext;
 
+        request.state = RequestState.REQUEST_HANDLER;
+        await this.runRequestHandler(crawlingContext);
+
+        // A handler cancelled by the internal timeout returns normally (its frame swallows the cancellation).
+        if ((crawlingContext as PendingCrawlingContext)[timeoutExpiredKey]?.()) {
+            return;
+        }
+
+        // Commit *before* marking the request as handled, so a commit failure fails the request and
+        // it is retried. This also closes the transaction, so everything below passes through.
         // Opened by `runInStorageTransaction`; absent when disabled or when the subclass opens its own.
-        const transaction = currentStorageTransaction();
+        await currentStorageTransaction()?.commit();
 
-        let isRequestLocked = true;
+        await this.#markRequestAsHandled(requestSource, request);
+
+        this.statistics.recordRequestSuccess(request.id || request.uniqueKey, request.retryCount);
+
+        // reclaim session if request finishes successfully
+        request.state = RequestState.DONE;
+        crawlingContext.session.markGood();
+    }
+
+    /**
+     * Handles a request that failed anywhere in the context pipeline - a middleware (e.g. navigation or its hooks)
+     * or `handleRequest`. Runs inside the pipeline call, so the cleanups (e.g. closing the page) only fire after the
+     * error handler has seen the context.
+     */
+    async #handleRequestFailure(
+        rawError: unknown,
+        crawlingContext: PendingCrawlingContext,
+        requestSource: IRequestManager,
+    ) {
+        const { request } = crawlingContext;
+
+        // Roll back *before* any error handler runs - error handlers write to real storage precisely
+        // because the transaction is already closed. A no-op when the commit in `handleRequest` succeeded.
+        currentStorageTransaction()?.rollback();
+
+        // `runTaskFunction` already handled the request when the internal timeout fired; this is the late failure of
+        // work that kept running, often just its next `tryCancel()`.
+        if (crawlingContext[timeoutExpiredKey]?.()) {
+            return;
+        }
+
+        // Error handling has a timeout of its own, and must not be cut short (and handled again) by the request timeout.
+        await suspendTimeout(async () => {
+            const unwrappedError = this.#unwrapError(rawError);
+            // A failing or timed out `onSkippedRequest` makes this an ordinary failure, so the request gets retried.
+            const err =
+                unwrappedError instanceof ContextPipelineInterruptedError
+                    ? await this.#trySkipRequest(unwrappedError, request, requestSource)
+                    : unwrappedError;
+
+            if (err) {
+                await this.#runErrorHandler(err, crawlingContext as CrawlingContext, requestSource);
+            }
+        });
+    }
+
+    async #runErrorHandler(err: Error, context: CrawlingContext, requestSource: IRequestManager) {
+        const { request } = context;
+        const retryCountBefore = request.retryCount;
 
         try {
-            request.state = RequestState.REQUEST_HANDLER;
-            await this.runRequestHandler(crawlingContext);
-
-            // Commit *before* marking the request as handled, so a commit failure fails the request and
-            // it is retried. This also closes the transaction, so everything below passes through.
-            await transaction?.commit();
-
-            await this.timeoutAndRetry(
-                async () => requestSource.markRequestAsHandled(request!),
+            request.state = RequestState.ERROR_HANDLER;
+            await addTimeoutToPromise(
+                async () => this.requestFunctionErrorHandler(err, context, requestSource),
                 this.internalTimeoutMillis,
-                `Marking request ${request.url} (${request.id}) as handled timed out after ${
+                `Handling request failure of ${request.url} (${request.id}) timed out after ${
                     this.internalTimeoutMillis / 1e3
                 } seconds.`,
             );
-            isRequestLocked = false; // markRequestAsHandled succeeded and unlocked the request
-
-            this.statistics.recordRequestSuccess(statisticsId, request.retryCount);
-
-            // reclaim session if request finishes successfully
-            request.state = RequestState.DONE;
-            crawlingContext.session.markGood();
-        } catch (rawError) {
-            // Roll back *before* any error handler runs - error handlers write to real storage precisely
-            // because the transaction is already closed. A no-op when the commit above succeeded.
-            transaction?.rollback();
-
-            const err = this.unwrapError(rawError);
-
-            try {
-                request.state = RequestState.ERROR_HANDLER;
-                await addTimeoutToPromise(
-                    async () => this.requestFunctionErrorHandler(err, crawlingContext, request, requestSource),
-                    this.internalTimeoutMillis,
-                    `Handling request failure of ${request.url} (${request.id}) timed out after ${
-                        this.internalTimeoutMillis / 1e3
-                    } seconds.`,
-                );
-                if (!(err instanceof CriticalError)) {
-                    isRequestLocked = false; // requestFunctionErrorHandler calls either markRequestAsHandled or reclaimRequest
-                }
+            // The error handler may have set `SKIPPED`; TS keeps the narrowing from the assignment above.
+            if ((request.state as RequestState) !== RequestState.SKIPPED) {
                 request.state = RequestState.DONE;
-            } catch (secondaryError: any) {
-                const unwrappedSecondaryError = this.unwrapError(secondaryError) as any;
+            }
+        } catch (secondaryError) {
+            const unwrappedSecondaryError = this.#unwrapError(secondaryError);
+            const timedOut = unwrappedSecondaryError instanceof TimeoutError;
+            request.state = RequestState.ERROR;
 
-                if (
-                    !unwrappedSecondaryError.triggeredFromUserHandler &&
-                    // avoid reprinting the same critical error multiple times, as it will be printed by Nodejs at the end anyway
-                    !(unwrappedSecondaryError instanceof CriticalError)
-                ) {
-                    const apifySpecific = process.env.APIFY_IS_AT_HOME
-                        ? `This may have happened due to an internal error of Apify's API or due to a misconfigured crawler.`
-                        : '';
-                    this.log.exception(
-                        unwrappedSecondaryError as Error,
-                        'An exception occurred during handling of failed request. ' +
-                            `This places the crawler and its underlying storages into an unknown state and crawling will be terminated. ${apifySpecific}`,
-                    );
+            if (timedOut) {
+                // Not worth crashing the crawler over. The request's state is unknown, so it gets retried - and the
+                // retry is counted, so that an error handler that always times out does not retry it forever.
+                this.log.warning(unwrappedSecondaryError.message);
+                if (request.retryCount === retryCountBefore) {
+                    request.retryCount++;
                 }
-                request.state = RequestState.ERROR;
+            } else if (!(unwrappedSecondaryError instanceof CriticalError)) {
+                // avoid reprinting the same critical error multiple times, as it will be printed by Nodejs at the end anyway
+                const apifySpecific = process.env.APIFY_IS_AT_HOME
+                    ? `This may have happened due to an internal error of Apify's API or due to a misconfigured crawler.`
+                    : '';
+                this.log.exception(
+                    unwrappedSecondaryError,
+                    'An exception occurred during handling of failed request. ' +
+                        `This places the crawler and its underlying storages into an unknown state and crawling will be terminated. ${apifySpecific}`,
+                );
+            }
+
+            // Safety net - the error handler neither marked the request as handled nor reclaimed it (e.g. after a
+            // CriticalError). Reclaiming a request that is no longer in progress is a harmless no-op on the storage backend.
+            try {
+                await this.#reclaimRequest(requestSource, request);
+            } catch {
+                // The request was never in progress, or could not be reclaimed. Either way it's fine.
+            }
+
+            if (!timedOut) {
                 throw unwrappedSecondaryError;
             }
-            // decrease the session score if the request fails (but the error handler did not throw);
-            // skip when the error is a SessionError, which already retired the session
-            if (!this.errorAbsolvesSession(err)) {
-                crawlingContext.session.markBad();
-            }
-        } finally {
-            // Safety net - return the request to the queue if nobody managed to mark it as handled
-            // or reclaim it before (e.g. after a CriticalError). Reclaiming a request that is no longer
-            // in progress is a harmless no-op on the storage backend.
-            if (isRequestLocked && requestSource instanceof RequestQueue) {
-                try {
-                    await requestSource.reclaimRequest(request);
-                } catch {
-                    // The request was never in progress, or could not be reclaimed. Either way it's fine.
-                }
-            }
+        }
+
+        // decrease the session score if the request fails (but the error handler did not throw);
+        // skip when the error is a SessionError, which already retired the session
+        if (!this.#errorAbsolvesSession(err)) {
+            context.session?.markBad();
         }
     }
 
@@ -2760,34 +2845,40 @@ export class BasicCrawler<
     }
 
     /**
-     * Run async callback with given timeout and retry. Returns the result of the callback.
-     * @ignore
+     * Runs a call under the internal timeout, handing it the signal that aborts when the timeout fires. The call
+     * is not retried - for request manager calls that is up to the manager and its storage backend.
      */
-    private async timeoutAndRetry<T>(
-        handler: () => Promise<T>,
-        timeout: number,
-        error: Error | string,
-        maxRetries = 3,
-        retried = 1,
-    ): Promise<T> {
-        try {
-            return await addTimeoutToPromise(handler, timeout, error);
-        } catch (e) {
-            if (retried <= maxRetries) {
-                // we retry on any error, not just timeout
-                this.log.warning(`${(e as Error).message} (retrying ${retried}/${maxRetries})`);
-                return this.timeoutAndRetry(handler, timeout, error, maxRetries, retried + 1);
-            }
+    async #withDeadline<T>(call: (signal: AbortSignal) => Promise<T>, timeoutMessage: string): Promise<T> {
+        return addTimeoutToPromise(
+            async () => call(timeoutStorage.getStore()!.cancelTask.signal),
+            this.internalTimeoutMillis,
+            timeoutMessage,
+        );
+    }
 
-            throw e;
-        }
+    async #markRequestAsHandled(source: IRequestManager, request: CrawlingRequest) {
+        await this.#withDeadline(
+            (signal) => source.markRequestAsHandled(request, { signal }),
+            `Marking request ${request.url} (${request.id}) as handled timed out after ${
+                this.internalTimeoutMillis / 1e3
+            } seconds.`,
+        );
+    }
+
+    async #reclaimRequest(source: IRequestManager, request: CrawlingRequest, forefront = false) {
+        await this.#withDeadline(
+            (signal) => source.reclaimRequest(request, { forefront, signal }),
+            `Reclaiming request ${request.url} (${request.id}) timed out after ${
+                this.internalTimeoutMillis / 1e3
+            } seconds.`,
+        );
     }
 
     /**
      * Whether the request manager has a request ready for processing. A manager that is only `waiting` also gets a
      * wake-up scheduled, so a paced crawl resumes on its clock rather than on the task loop's polling interval.
      */
-    private async isTaskReadyFunction() {
+    async #isTaskReadyFunction() {
         if (this.requestManager === undefined) {
             return false;
         }
@@ -2803,35 +2894,38 @@ export class BasicCrawler<
 
     /**
      * Unwraps errors thrown by the context pipeline to get the actual user error.
-     * RequestHandlerError and ContextPipelineCleanupError wrap the actual error.
+     * RequestHandlerError, ContextPipelineInitializationError and ContextPipelineCleanupError wrap the actual error.
      */
-    private unwrapError(error: unknown): Error {
-        if (error instanceof RequestHandlerError || error instanceof ContextPipelineCleanupError) {
-            return this.unwrapError(error.cause);
+    #unwrapError(error: unknown): Error {
+        if (
+            error instanceof RequestHandlerError ||
+            error instanceof ContextPipelineInitializationError ||
+            error instanceof ContextPipelineCleanupError
+        ) {
+            return this.#unwrapError(error.cause);
         }
         return error as Error;
     }
 
     /**
      * Handles errors thrown by user provided requestHandler()
-     *
-     * @param request The request object, passed separately to circumvent potential dynamic logic in crawlingContext.request
      */
     // oxlint-disable-next-line crawlee/prefer-private-fields -- patched by @crawlee/otel
     private async requestFunctionErrorHandler(
         error: Error,
         crawlingContext: CrawlingContext,
-        request: CrawlingRequest,
         source: IRequestManager,
     ): Promise<void> {
+        const { request } = crawlingContext;
+
         if (error instanceof RequestThrottledError) {
-            // The domain told us to come back later, so the request was never really attempted. Put it back
-            // without recording a failure - it costs neither a retry nor session reputation.
+            // The domain told us to come back later, so the request was never really attempted. Put it back where
+            // it was, without recording a failure - it costs neither a retry nor session reputation.
             this.log.debug(`Deferring request because its domain is rate-limiting us. ${error.message}`, {
                 id: request.id,
                 url: request.url,
             });
-            await source.reclaimRequest(request, { forefront: request.userData?.__crawlee?.forefront });
+            await this.#reclaimRequest(source, request, true);
             return;
         }
 
@@ -2841,14 +2935,30 @@ export class BasicCrawler<
             throw error;
         }
 
-        const shouldRetryRequest = this.canRequestBeRetried(request, error);
+        const shouldRetryRequest = this.#canRequestBeRetried(request, error);
 
         if (shouldRetryRequest) {
             await this.statistics.errorTrackerRetry.addAsync(error, crawlingContext);
-            await this.#errorHandler?.(
-                crawlingContext as CrawlingContext & Partial<ExtendedContext>, // valid cast - ExtendedContext transitively extends CrawlingContext
-                error,
-            );
+            try {
+                await this.#errorHandler?.(
+                    crawlingContext as CrawlingContext & Partial<ExtendedContext>, // valid cast - ExtendedContext transitively extends CrawlingContext
+                    error,
+                );
+            } catch (handlerError) {
+                if (handlerError instanceof ContextPipelineInterruptedError) {
+                    const skipError = await this.#trySkipRequest(handlerError, request, source);
+                    if (!skipError) {
+                        return;
+                    }
+                    // Retry for the original error. Routing `skipError` through `errorHandler` again
+                    // would loop forever with a handler that always skips.
+                    this.log.warning(`Skipping request ${request.url} failed, retrying it instead.`, {
+                        error: skipError.message,
+                    });
+                } else {
+                    throw handlerError;
+                }
+            }
 
             if (error instanceof SessionError) {
                 crawlingContext.session?.retire();
@@ -2856,6 +2966,7 @@ export class BasicCrawler<
 
             if (!request.noRetry) {
                 request.retryCount++;
+                this.statistics.registerRetry?.(request.retryCount);
 
                 const { url, retryCount, id } = request;
 
@@ -2868,7 +2979,7 @@ export class BasicCrawler<
                     retryCount,
                 });
 
-                await source.reclaimRequest(request, { forefront: request.userData?.__crawlee?.forefront });
+                await this.#reclaimRequest(source, request);
                 return;
             }
         }
@@ -2890,10 +3001,32 @@ export class BasicCrawler<
         // If we get here, the request is either not retryable
         // or failed more than retryCount times and will not be retried anymore.
         // Mark the request as failed and do not retry.
-        await source.markRequestAsHandled(request);
+        await this.#markRequestAsHandled(source, request);
         this.statistics.recordRequestFailure(request.id || request.uniqueKey, request.retryCount);
 
         await this.handleFailedRequestHandler(crawlingContext, error); // This function prints an error message.
+    }
+
+    /** Settles a skipped request. Returns the error that prevented that, leaving the request untouched if `onSkippedRequest` failed. */
+    async #trySkipRequest(
+        error: ContextPipelineInterruptedError,
+        request: CrawlingRequest,
+        source: IRequestManager,
+    ): Promise<Error | undefined> {
+        try {
+            await addTimeoutToPromise(
+                async () => this.#handleSkippedRequest({ request, reason: error.reason, message: error.skipMessage }),
+                this.internalTimeoutMillis,
+                `onSkippedRequest for ${request.url} (${request.id}) timed out after ${this.internalTimeoutMillis / 1e3} seconds.`,
+            );
+            request.state = RequestState.SKIPPED;
+            request.noRetry = true;
+            await this.#markRequestAsHandled(source, request);
+            this.statistics.discardRequestRecord(request.id || request.uniqueKey);
+            return undefined;
+        } catch (settleError) {
+            return this.#unwrapError(settleError);
+        }
     }
 
     // oxlint-disable-next-line crawlee/prefer-private-fields -- patched by @crawlee/otel
@@ -2904,10 +3037,15 @@ export class BasicCrawler<
 
         this.log.error(`Request failed and reached maximum retries. ${message}`, { id, url, method, uniqueKey });
 
-        if (this.#failedRequestHandler) {
+        try {
             await this.#failedRequestHandler?.(
                 crawlingContext as CrawlingContext & Partial<ExtendedContext>, // valid cast - ExtendedContext transitively extends CrawlingContext
                 error,
+            );
+        } catch (handlerError) {
+            if (!(handlerError instanceof ContextPipelineInterruptedError)) throw handlerError;
+            this.log.warning(
+                `skipRequest() has no effect in failedRequestHandler, request ${url} (${id}) has already failed.`,
             );
         }
     }
@@ -2917,7 +3055,7 @@ export class BasicCrawler<
      * @param error The error received
      * @returns The message to be logged
      */
-    protected getMessageFromError(error: Error, forceStack = false) {
+    protected getMessageFromError(error: Error, forceStack = false): string {
         if ([TypeError, SyntaxError, ReferenceError].some((type) => error instanceof type)) {
             forceStack = true;
         }
@@ -2928,7 +3066,8 @@ export class BasicCrawler<
         const userLine = stackLines.find((line) => line.includes(baseDir) && !line.includes('node_modules'));
 
         if (error instanceof TimeoutError) {
-            return process.env.CRAWLEE_VERBOSE_LOG ? error.stack : error.message || error; // stack in timeout errors does not really help
+            // stack in timeout errors does not really help
+            return (process.env.CRAWLEE_VERBOSE_LOG && error.stack) || error.message;
         }
 
         return process.env.CRAWLEE_VERBOSE_LOG || forceStack
@@ -2940,11 +3079,16 @@ export class BasicCrawler<
      * Whether the session should be spared for this error - either because it was already retired, or because the
      * failure says nothing about the session (a rate limit is a property of the domain).
      */
-    private errorAbsolvesSession(error: Error): boolean {
-        return error instanceof SessionError || error instanceof RequestThrottledError;
+    #errorAbsolvesSession(error: Error): boolean {
+        return (
+            error instanceof SessionError ||
+            error instanceof RequestThrottledError ||
+            error instanceof ContextPipelineInterruptedError ||
+            error instanceof DownloadStartedError
+        );
     }
 
-    private canRequestBeRetried(request: CrawlingRequest, error: Error) {
+    #canRequestBeRetried(request: CrawlingRequest, error: Error) {
         // Request should never be retried, or the error encountered makes it not able to be retried.
         if (request.noRetry || error instanceof NonRetryableError) {
             return false;
@@ -2970,23 +3114,14 @@ export class BasicCrawler<
      * To stop the crawler gracefully (waiting for all running requests to finish), use {@apilink BasicCrawler.stop|`crawler.stop()`} instead.
      */
     async teardown(): Promise<void> {
-        const eventManager = serviceLocator.getEventManager();
-        const ownsEventManager = this.#run?.ownsEventManager === true;
-
         // First, so that the pool writes its final state once - its teardown stops it listening before the
         // persistence event below goes out.
         await this.#sessionPoolDep.ifOwned(async (pool) => pool.teardown());
 
-        // When this crawler initialized the event manager, its close() call emits
-        // the final persistence event after the crawler-specific state has been
-        // saved. External event managers still need an explicit event here.
-        if (!ownsEventManager) {
-            eventManager.emit(EventType.PERSIST_STATE, { isMigrating: false });
-        }
-
-        if (ownsEventManager) {
-            await eventManager.close();
-        }
+        // The event manager outlives the run, so the state of the run is persisted by an explicit event.
+        const eventManager = serviceLocator.getEventManager();
+        eventManager.emit(EventType.PERSIST_STATE, { isMigrating: false });
+        await eventManager.waitForAllListenersToComplete();
 
         await this.#run?.end();
     }
@@ -2994,11 +3129,16 @@ export class BasicCrawler<
     /**
      * Releases what the crawler owns beyond a single run — in the browser crawlers, the browser pool. A finished
      * `run()` has already released everything a run owns, so this is only needed before dropping a crawler you
-     * could otherwise have run again.
+     * could otherwise have run again. It also frees the crawler's {@apilink BasicCrawlerOptions.id|`id`} for a new
+     * crawler.
      */
     async destroy(): Promise<void> {
-        // An abandoned run - one whose `run()` never returned - would otherwise keep dispatching requests.
-        await this.#run?.end();
+        try {
+            // An abandoned run - one whose `run()` never returned - would otherwise keep dispatching requests.
+            await this.#run?.end();
+        } finally {
+            BasicCrawler.#releaseIdentity(this.#identity);
+        }
     }
 
     async [Symbol.asyncDispose](): Promise<void> {
@@ -3016,7 +3156,7 @@ export class BasicCrawler<
         return request.headers?.Cookie || request.headers?.cookie || '';
     }
 
-    private requestMatchesEnqueueStrategy(request: CrawlingRequest) {
+    #requestMatchesEnqueueStrategy(request: CrawlingRequest) {
         // If `skipNavigation` was used, just return `true`
         try {
             // eslint-disable-next-line @typescript-eslint/no-unused-expressions
@@ -3043,41 +3183,8 @@ export class BasicCrawler<
             return true;
         }
 
-        const baseUrl = new URL(url);
-        const loadedBaseUrl = new URL(loadedUrl);
-
-        switch (strategy) {
-            case EnqueueStrategy.SameHostname: {
-                return baseUrl.hostname === loadedBaseUrl.hostname;
-            }
-            case EnqueueStrategy.SameDomain: {
-                const baseUrlHostname = getDomain(baseUrl.hostname, { mixedInputs: false });
-
-                if (baseUrlHostname) {
-                    const loadedBaseUrlHostname = getDomain(loadedBaseUrl.hostname, { mixedInputs: false });
-
-                    return baseUrlHostname === loadedBaseUrlHostname;
-                }
-
-                // Can happen for IPs, we just check like same origin
-                return baseUrl.origin === loadedBaseUrl.origin;
-            }
-            case EnqueueStrategy.SameOrigin: {
-                // Same as hostname, but also checks protocol
-                return baseUrl.origin === loadedBaseUrl.origin;
-            }
-            case EnqueueStrategy.All:
-            default: {
-                return baseUrl.protocol === 'http:' || baseUrl.protocol === 'https:';
-            }
-        }
+        return matchesEnqueueStrategy(strategy, new URL(loadedUrl), new URL(url));
     }
-}
-
-export interface CreateContextOptions {
-    request: CrawlingRequest;
-    session: ISession;
-    proxyInfo?: ProxyInfo;
 }
 
 export interface CrawlerAddRequestsOptions extends AddRequestsBatchedOptions, EnqueueUrlsOptions {}

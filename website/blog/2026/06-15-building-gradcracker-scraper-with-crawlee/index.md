@@ -58,7 +58,7 @@ const gradcrackerUrls = locations.flatMap((location) => {
 });
 ```
 
-Each one gets labeled as a `gradcracker-list-page` and fed into the crawler. From there, the router takes over – list pages [enqueue](https://crawlee.dev/js/api/core/function/enqueueLinks) individual job pages, job pages scrape content and handle the apply button. Clean handoffs, no manual state management. This is the part where Crawlee genuinely earns its keep.
+Each one gets labeled as a `gradcracker-list-page` and fed into the crawler. From there, the router takes over – list pages [enqueue](https://crawlee.dev/js/api/3.18/core/function/enqueueLinks) individual job pages, job pages scrape content and handle the apply button. Clean handoffs, no manual state management. This is the part where Crawlee genuinely earns its keep.
 
 It worked. The first run pulled real data. I was happy.
 
@@ -156,6 +156,8 @@ The actual problem, in this case, was a while loop I should have written on day 
 The code is open source if you want to dig in:
 - JobOps repo: [github.com/DaKheera47/job-ops](http://github.com/DaKheera47/job-ops)
 - Gradcracker extractor: [github.com/DaKheera47/job-ops/tree/main/extractors/gradcracker](http://github.com/DaKheera47/job-ops/tree/main/extractors/gradcracker)
+
+If you're looking for more graduate engineering jobs beyond Gradcracker, job search sites like [Jooble](https://jooble.org/) have many job openings in one place.
 
 ---
 

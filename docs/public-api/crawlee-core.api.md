@@ -4,11 +4,11 @@
 
 ```ts
 
+import type { AbortableOptions } from '@crawlee/types';
 import type { AllowedHttpMethods } from '@crawlee/types';
 import { ArgumentValidationError } from '@crawlee/utils';
 import { AsyncEventEmitter } from '@vladfrangu/async_event_emitter';
 import type { Awaitable } from '@crawlee/types';
-import { BaseHttpClient } from '@crawlee/http-client';
 import type { BatchAddRequestsResult } from '@crawlee/types';
 import type { BetterIntervalID } from '@apify/utilities';
 import type { Constructor } from '@crawlee/types';
@@ -18,8 +18,8 @@ import type { DatasetBackend } from '@crawlee/types';
 import type { DatasetInfo } from '@crawlee/types';
 import { Dictionary } from '@crawlee/types';
 import { EnqueueStrategy } from '@crawlee/utils';
+import type { IHttpClient } from '@crawlee/types';
 import type { KeyValueStoreBackend } from '@crawlee/types';
-import type { KeyValueStoreInfo } from '@crawlee/types';
 import type { LiteralUnion } from 'type-fest';
 import { Log } from '@apify/log';
 import log from '@apify/log';
@@ -74,14 +74,6 @@ export class ApifyLogAdapter extends BaseCrawleeLogger {
 }
 
 export { ArgumentValidationError }
-
-// Not exported by the entry point; reachable only as a referenced type.
-// @public (undocumented)
-class BaseClient {
-    constructor(id: string);
-    // (undocumented)
-    id: string;
-}
 
 // @public
 export abstract class BaseCrawleeLogger implements CrawleeLogger {
@@ -154,7 +146,6 @@ export const crawleeConfigFields: {
     persistStateIntervalMillis: ConfigField<z.ZodDefault<z.ZodPreprocess<z.ZodNumber, unknown>>>;
     internalTimeoutMillis: ConfigField<z.ZodOptional<z.ZodPreprocess<z.ZodNumber, unknown>>>;
     systemInfoIntervalMillis: ConfigField<z.ZodDefault<z.ZodPreprocess<z.ZodNumber, unknown>>>;
-    inputKey: ConfigField<z.ZodDefault<z.ZodString>>;
     headless: ConfigField<z.ZodDefault<z.ZodPreprocess<z.ZodBoolean, unknown>>>;
     xvfb: ConfigField<z.ZodDefault<z.ZodPreprocess<z.ZodBoolean, unknown>>>;
     chromeExecutablePath: ConfigField<z.ZodOptional<z.ZodString>>;
@@ -181,7 +172,7 @@ export class CriticalError extends NonRetryableError {
 export class Dataset<Data extends Dictionary = Dictionary> {
     [Symbol.asyncIterator](): AsyncGenerator<Data, void, undefined>;
     // (undocumented)
-    backend: DatasetBackend<Data>;
+    readonly backend: DatasetBackend<Data>;
     // (undocumented)
     readonly configuration: Configuration;
     drop(): Promise<void>;
@@ -197,12 +188,10 @@ export class Dataset<Data extends Dictionary = Dictionary> {
     static getData<Data extends Dictionary = Dictionary>(options?: DatasetDataOptions): Promise<DatasetContent<Data>>;
     getInfo(): Promise<DatasetInfo>;
     // (undocumented)
-    id: string;
-    // (undocumented)
-    log: CrawleeLogger;
+    readonly id: string;
     map<R>(iteratee: DatasetMapper<Data, R>, options?: DatasetIteratorOptions): Promise<R[]>;
     // (undocumented)
-    name?: string;
+    readonly name?: string;
     static open<Data extends Dictionary = Dictionary>(identifier?: string | StorageIdentifier | null, options?: StorageOpenOptions): Promise<Dataset<Data>>;
     purge(): Promise<void>;
     pushData(data: Data | Data[]): Promise<void>;
@@ -259,26 +248,8 @@ export interface DatasetIteratorOptions extends Omit<DatasetDataOptions, 'offset
 }
 
 // @public
-export interface DatasetJournalEntry {
-    items: Dictionary[];
-    // (undocumented)
-    recordedAt: Date;
-    // (undocumented)
-    storageId: string;
-    // (undocumented)
-    type: 'dataset';
-}
-
-// @public
 export interface DatasetMapper<Data, R> {
     (item: Data, index: number): Awaitable<R>;
-}
-
-// @public (undocumented)
-export interface DatasetOptions {
-    // (undocumented)
-    backend: DatasetBackend;
-    metadata: DatasetInfo;
 }
 
 // @public
@@ -393,10 +364,6 @@ export type FieldsOutput<F extends Record<string, ConfigField>> = {
 
 // Not exported by the entry point; reachable only as a referenced type.
 // @public (undocumented)
-type Hashable = string;
-
-// Not exported by the entry point; reachable only as a referenced type.
-// @public (undocumented)
 interface Intervals {
     // (undocumented)
     persistState?: BetterIntervalID;
@@ -406,18 +373,18 @@ interface Intervals {
 
 // @public
 export interface IProxyConfiguration {
-    newProxyInfo(): Promise<ProxyInfo | undefined>;
+    newProxyInfo(proxyInfo?: ProxyInfo): Promise<ProxyInfo | undefined>;
 }
 
 // @public
 export interface IRequestLoader {
     [Symbol.asyncIterator](): AsyncGenerator<Request_2>;
     checkReadiness(): Promise<RequestSourceStatus>;
-    fetchNextRequest<T extends Dictionary = Dictionary>(): Promise<Request_2<T> | null>;
+    fetchNextRequest<T extends Dictionary = Dictionary>(options?: AbortableOptions): Promise<Request_2<T> | null>;
     getHandledCount(): Promise<number>;
     getPendingCount(): Promise<number>;
     getTotalCount(): Promise<number>;
-    markRequestAsHandled(request: Request_2): Promise<RequestQueueOperationInfo | void | null>;
+    markRequestAsHandled(request: Request_2, options?: AbortableOptions): Promise<RequestQueueOperationInfo | void | null>;
     toTandem?(requestManager?: IRequestManager): Promise<IRequestManager>;
 }
 
@@ -427,10 +394,11 @@ export interface IRequestManager extends IRequestLoader {
     addRequest(requestLike: Source, options?: RequestQueueOperationOptions): Promise<RequestQueueOperationInfo>;
     // (undocumented)
     addRequestsBatched(requests: RequestsLike, options?: AddRequestsBatchedOptions): Promise<AddRequestsBatchedResult>;
+    extendRequestProcessingTime?(request: Request_2, extensionSecs: number): Promise<boolean>;
     purge?(): Promise<void>;
-    reclaimRequest(request: Request_2, options?: RequestQueueOperationOptions): Promise<RequestQueueOperationInfo | null>;
+    reclaimRequest(request: Request_2, options?: RequestQueueOperationOptions & AbortableOptions): Promise<RequestQueueOperationInfo | null>;
     recordPacingSignal(signal: PacingSignal): boolean;
-    setExpectedRequestProcessingTimeSecs?(secs: number): Promise<void>;
+    setExpectedRequestProcessingTime?(processingTimeSecs: number): Promise<void>;
 }
 
 // @public
@@ -440,20 +408,6 @@ export interface IStorage {
     // (undocumented)
     name?: string;
 }
-
-// @public
-export interface JournaledRequest {
-    // (undocumented)
-    label?: string;
-    snapshot?: RequestSchema;
-    // (undocumented)
-    uniqueKey: string;
-    // (undocumented)
-    url: string;
-}
-
-// @public (undocumented)
-export type JournalEntry = DatasetJournalEntry | KeyValueStoreJournalEntry | RequestQueueJournalEntry;
 
 // @public
 export interface KeyConsumer {
@@ -501,26 +455,6 @@ export interface KeyValueStoreIteratorOptions {
 }
 
 // @public
-export interface KeyValueStoreJournalEntry {
-    // (undocumented)
-    key: string;
-    // (undocumented)
-    options?: RecordOptions;
-    // (undocumented)
-    storageId: string;
-    // (undocumented)
-    type: 'keyValueStore';
-    value: unknown;
-}
-
-// @public (undocumented)
-export interface KeyValueStoreOptions {
-    // (undocumented)
-    backend: KeyValueStoreBackend;
-    metadata: KeyValueStoreInfo;
-}
-
-// @public
 export interface KeyValueStoreRawRecord {
     // (undocumented)
     contentType: string | null;
@@ -549,10 +483,10 @@ export interface LoadSignalInfo {
 // @public (undocumented)
 export class LocalEventManager extends EventManager {
     constructor(options: LocalEventManagerOptions);
-    // (undocumented)
-    close(): Promise<void>;
     static fromConfiguration(configuration?: Configuration): LocalEventManager;
-    init(): Promise<void>;
+    // (undocumented)
+    off(event: EventTypeName, listener?: (...args: any[]) => any): void;
+    on(event: EventTypeName, listener: (...args: any[]) => any): void;
 }
 
 // @public (undocumented)
@@ -584,7 +518,7 @@ export class MemoryStorageBackend implements storage.StorageBackend {
     // (undocumented)
     createKeyValueStoreBackend(options?: storage.StorageIdentifier): Promise<storage.KeyValueStoreBackend>;
     // (undocumented)
-    createRequestQueueBackend(options?: storage.StorageIdentifier): Promise<RequestQueueBackend_2>;
+    createRequestQueueBackend(options?: storage.StorageIdentifier): Promise<storage.RequestQueueBackend>;
     getStorageBackendCacheKey(): string;
     // (undocumented)
     readonly logger?: CrawleeLogger;
@@ -631,7 +565,7 @@ export class ProxyConfiguration implements IProxyConfiguration {
     constructor(options?: ProxyConfigurationOptions);
     // (undocumented)
     readonly isManInTheMiddle = false;
-    newProxyInfo(): Promise<ProxyInfo | undefined>;
+    newProxyInfo(proxyInfo?: ProxyInfo): Promise<ProxyInfo | undefined>;
     newUrl(): Promise<string | undefined>;
 }
 
@@ -644,7 +578,7 @@ export interface ProxyConfigurationFunction {
 // @public (undocumented)
 export interface ProxyConfigurationOptions {
     newUrlFunction?: ProxyConfigurationFunction;
-    proxyUrls?: UrlList;
+    proxyUrls?: (string | null)[];
 }
 
 // Not exported by the entry point; reachable only as a referenced type.
@@ -680,13 +614,19 @@ export class RecoverableState<TStateModel = Record<string, unknown>, TPersistedS
 }
 
 // @public
-export interface RecoverableStateOptions<TStateModel = Record<string, unknown>, TPersistedState = TStateModel> extends RecoverableStatePersistenceOptions {
+export interface RecoverableStateBaseOptions<TStateModel = Record<string, unknown>, TPersistedState = TStateModel> extends RecoverableStatePersistenceOptions {
     configuration?: Configuration;
+    contentType?: string;
     defaultState: TStateModel | (() => TStateModel);
     deserialize?: StateConversion<TPersistedState, TStateModel>;
     logger?: CrawleeLogger;
     serialize?: StateConversion<TStateModel, TPersistedState>;
 }
+
+// @public
+export type RecoverableStateOptions<TStateModel = Record<string, unknown>, TPersistedState = TStateModel> = RecoverableStateBaseOptions<TStateModel, TPersistedState> & ({
+    contentType?: undefined;
+} | Required<Pick<RecoverableStateBaseOptions<TStateModel, TPersistedState>, 'serialize' | 'deserialize' | 'contentType'>>);
 
 // @public (undocumented)
 export interface RecoverableStatePersistenceOptions {
@@ -742,7 +682,7 @@ export class RequestList implements IRequestLoader {
 
 // @public (undocumented)
 export interface RequestListOptions {
-    httpClient?: BaseHttpClient;
+    httpClient?: IHttpClient;
     keepDuplicateUrls?: boolean;
     persistRequestsKey?: string;
     persistStateKey?: string;
@@ -752,9 +692,8 @@ export interface RequestListOptions {
     state?: RequestListState;
 }
 
-// Not exported by the entry point; reachable only as a referenced type.
 // @public (undocumented)
-type RequestListSource = string | Source;
+export type RequestListSource = string | Source;
 
 // @public (undocumented)
 export type RequestListSourcesFunction = () => Promise<RequestListSource[]>;
@@ -781,7 +720,9 @@ export class RequestManagerTandem implements IRequestManager {
     // (undocumented)
     addRequestsBatched(requests: RequestsLike, options?: AddRequestsBatchedOptions): Promise<AddRequestsBatchedResult>;
     checkReadiness(): Promise<RequestSourceStatus>;
-    fetchNextRequest<T extends Dictionary = Dictionary>(): Promise<Request_2<T> | null>;
+    // (undocumented)
+    extendRequestProcessingTime(request: Request_2, extensionSecs: number): Promise<boolean>;
+    fetchNextRequest<T extends Dictionary = Dictionary>(options?: AbortableOptions): Promise<Request_2<T> | null>;
     // (undocumented)
     getHandledCount(): Promise<number>;
     // (undocumented)
@@ -789,12 +730,12 @@ export class RequestManagerTandem implements IRequestManager {
     // (undocumented)
     getTotalCount(): Promise<number>;
     // (undocumented)
-    markRequestAsHandled(request: Request_2): Promise<RequestQueueOperationInfo | void | null>;
+    markRequestAsHandled(request: Request_2, options?: AbortableOptions): Promise<RequestQueueOperationInfo | void | null>;
     purge(): Promise<void>;
     // (undocumented)
-    reclaimRequest(request: Request_2, options?: RequestQueueOperationOptions): Promise<RequestQueueOperationInfo | null>;
+    reclaimRequest(request: Request_2, options?: RequestQueueOperationOptions & AbortableOptions): Promise<RequestQueueOperationInfo | null>;
     recordPacingSignal(signal: PacingSignal): boolean;
-    setExpectedRequestProcessingTimeSecs(secs: number): Promise<void>;
+    setExpectedRequestProcessingTime(processingTimeSecs: number): Promise<void>;
 }
 
 // @public
@@ -827,7 +768,8 @@ export class RequestQueue implements IStorage, IRequestManager {
     readonly backend: RequestQueueBackend;
     checkReadiness(): Promise<RequestLoaderStatus>;
     drop(): Promise<void>;
-    fetchNextRequest<T extends Dictionary = Dictionary>(): Promise<Request_2<T> | null>;
+    extendRequestProcessingTime(request: Request_2, extensionSecs: number): Promise<boolean>;
+    fetchNextRequest<T extends Dictionary = Dictionary>(options?: AbortableOptions): Promise<Request_2<T> | null>;
     getHandledCount(): Promise<number>;
     getInfo(): Promise<RequestQueueInfo>;
     getPendingCount(): Promise<number>;
@@ -837,80 +779,15 @@ export class RequestQueue implements IStorage, IRequestManager {
     readonly id: string;
     // (undocumented)
     readonly log: CrawleeLogger;
-    markRequestAsHandled(request: Request_2): Promise<RequestQueueOperationInfo | null>;
+    markRequestAsHandled(request: Request_2, options?: AbortableOptions): Promise<RequestQueueOperationInfo | null>;
     // (undocumented)
     readonly name?: string;
     static open(identifier?: string | StorageIdentifier | null, options?: StorageOpenOptions): Promise<RequestQueue>;
     purge(): Promise<void>;
-    reclaimRequest(request: Request_2, options?: RequestQueueOperationOptions): Promise<RequestQueueOperationInfo | null>;
+    reclaimRequest(request: Request_2, options?: RequestQueueOperationOptions & AbortableOptions): Promise<RequestQueueOperationInfo | null>;
     recordPacingSignal(_signal: PacingSignal): boolean;
-    setExpectedRequestProcessingTimeSecs(secs: number): Promise<void>;
+    setExpectedRequestProcessingTime(processingTimeSecs: number): Promise<void>;
     get stats(): RequestQueueStats;
-}
-
-// Not exported by the entry point; reachable only as a referenced type.
-// @public (undocumented)
-class RequestQueueBackend_2 extends BaseClient implements storage.RequestQueueBackend {
-    constructor(options: RequestQueueBackendOptions);
-    // (undocumented)
-    accessedAt: Date;
-    // (undocumented)
-    addBatchOfRequests(requests: storage.RequestSchema[], options?: storage.RequestQueueOperationOptions): Promise<storage.BatchAddRequestsResult>;
-    cacheKey: string;
-    // (undocumented)
-    createdAt: Date;
-    // (undocumented)
-    drop(): Promise<void>;
-    // (undocumented)
-    fetchNextRequest(): Promise<storage.UpdateRequestSchema | undefined>;
-    // (undocumented)
-    getMetadata(): Promise<storage.RequestQueueInfo>;
-    // (undocumented)
-    getRequest(uniqueKey: string): Promise<storage.UpdateRequestSchema | undefined>;
-    // (undocumented)
-    handledRequestCount: number;
-    // (undocumented)
-    isEmpty(): Promise<boolean>;
-    // (undocumented)
-    isFinished(): Promise<boolean>;
-    listItems(): Promise<storage.UpdateRequestSchema[]>;
-    // (undocumented)
-    markRequestAsHandled(request: storage.UpdateRequestSchema): Promise<storage.QueueOperationInfo | undefined>;
-    // (undocumented)
-    modifiedAt: Date;
-    // (undocumented)
-    name?: string;
-    // (undocumented)
-    pendingRequestCount: number;
-    // (undocumented)
-    purge(): Promise<void>;
-    // (undocumented)
-    reclaimRequest(request: storage.UpdateRequestSchema, options?: storage.RequestQueueOperationOptions): Promise<storage.QueueOperationInfo | undefined>;
-    // (undocumented)
-    toRequestQueueInfo(): storage.RequestQueueInfo;
-}
-
-// Not exported by the entry point; reachable only as a referenced type.
-// @public (undocumented)
-interface RequestQueueBackendOptions {
-    cacheKey?: string;
-    // (undocumented)
-    id?: string;
-    // (undocumented)
-    name?: string;
-    // (undocumented)
-    storageBackend: MemoryStorageBackend;
-}
-
-// @public
-export interface RequestQueueJournalEntry {
-    // (undocumented)
-    forefront: boolean;
-    // (undocumented)
-    requests: JournaledRequest[];
-    // (undocumented)
-    type: 'requestQueue';
-    writeThrough: boolean;
 }
 
 // @public (undocumented)
@@ -924,14 +801,6 @@ export interface RequestQueueOperationInfo extends QueueOperationInfo {
 // @public (undocumented)
 export interface RequestQueueOperationOptions {
     forefront?: boolean;
-}
-
-// @public (undocumented)
-export interface RequestQueueOptions {
-    // (undocumented)
-    backend: RequestQueueBackend;
-    metadata: RequestQueueInfo;
-    proxyConfiguration?: IProxyConfiguration;
 }
 
 // @public
@@ -969,9 +838,6 @@ export class RequestValidationError extends NonRetryableError {
 export type ResolvedConfigValues = FieldsOutput<typeof crawleeConfigFields>;
 
 // @public
-export function resolveStorageIdentifier(identifier: string | StorageIdentifier | null | undefined, storageBackend: StorageBackend, storageType: 'Dataset' | 'KeyValueStore' | 'RequestQueue'): Promise<ExplicitStorageIdentifier>;
-
-// @public
 export interface SchemaIssue {
     // (undocumented)
     readonly message: string;
@@ -994,7 +860,7 @@ export class ServiceConflictError extends Error {
 
 // @public
 export class ServiceLocator implements ServiceLocatorInterface {
-    constructor(configuration?: Configuration, eventManager?: EventManager, storageBackend?: StorageBackend, logger?: CrawleeLogger);
+    constructor(configuration?: Configuration, storageBackend?: StorageBackend, logger?: CrawleeLogger);
     // (undocumented)
     getChildLog(prefix: string): CrawleeLogger;
     // (undocumented)
@@ -1005,10 +871,6 @@ export class ServiceLocator implements ServiceLocatorInterface {
     getLogger(): CrawleeLogger;
     // (undocumented)
     getStorageBackend(): StorageBackend;
-    // (undocumented)
-    getStorageInstanceManager(): StorageInstanceManager;
-    // (undocumented)
-    reset(): void;
     // (undocumented)
     setConfiguration(configuration: Configuration): void;
     // (undocumented)
@@ -1030,7 +892,6 @@ interface ServiceLocatorInterface {
     getEventManager(): EventManager;
     getLogger(): CrawleeLogger;
     getStorageBackend(): StorageBackend;
-    getStorageInstanceManager(): StorageInstanceManager;
     setConfiguration(configuration: Configuration): void;
     setEventManager(eventManager: EventManager): void;
     setLogger(logger: CrawleeLogger): void;
@@ -1040,6 +901,10 @@ interface ServiceLocatorInterface {
 // @public
 export class SessionError extends Error {
     constructor(message?: string);
+}
+
+// @public
+export class SessionRetiredError extends SessionError {
 }
 
 // @public (undocumented)
@@ -1069,7 +934,7 @@ export class StorageInstanceManager {
     clearCache(): void;
     openStorage<TStorage extends IStorage>(cls: Constructor<TStorage>, input: (ExplicitStorageIdentifier | DefaultStorageIdentifier) & {
         backendOpener: () => Promise<DatasetBackend | KeyValueStoreBackend | RequestQueueBackend>;
-        backendCacheKey: Hashable;
+        backendCacheKey: string;
     }): Promise<TStorage>;
     removeFromCache(instance: IStorage): void;
 }
@@ -1077,16 +942,9 @@ export class StorageInstanceManager {
 // @public
 export interface StorageOpenOptions {
     configuration?: Configuration;
-    httpClient?: BaseHttpClient;
+    httpClient?: IHttpClient;
     proxyConfiguration?: IProxyConfiguration;
     storageBackend?: StorageBackend;
-}
-
-// @public
-export class StorageStatsTracker<T extends Record<keyof T, number>> {
-    constructor(initial: T);
-    add(key: keyof T, by?: number): void;
-    get current(): T;
 }
 
 // @public
@@ -1105,13 +963,11 @@ export class StorageTransaction implements StorageTransactionView {
         label?: string;
     }[];
     get isActive(): boolean;
-    readonly journal: JournalEntry[];
     // (undocumented)
     get keyValueStoreChanges(): Record<string, Record<string, {
         changedValue: unknown;
         options?: RecordOptions;
     }>>;
-    readonly policy: StorageWritePolicy;
     rollback(): void;
     run<T>(callback: () => Awaitable<T>): Promise<T>;
     // (undocumented)
@@ -1173,10 +1029,6 @@ export interface SystemInfo {
     // (undocumented)
     storageBackendInfo: LoadSignalInfo;
 }
-
-// Not exported by the entry point; reachable only as a referenced type.
-// @public (undocumented)
-type UrlList = (string | null)[];
 
 // @public
 export function useState<State extends Dictionary = Dictionary>(name?: string, defaultValue?: State, options?: UseStateOptions): Promise<State>;

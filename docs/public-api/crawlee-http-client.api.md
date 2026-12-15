@@ -4,14 +4,14 @@
 
 ```ts
 
-import type { BaseHttpClient as BaseHttpClient_2 } from '@crawlee/types';
 import type { CookieJar } from '@crawlee/types';
 import type { CrawleeLogger } from '@crawlee/types';
+import type { IHttpClient } from '@crawlee/types';
 import type { SendRequestOptions } from '@crawlee/types';
 import type { SessionFingerprint } from '@crawlee/types';
 
 // @public
-export abstract class BaseHttpClient implements BaseHttpClient_2 {
+export abstract class BaseHttpClient implements IHttpClient {
     constructor(options?: {
         logger?: CrawleeLogger;
     });
@@ -33,22 +33,16 @@ export class FetchHttpClient extends BaseHttpClient {
         logger?: CrawleeLogger;
     });
     // (undocumented)
-    fetch(request: Request, options?: RequestInit & CustomFetchOptions): Promise<Response>;
-}
-
-// @public (undocumented)
-export interface IResponseWithUrl extends Response {
-    // (undocumented)
-    url: string;
+    protected fetch(request: Request, options?: RequestInit & CustomFetchOptions): Promise<Response>;
 }
 
 // @public
-export class ResponseWithUrl extends Response implements IResponseWithUrl {
+export class ResponseWithUrl extends Response {
     constructor(body: BodyInit | null, init: ResponseInit & {
         url?: string;
     });
     // (undocumented)
-    url: string;
+    readonly url: string;
 }
 
 // (No @packageDocumentation comment for this package)

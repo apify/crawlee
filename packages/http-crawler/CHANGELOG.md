@@ -3,6 +3,23 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.0.1](https://github.com/apify/crawlee/compare/v4.0.0...v4.0.1) (2026-12-14)
+
+### Bug Fixes
+
+* **http:** decode HTML using Buffer-supported charsets ([#4568](https://github.com/apify/crawlee/issues/4568)) ([825c4fc](https://github.com/apify/crawlee/commit/825c4fcfb3d6f1233bf7379972f74d956665b35c)), closes [#4567](https://github.com/apify/crawlee/issues/4567)
+* **http:** forward a re-encoded body's error instead of leaving it uncaught ([#4578](https://github.com/apify/crawlee/issues/4578)) ([e42f7ac](https://github.com/apify/crawlee/commit/e42f7ac4663d4c5e275b246777164aea3f78d0dc)), closes [#4577](https://github.com/apify/crawlee/issues/4577)
+* **http:** set `loadedUrl` in FileDownload instead of overwriting `request.url` ([#4588](https://github.com/apify/crawlee/issues/4588)) ([f3efd98](https://github.com/apify/crawlee/commit/f3efd981e2def8f375bdbf654f75de02ced99bdc))
+* release response bodies that are never read ([#4539](https://github.com/apify/crawlee/issues/4539)) ([341eaac](https://github.com/apify/crawlee/commit/341eaace8df6d828217b599dd08f238aff697f6b)), closes [#4538](https://github.com/apify/crawlee/issues/4538)
+
+
+# [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
+
+### Bug Fixes
+
+* **http:** release the connection when a post-navigation hook fails ([#4528](https://github.com/apify/crawlee/issues/4528)) ([2a7ca45](https://github.com/apify/crawlee/commit/2a7ca451008e6b6a46de45cba913211be79116a7))
+
+
 ## [3.18.1](https://github.com/apify/crawlee/compare/v3.18.0...v3.18.1) (2026-08-12)
 
 **Note:** Version bump only for package @crawlee/http

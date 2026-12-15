@@ -1,19 +1,12 @@
-import type {
-    BrowserHook,
-    LoadedRequest,
-    CrawlingRequest,
-    RouterHandler,
-    RouteSchemas,
-    RoutesFromSchemas,
-} from '@crawlee/browser';
+import type { BrowserHook, LoadedRequest, RouterHandler, RouteSchemas, RoutesFromSchemas } from '@crawlee/browser';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 
 import type {
     BasicCrawlerOptions,
-    ContextPipeline,
     CrawlingContext,
     EnqueueLinksOptions,
+    ExtractLinksOptions,
     GetUserDataFromRequest,
     RestrictedCrawlingContext,
     RouterRoutes,
@@ -21,14 +14,20 @@ import type {
 } from '@crawlee/basic';
 import {
     BasicCrawler,
+    ContextPipeline,
+    ContextPipelineCleanupError,
+    ContextPipelineInitializationError,
+    ContextPipelineInterruptedError,
+    navigationDeadlineKey,
     RequestHandlerError,
     resolveBaseUrlForEnqueueLinksFiltering,
     Router,
     Statistics,
 } from '@crawlee/basic';
-import { extractUrlsFromPage } from '@crawlee/browser';
-import type { CheerioCrawlingContext } from '@crawlee/cheerio';
+import { CrawlingRequest, extractUrlsFromPage } from '@crawlee/browser';
+import type { CheerioCrawlerOptions, CheerioCrawlingContext } from '@crawlee/cheerio';
 import { CheerioCrawler } from '@crawlee/cheerio';
+import { ResponseWithUrl } from '@crawlee/http-client';
 import type {
     AddRequestsBatchedResult,
     CrawleeLogger,
@@ -38,7 +37,7 @@ import type {
 } from '@crawlee/core';
 import { createStorageTransaction, EnqueueStrategy, OwnedOrInjected } from '@crawlee/core';
 import type { Dictionary, Awaitable } from '@crawlee/types';
-import { extractUrlsFromCheerio, parseArgument } from '@crawlee/utils/internal';
+import { extractUrlsFromCheerio, MutationJournal, parseArgument } from '@crawlee/utils/internal';
 import { type Cheerio, type CheerioAPI } from 'cheerio';
 import type { AnyNode } from 'domhandler';
 import type { Page } from 'playwright';
@@ -59,9 +58,112 @@ import {
     RenderingTypePredictor,
 } from './utils/rendering-type-prediction.js';
 
-type Result<TResult> =
-    | { result: TResult; ok: true; logs?: LogProxyCall[] }
-    | { error: unknown; ok: false; logs?: LogProxyCall[] };
+/**
+ * Everything one request handler attempt produced. Present whether or not the attempt succeeded - the
+ * transaction and the context modifications of a failed attempt still need to be settled by the caller.
+ */
+type AttemptResult = {
+    transaction: StorageTransaction;
+    contextModifications: ContextModifications;
+    logs: LogProxyCall[];
+} & ({ ok: true } | { ok: false; error: unknown });
+
+/**
+ * A failed attempt stops before its cleanups (closing the page) until released, so the error handlers still get an
+ * open page, as in `BasicCrawler`.
+ */
+class Attempt {
+    readonly #failure = Promise.withResolvers<never>();
+    #failed = false;
+    readonly #cleanupsReleased = Promise.withResolvers<void>();
+    #call: Promise<void> | undefined;
+    #context: CrawlingContext | undefined;
+    #heldBeforeCleanups = false;
+    #releaseDeferred = false;
+
+    constructor(readonly transaction: StorageTransaction) {
+        this.#failure.promise.catch(() => {});
+    }
+
+    /** Settles without waiting for a failed run's cleanups. */
+    async run<Context extends CrawlingContext>(
+        pipeline: ContextPipeline<CrawlingContext, Context>,
+        context: CrawlingContext,
+        consumer: (context: Context) => Awaitable<unknown>,
+    ): Promise<void> {
+        this.#context = context;
+        this.#call = pipeline.call(context, consumer, async (error) => {
+            this.#heldBeforeCleanups = true;
+            this.fail(error);
+            await this.#cleanupsReleased.promise;
+            throw error;
+        });
+        await Promise.race([this.#call, this.#failure.promise]);
+    }
+
+    fail(reason: unknown): void {
+        this.#failed = true;
+        this.#failure.reject(reason);
+    }
+
+    /** Stops waiting for `handler` once the run fails - a timeout does not stop it. */
+    abandonable<Context>(handler: (context: Context) => Awaitable<unknown>) {
+        return async (context: Context) => {
+            // The run may have failed before the handler starts - then it never starts.
+            if (this.#failed) {
+                return this.#failure.promise;
+            }
+            return Promise.race([handler(context), this.#failure.promise]);
+        };
+    }
+
+    /** Idempotent. */
+    async release(): Promise<void> {
+        this.#cleanupsReleased.resolve();
+        // Not waited for if still in a middleware or a non-abandonable handler.
+        if (this.#heldBeforeCleanups) {
+            await this.#call?.catch((error: unknown) => {
+                if (error instanceof ContextPipelineCleanupError) throw error;
+            });
+        }
+    }
+
+    /** Lets the error handlers, which get the outer `context`, use this attempt's page and helpers. */
+    exposeToErrorHandlers(context: CrawlingContext): void {
+        this.#releaseDeferred = true;
+        // Before the attempt's own `registerDeferredCleanup` replaces the outer one below.
+        context.registerDeferredCleanup(async () => this.release());
+        const descriptors: PropertyDescriptorMap = Object.getOwnPropertyDescriptors(this.#context ?? {});
+        for (const key of Reflect.ownKeys(descriptors)) {
+            // The attempt-bound helpers (non-configurable, see `#crawlOne`) and the navigation deadline stay here.
+            if (descriptors[key].configurable === false || key === navigationDeadlineKey) {
+                delete descriptors[key];
+            }
+        }
+        Object.defineProperties(context, descriptors);
+    }
+
+    async settle(): Promise<void> {
+        try {
+            if (!this.#releaseDeferred) {
+                await this.release();
+            }
+        } finally {
+            // Closed even when a cleanup threw - the writes it still holds must never reach storage.
+            this.transaction.rollback();
+            this.transaction.dispose();
+        }
+    }
+}
+
+/**
+ * The writes an attempt made to the shared `request` and `useState()` objects. Kept for an attempt whose
+ * outcome stands (committed, or failed and handed to the retry logic), reverted for one that is discarded.
+ */
+interface ContextModifications {
+    request: MutationJournal;
+    state: MutationJournal;
+}
 
 const adaptiveStatisticStateSchema = z.object({
     /** How many requests were handled by the HTTP-only request handler. */
@@ -105,16 +207,17 @@ export interface AdaptivePlaywrightCrawlerContext<
     page: Page;
 
     /**
-     * Wait for an element matching the selector to appear and return a Cheerio object of the first matched element.
-     * Timeout defaults to 5s.
-     */
-    querySelector(selector: string, timeoutMs?: number): Promise<Cheerio<AnyNode>>;
-
-    /**
      * Wait for an element matching the selector to appear and return a Cheerio object of all matched elements.
+     * Throws when nothing matches - in the HTTP-only run, that makes the crawler retry the request in a browser.
      * Timeout defaults to 5s.
      */
     querySelectorAll(selector: string, timeoutMs?: number): Promise<Cheerio<AnyNode>>;
+
+    /**
+     * Like {@apilink AdaptivePlaywrightCrawlerContext.querySelectorAll|`querySelectorAll`}, but returns only the
+     * first match.
+     */
+    querySelectorOne(selector: string, timeoutMs?: number): Promise<Cheerio<AnyNode>>;
 
     /**
      * Wait for an element matching the selector to appear.
@@ -145,10 +248,25 @@ export interface AdaptivePlaywrightCrawlerContext<
      */
     parseWithCheerio(selector?: string, timeoutMs?: number): Promise<CheerioAPI>;
 
-    enqueueLinks(options?: EnqueueLinksOptions): Promise<unknown>;
+    /**
+     * Extracts URLs from the current page, without adding them to the request queue.
+     * In a browser, it first waits for an element matching the selector, with a 5s timeout.
+     */
+    extractLinks(options?: ExtractLinksOptions): Promise<string[]>;
+
+    /**
+     * Extracts URLs from the current page and adds them to the request queue.
+     *
+     * By default, the requests are buffered until the crawler settles on this attempt's result, so the returned
+     * `requestId` of a newly added request is provisional, and nothing is added when the attempt is discarded.
+     */
+    enqueueLinks(options?: EnqueueLinksOptions): Promise<AddRequestsBatchedResult>;
 }
 
-interface AdaptiveHookContext extends Pick<AdaptivePlaywrightCrawlerContext, 'id' | 'session' | 'proxyInfo' | 'log'> {
+interface AdaptiveHookContext extends Pick<
+    AdaptivePlaywrightCrawlerContext,
+    'id' | 'session' | 'proxyInfo' | 'log' | 'extendTimeout'
+> {
     page?: Page;
     request: CrawlingRequest;
     gotoOptions?: PlaywrightGotoOptions;
@@ -161,6 +279,12 @@ type AdaptivePostNavigationHook<ContextExtension = Dictionary<never>> = BrowserH
     ContextExtension
 >;
 
+/** Passed to {@apilink AdaptivePlaywrightCrawlerOptions.resultChecker} and `resultComparator` alongside the results. */
+export interface AdaptiveResultContext {
+    /** The request whose handler produced the results. */
+    request: CrawlingRequest;
+}
+
 export interface AdaptivePlaywrightCrawlerOptions<
     ContextExtension = Dictionary<never>,
     ExtendedContext extends AdaptivePlaywrightCrawlerContext = AdaptivePlaywrightCrawlerContext & ContextExtension,
@@ -169,19 +293,42 @@ export interface AdaptivePlaywrightCrawlerOptions<
         GetUserDataFromRequest<AdaptivePlaywrightCrawlerContext['request']>
     >,
     StatisticStateExtension extends AdaptivePlaywrightCrawlerStatisticState = AdaptivePlaywrightCrawlerStatisticState,
->
-    extends
-        Omit<
-            BasicCrawlerOptions<
-                AdaptivePlaywrightCrawlerContext,
-                ContextExtension,
-                ExtendedContext,
-                Routes,
-                StatisticStateExtension
-            >,
-            'preNavigationHooks' | 'postNavigationHooks'
-        >,
-        Pick<PlaywrightCrawlerOptions, 'launchContext' | 'headless' | 'browserPool' | 'remoteBrowser'> {
+> extends Omit<
+    BasicCrawlerOptions<
+        AdaptivePlaywrightCrawlerContext,
+        ContextExtension,
+        ExtendedContext,
+        Routes,
+        StatisticStateExtension
+    >,
+    'preNavigationHooks' | 'postNavigationHooks' | 'contextPipelineBuilder'
+> {
+    /**
+     * If set to `true`, TLS/SSL certificate errors are ignored in both attempts: see
+     * {@apilink HttpCrawlerOptions.ignoreTlsErrors} for the HTTP-only one, the browser gets Playwright's
+     * `ignoreHTTPSErrors` launch option. Can't be combined with `browserOptions.browserPool`,
+     * `browserOptions.remoteBrowser` or `browserOptions.launchContext.useIncognitoPages`, which don't use the launch options.
+     *
+     * @default false
+     */
+    ignoreTlsErrors?: boolean;
+
+    /** Options of the HTTP-only attempt, forwarded to its {@apilink CheerioCrawler}. */
+    httpOptions?: Pick<CheerioCrawlerOptions, 'additionalMimeTypes'>;
+
+    /** Options of the browser attempt, forwarded to its {@apilink PlaywrightCrawler}. */
+    browserOptions?: Pick<
+        PlaywrightCrawlerOptions,
+        'launchContext' | 'headless' | 'browserPool' | 'remoteBrowser' | 'ignoreIframes'
+    >;
+
+    /**
+     * Timeout for the navigation phase of each attempt, in seconds, shared by the `preNavigationHooks`, the
+     * navigation and the `postNavigationHooks`. Applies to both the HTTP-only and the browser attempt. When not
+     * set, each attempt keeps its own default: 30 seconds for HTTP-only and 60 seconds for the browser.
+     */
+    navigationTimeoutSecs?: number;
+
     /**
      * Async functions that are sequentially evaluated before the navigation. Good for setting additional cookies.
      * The function accepts a subset of the crawling context. If you attempt to access the `page` property during HTTP-only crawling,
@@ -214,7 +361,7 @@ export interface AdaptivePlaywrightCrawlerOptions<
      * If it returns false, the request is retried in a browser.
      * If no callback is specified, every result is considered valid.
      */
-    resultChecker?: (result: StorageTransactionView) => boolean;
+    resultChecker?: (result: StorageTransactionView, context: AdaptiveResultContext) => boolean;
 
     /**
      * An optional callback that decides whether an error thrown during the plain HTTP request handler
@@ -242,6 +389,7 @@ export interface AdaptivePlaywrightCrawlerOptions<
     resultComparator?: (
         resultA: StorageTransactionView,
         resultB: StorageTransactionView,
+        context: AdaptiveResultContext,
     ) => boolean | 'equal' | 'different' | 'inconclusive';
 
     /**
@@ -279,9 +427,9 @@ interface InnerCrawlerLifecycle {
  * ```javascript
  * const crawler = new AdaptivePlaywrightCrawler({
  *     renderingTypeDetectionRatio: 0.1,
- *     async requestHandler({ querySelector, pushData, enqueueLinks, request, log }) {
+ *     async requestHandler({ querySelectorAll, pushData, enqueueLinks, request, log }) {
  *         // This function is called to extract data from a single web page
- *         const $prices = await querySelector('span.price')
+ *         const $prices = await querySelectorAll('span.price')
  *
  *         await pushData({
  *             url: request.url,
@@ -297,8 +445,6 @@ interface InnerCrawlerLifecycle {
  *     'http://www.example.com/page-2',
  * ]);
  * ```
- *
- * @experimental
  */
 export class AdaptivePlaywrightCrawler<
     ContextExtension = Dictionary<never>,
@@ -354,6 +500,8 @@ export class AdaptivePlaywrightCrawler<
         > = {},
     ) {
         const {
+            // Not forwarded to the inner crawlers - an ID may only be held by one live crawler.
+            id,
             requestHandler,
             renderingTypeDetectionRatio = 0.1,
             renderingTypePredictor,
@@ -367,12 +515,11 @@ export class AdaptivePlaywrightCrawler<
             preNavigationHooks = [],
             postNavigationHooks = [],
             extendContext,
-            contextPipelineBuilder,
             transactionalStorage,
-            launchContext,
-            headless,
-            browserPool,
-            remoteBrowser,
+            navigationTimeoutSecs,
+            ignoreTlsErrors = false,
+            httpOptions,
+            browserOptions,
             ...rest
         } = options;
 
@@ -410,8 +557,17 @@ export class AdaptivePlaywrightCrawler<
             );
         }
 
+        const { browserPool, remoteBrowser, launchContext } = browserOptions ?? {};
+        if (ignoreTlsErrors && (browserPool || remoteBrowser || launchContext?.useIncognitoPages)) {
+            throw new Error(
+                'AdaptivePlaywrightCrawler: `ignoreTlsErrors` cannot be combined with `browserPool`, `remoteBrowser` ' +
+                    'or `launchContext.useIncognitoPages` - configure the browser to ignore TLS errors yourself.',
+            );
+        }
+
         super({
             ...rest,
+            id,
             errorHandler,
             failedRequestHandler,
             requestHandler,
@@ -426,7 +582,7 @@ export class AdaptivePlaywrightCrawler<
                     stateExtension:
                         adaptivePlaywrightCrawlerStatisticState as StatisticStateExtensionOptions<StatisticStateExtension>,
                 }),
-            contextPipelineBuilder: contextPipelineBuilder ?? (() => this.buildContextPipeline()),
+            contextPipelineBuilder: () => this.#buildContextPipeline(),
             // The base crawler must not wrap requests in a transaction of its own - this crawler opens
             // one per request handler attempt in `crawlOne` instead, forwarding the write policy of the
             // user-facing option (validated above) to those.
@@ -438,7 +594,7 @@ export class AdaptivePlaywrightCrawler<
         // detection ratio (and its own state), so the option is ignored in that case.
         this.#renderingTypePredictor = OwnedOrInjected.resolve<IRenderingTypePredictor, RenderingTypePredictor>(
             renderingTypePredictor,
-            () => new RenderingTypePredictor({ detectionRatio: renderingTypeDetectionRatio }),
+            () => new RenderingTypePredictor({ detectionRatio: renderingTypeDetectionRatio, id }),
         );
         this.#attemptWritePolicy = {
             requestQueue: 'deferred',
@@ -451,7 +607,8 @@ export class AdaptivePlaywrightCrawler<
         if (resultComparator !== undefined) {
             this.#resultComparator = resultComparator;
         } else if (resultChecker !== undefined) {
-            this.#resultComparator = (resultA, resultB) => this.#resultChecker(resultA) && this.#resultChecker(resultB);
+            this.#resultComparator = (resultA, resultB, context) =>
+                this.#resultChecker(resultA, context) && this.#resultChecker(resultB, context);
         } else {
             this.#resultComparator = (resultA, resultB) => {
                 return (
@@ -473,34 +630,61 @@ export class AdaptivePlaywrightCrawler<
         // each hook's overrides at runtime regardless of the static type.
         const staticCrawler = new CheerioCrawler({
             ...rest,
+            ...httpOptions,
+            ignoreTlsErrors,
             statistics: new Statistics({ persistenceOptions: { enable: false } }),
             preNavigationHooks,
             postNavigationHooks,
             extendContext,
+            navigationTimeoutSecs,
         });
 
         const browserCrawler = new PlaywrightCrawler({
             ...rest,
+            ...browserOptions,
+            ...(ignoreTlsErrors && {
+                launchContext: {
+                    ...launchContext,
+                    launchOptions: { ...launchContext?.launchOptions, ignoreHTTPSErrors: true },
+                },
+            }),
             statistics: new Statistics({ persistenceOptions: { enable: false } }),
             preNavigationHooks: preNavigationHooks as unknown as PlaywrightHook[],
             postNavigationHooks: postNavigationHooks as unknown as PlaywrightHook[],
             extendContext,
-            launchContext,
-            headless,
-            browserPool,
-            remoteBrowser,
+            navigationTimeoutSecs,
         });
 
         this.#staticCrawler = staticCrawler;
         this.#browserCrawler = browserCrawler;
 
-        this.#staticContextPipeline = staticCrawler.contextPipeline.compose(
-            this.adaptCheerioContext.bind(this),
-        ) as unknown as ContextPipeline<CrawlingContext, ExtendedContext>;
+        // Each attempt needs its own deferred cleanups, and they must share the attempt's cleanup stack: resources the
+        // pipeline defers releasing (the page) have to outlive the user's cleanups, which may still use them.
+        const deferredCleanup = ContextPipeline.create<CrawlingContext>().compose((_context, onCleanup) => ({
+            registerDeferredCleanup: (cleanup: () => Promise<unknown>) => {
+                onCleanup(async () => {
+                    try {
+                        await cleanup();
+                    } catch (error) {
+                        this.log.debug('Error in deferred cleanup', { error });
+                    }
+                });
+            },
+        }));
 
-        this.#browserContextPipeline = browserCrawler.contextPipeline.compose(
-            this.adaptPlaywrightContext.bind(this),
-        ) as unknown as ContextPipeline<CrawlingContext, ExtendedContext>;
+        this.#staticContextPipeline = deferredCleanup
+            .chain(staticCrawler.contextPipeline)
+            .compose(this.#adaptCheerioContext.bind(this)) as unknown as ContextPipeline<
+            CrawlingContext,
+            ExtendedContext
+        >;
+
+        this.#browserContextPipeline = deferredCleanup
+            .chain(browserCrawler.contextPipeline)
+            .compose(this.#adaptPlaywrightContext.bind(this)) as unknown as ContextPipeline<
+            CrawlingContext,
+            ExtendedContext
+        >;
     }
 
     protected override async init(): Promise<void> {
@@ -512,11 +696,11 @@ export class AdaptivePlaywrightCrawler<
         return await super.init();
     }
 
-    protected override buildContextPipeline(): ContextPipeline<CrawlingContext, AdaptivePlaywrightCrawlerContext> {
+    #buildContextPipeline(): ContextPipeline<CrawlingContext, AdaptivePlaywrightCrawlerContext> {
         const errorMessage = (prop: string) =>
             `The \`${prop}\` property is not available on the outer context pipeline of AdaptivePlaywrightCrawler - it is provided by the inner (static/browser) pipelines`;
 
-        return super.buildContextPipeline().compose(async ({ request }) => ({
+        return ContextPipeline.create<CrawlingContext>().compose(async ({ request }) => ({
             get request(): LoadedRequest<CrawlingRequest<Dictionary>> {
                 return request as LoadedRequest<CrawlingRequest<Dictionary>>;
             },
@@ -526,11 +710,11 @@ export class AdaptivePlaywrightCrawler<
             get page(): Page {
                 throw new Error(errorMessage('page'));
             },
-            get querySelector(): AdaptivePlaywrightCrawlerContext['querySelector'] {
-                throw new Error(errorMessage('querySelector'));
-            },
             get querySelectorAll(): AdaptivePlaywrightCrawlerContext['querySelectorAll'] {
                 throw new Error(errorMessage('querySelectorAll'));
+            },
+            get querySelectorOne(): AdaptivePlaywrightCrawlerContext['querySelectorOne'] {
+                throw new Error(errorMessage('querySelectorOne'));
             },
             get waitForSelector(): AdaptivePlaywrightCrawlerContext['waitForSelector'] {
                 throw new Error(errorMessage('waitForSelector'));
@@ -538,107 +722,133 @@ export class AdaptivePlaywrightCrawler<
             get parseWithCheerio(): AdaptivePlaywrightCrawlerContext['parseWithCheerio'] {
                 throw new Error(errorMessage('parseWithCheerio'));
             },
+            get extractLinks(): AdaptivePlaywrightCrawlerContext['extractLinks'] {
+                throw new Error(errorMessage('extractLinks'));
+            },
             get enqueueLinks(): AdaptivePlaywrightCrawlerContext['enqueueLinks'] {
                 throw new Error(errorMessage('enqueueLinks'));
             },
         }));
     }
 
-    private async adaptCheerioContext(cheerioContext: CheerioCrawlingContext) {
+    async #adaptCheerioContext(cheerioContext: CheerioCrawlingContext) {
+        const extractLinks = async (options: ExtractLinksOptions = {}) =>
+            extractUrlsFromCheerio(
+                cheerioContext.$,
+                options.selector,
+                options.baseUrl ?? cheerioContext.request.loadedUrl,
+            );
+
         return {
             get page(): Page {
                 throw new Error('Page object was used in HTTP-only request handler');
             },
-            async querySelector(selector: string) {
-                return cheerioContext.$(selector).first();
-            },
-            async querySelectorAll(selector: string) {
-                return cheerioContext.$(selector);
-            },
-            enqueueLinks: async (options: EnqueueLinksOptions = {}) => {
-                const urls = extractUrlsFromCheerio(
-                    cheerioContext.$,
-                    options.selector,
-                    options.baseUrl ?? cheerioContext.request.loadedUrl,
-                );
-                return (await this.enqueueLinks(urls, options, cheerioContext.request)) as unknown as void;
-            },
-            response: cheerioContext.response,
+            extractLinks,
+            enqueueLinks: async (options: EnqueueLinksOptions = {}) =>
+                this.#enqueueLinks(await extractLinks(options), options, cheerioContext.request),
+            // `skipNavigation` keeps the inner throwing getter. The body is already consumed (and decoded to UTF-8).
+            ...(cheerioContext.request.skipNavigation
+                ? {}
+                : { response: new ResponseWithUrl(cheerioContext.body, cheerioContext.response) }),
         };
     }
 
-    private async adaptPlaywrightContext(playwrightContext: PlaywrightCrawlingContext) {
-        // Capture the original response to avoid infinite recursion when the getter is copied to the context
-        const originalResponse = playwrightContext.response;
+    async #adaptPlaywrightContext(playwrightContext: PlaywrightCrawlingContext) {
+        // Capture the original response to avoid infinite recursion when the getter is copied to the context.
+        // The inner getter throws with `skipNavigation` or when navigation produced no response; it then stays.
+        let originalResponse: PlaywrightCrawlingContext['response'] | undefined;
+        try {
+            originalResponse = playwrightContext.response;
+        } catch {}
 
-        return {
-            response: new Response(Uint8Array.from(await originalResponse.body()), {
-                headers: originalResponse.headers(),
+        let response: ResponseWithUrl | undefined;
+        if (originalResponse) {
+            // `headers()` can return repeated headers (e.g. `set-cookie`) joined with `\n`, which `Headers` rejects
+            const headers = new Headers();
+            for (const { name, value } of await originalResponse.headersArray()) {
+                headers.append(name, value);
+            }
+
+            // `body()` throws for redirects, `304` cache hits included, and for responses the page navigated away from
+            const body = await originalResponse
+                .body()
+                .catch(async () => Buffer.from(await playwrightContext.page.content()));
+
+            response = new ResponseWithUrl(Uint8Array.from(body), {
+                headers,
                 status: originalResponse.status(),
                 statusText: originalResponse.statusText(),
-            }),
-            async querySelector(selector: string, timeoutMs = 5000) {
-                const locator = playwrightContext.page.locator(selector).first();
-                await locator.waitFor({ timeout: timeoutMs, state: 'attached' });
-                const $ = await playwrightContext.parseWithCheerio();
+                url: originalResponse.url(),
+            });
+        }
 
-                return $(selector).first() as Cheerio<any>;
-            },
-            async querySelectorAll(selector: string, timeoutMs = 5000) {
-                const locator = playwrightContext.page.locator(selector).first();
-                await locator.waitFor({ timeout: timeoutMs, state: 'attached' });
-                const $ = await playwrightContext.parseWithCheerio();
+        const extractLinks = async (options: ExtractLinksOptions = {}, timeoutMs = 5000) => {
+            // TODO consider using `context.parseWithCheerio` to make this universal and avoid code duplication
+            const selector = options.selector ?? 'a';
+            const locator = playwrightContext.page.locator(selector).first();
+            // Wait for client-rendered links, but like the HTTP side, return nothing when there are none.
+            await locator.waitFor({ timeout: timeoutMs, state: 'attached' }).catch((error: Error) => {
+                if (error.name !== 'TimeoutError') throw error;
+            });
 
-                return $(selector) as Cheerio<any>;
-            },
-            enqueueLinks: async (options: EnqueueLinksOptions = {}, timeoutMs = 5000) => {
-                // TODO consider using `context.parseWithCheerio` to make this universal and avoid code duplication
-                const selector = options.selector ?? 'a';
-                const locator = playwrightContext.page.locator(selector).first();
-                await locator.waitFor({ timeout: timeoutMs, state: 'attached' });
-                const urls = await extractUrlsFromPage(
-                    playwrightContext.page,
-                    selector,
-                    options.baseUrl ?? playwrightContext.request.loadedUrl,
-                );
+            return extractUrlsFromPage(
+                playwrightContext.page,
+                selector,
+                options.baseUrl ?? playwrightContext.request.loadedUrl,
+            );
+        };
 
-                return (await this.enqueueLinks(urls, options, playwrightContext.request)) as unknown as void;
-            },
+        return {
+            ...(response && { response }),
+            extractLinks,
+            enqueueLinks: async (options: EnqueueLinksOptions = {}, timeoutMs = 5000) =>
+                this.#enqueueLinks(await extractLinks(options, timeoutMs), options, playwrightContext.request),
         };
     }
 
     /**
-     * Runs one request handler attempt inside its own {@apilink StorageTransaction}, wrapping the inner
-     * (static or browser) context pipeline. The transaction is pushed to `transactions` *at creation
-     * time, before the `try`* - the `ok: false` branch of the returned {@apilink Result} carries no
-     * result, and failed attempts are routine here. The caller owns the outcome and disposal.
+     * Runs one request handler attempt inside the attempt's {@apilink StorageTransaction}, wrapping the inner
+     * (static or browser) context pipeline. The caller owns the outcome and settles the attempt, including
+     * closing or reverting the {@apilink ContextModifications}.
+     *
+     * `request` defaults to the context's; a detection rerun passes a copy so it sees the request as it
+     * was before the browser attempt.
      */
-    private async crawlOne(
+    async #crawlOne(
         renderingType: RenderingType,
         context: CrawlingContext,
         useStateFunction: (defaultValue?: Dictionary) => Promise<Dictionary>,
-        transactions: StorageTransaction[],
-    ): Promise<Result<StorageTransaction>> {
-        const transaction = createStorageTransaction({
-            policy: this.#attemptWritePolicy,
-            commitTimeoutMillis: this.internalTimeoutMillis,
-        });
-        transactions.push(transaction);
+        attempt: Attempt,
+        request: CrawlingContext['request'] = context.request,
+    ): Promise<AttemptResult> {
+        const { transaction } = attempt;
 
         const logs: LogProxyCall[] = [];
 
-        const deferredCleanup: (() => Promise<unknown>)[] = [];
-
-        const attemptBoundContextHelpers = {
-            useState: useStateFunction,
-            log: this.createLogProxy(context.log, logs),
-            registerDeferredCleanup: (cleanup: () => Promise<unknown>) => deferredCleanup.push(cleanup),
+        const contextModifications: ContextModifications = {
+            request: new MutationJournal(),
+            state: new MutationJournal(),
         };
 
         const subCrawlerContext = Object.defineProperties(
             {},
             Object.getOwnPropertyDescriptors(context),
-        ) as typeof context;
+        ) as typeof context & { [navigationDeadlineKey]?: number };
+
+        const attemptBoundContextHelpers = {
+            request: contextModifications.request.track(request),
+            useState: async (defaultValue?: Dictionary) =>
+                contextModifications.state.track(await useStateFunction(defaultValue)),
+            log: this.#createLogProxy(context.log, logs),
+            // The sub-crawler pipeline keeps this attempt's navigation deadline on `subCrawlerContext`, but the
+            // outer `extendTimeout` only pushes the deadline it finds on `context`, so push this one as well.
+            extendTimeout: (secs: number) => {
+                context.extendTimeout(secs);
+                if (subCrawlerContext[navigationDeadlineKey] !== undefined) {
+                    subCrawlerContext[navigationDeadlineKey] += secs * 1000;
+                }
+            },
+        };
 
         // Mark attempt-bound helpers as non-configurable so they survive the sub-crawler context pipeline
         // (which would otherwise override them with the sub-crawler's own versions, losing the binding).
@@ -647,15 +857,15 @@ export class AdaptivePlaywrightCrawler<
         }
 
         try {
-            // Any failure - middleware or handler - ends up in the `ok: false` branch below.
-            const rethrow = (error: unknown) => {
-                throw error;
-            };
             const callAdaptiveRequestHandler = async () => {
                 if (renderingType === 'static') {
-                    await this.#staticContextPipeline.call(subCrawlerContext, this.requestHandler.bind(this), rethrow);
+                    await attempt.run(this.#staticContextPipeline, subCrawlerContext, this.requestHandler.bind(this));
                 } else if (renderingType === 'clientOnly') {
-                    await this.#browserContextPipeline.call(subCrawlerContext, this.requestHandler.bind(this), rethrow);
+                    await attempt.run(
+                        this.#browserContextPipeline,
+                        subCrawlerContext,
+                        attempt.abandonable(this.requestHandler.bind(this)),
+                    );
                 }
             };
 
@@ -673,11 +883,10 @@ export class AdaptivePlaywrightCrawler<
                 'Request handler timed out',
             );
 
-            return { result: transaction, ok: true, logs };
+            return { ok: true, transaction, contextModifications, logs };
         } catch (error) {
-            return { error, ok: false, logs };
-        } finally {
-            await Promise.all(deferredCleanup.map((cleanup) => cleanup()));
+            attempt.fail(error);
+            return { ok: false, error, transaction, contextModifications, logs };
         }
     }
 
@@ -692,38 +901,61 @@ export class AdaptivePlaywrightCrawler<
             );
         }
 
-        // Every transaction created for this request - up to two, since the static-then-browser
-        // fall-through and the browser-then-detection pair are mutually exclusive. Disposed in the
-        // `finally` below, not earlier: the comparators read the journals after `crawlOne` returns.
-        const transactions: StorageTransaction[] = [];
+        // Settled only in the `finally` below - the comparators read the journals after `crawlOne` returns.
+        const attempts: Attempt[] = [];
+        const startAttempt = () => {
+            const attempt = new Attempt(
+                createStorageTransaction({
+                    policy: this.#attemptWritePolicy,
+                    commitTimeoutMillis: this.internalTimeoutMillis,
+                }),
+            );
+            attempts.push(attempt);
+            return attempt;
+        };
 
         try {
+            // A result the `resultChecker` rejected is as good as a detection saying the page needs a browser - but
+            // only once the browser run has succeeded. A thrown error says nothing about rendering.
+            let resultCheckerRejectedHttpResult = false;
+
             if (renderingTypePrediction.renderingType === 'static' && !shouldDetectRenderingType) {
                 crawlingContext.log.debug(`Running HTTP-only request handler for ${crawlingContext.request.url}`);
                 this.statistics.state.httpOnlyRequestHandlerRuns++;
 
-                const plainHTTPRun = await this.crawlOne(
+                const httpAttempt = startAttempt();
+                const plainHTTPRun = await this.#crawlOne(
                     'static',
                     crawlingContext,
                     crawlingContext.useState,
-                    transactions,
+                    httpAttempt,
                 );
 
-                if (plainHTTPRun.ok && this.#resultChecker(plainHTTPRun.result)) {
+                if (
+                    plainHTTPRun.ok &&
+                    this.#resultChecker(plainHTTPRun.transaction, { request: crawlingContext.request })
+                ) {
                     crawlingContext.log.debug(`HTTP-only request handler succeeded for ${crawlingContext.request.url}`);
-                    plainHTTPRun.logs?.forEach(([log, method, ...args]) => log[method](...(args as [any, any])));
-                    await plainHTTPRun.result.commit();
+                    plainHTTPRun.logs.forEach(([log, method, ...args]) => log[method](...(args as [any, any])));
+                    this.#keepContextModifications(plainHTTPRun.contextModifications);
+                    await plainHTTPRun.transaction.commit();
                     return;
                 }
 
                 // Execution will "fall through" and try running the request handler in a browser
                 if (!plainHTTPRun.ok) {
                     const actualError =
-                        plainHTTPRun.error instanceof RequestHandlerError
+                        plainHTTPRun.error instanceof RequestHandlerError ||
+                        plainHTTPRun.error instanceof ContextPipelineInitializationError
                             ? (plainHTTPRun.error.cause as Error)
                             : (plainHTTPRun.error as Error);
 
-                    if (await this.#shouldPropagateError(actualError, crawlingContext as any)) {
+                    if (
+                        actualError instanceof ContextPipelineInterruptedError ||
+                        (await this.#shouldPropagateError(actualError, crawlingContext as any))
+                    ) {
+                        this.#keepContextModifications(plainHTTPRun.contextModifications);
+                        httpAttempt.exposeToErrorHandlers(crawlingContext);
                         throw actualError;
                     }
 
@@ -731,64 +963,72 @@ export class AdaptivePlaywrightCrawler<
                         actualError,
                         `HTTP-only request handler failed for ${crawlingContext.request.url}`,
                     );
+                    await httpAttempt.release();
                 } else {
                     crawlingContext.log.warning(
                         `HTTP-only request handler returned a suspicious result for ${crawlingContext.request.url}`,
                     );
                     this.statistics.state.renderingTypeMispredictions++;
+                    resultCheckerRejectedHttpResult = true;
                 }
+
+                // The browser attempt starts from the request and state as they were before the rejected one.
+                this.#discardContextModifications(plainHTTPRun.contextModifications, crawlingContext);
             }
 
             crawlingContext.log.debug(`Running browser request handler for ${crawlingContext.request.url}`);
             this.statistics.state.browserRequestHandlerRuns++;
 
-            // Run the request handler in a browser. The copy of the crawler state is kept so that we can perform
-            // a rendering type detection if necessary. Without this measure, the HTTP request handler would run
-            // under different conditions, which could change its behavior. Changes done to the crawler state by
-            // the HTTP request handler will not be committed to the actual storage.
-            const stateTracker = {
-                stateCopy: null,
-                async getLiveState(defaultValue: Dictionary = {}) {
-                    const state = await crawlingContext.useState(defaultValue);
-
-                    if (this.stateCopy === null) {
-                        this.stateCopy = JSON.parse(JSON.stringify(state));
-                    }
-
-                    return state;
-                },
-                async getStateCopy(defaultValue: Dictionary = {}) {
-                    if (this.stateCopy === null) {
-                        return defaultValue;
-                    }
-                    return this.stateCopy;
-                },
-            };
-
-            const browserRun = await this.crawlOne(
+            const browserAttempt = startAttempt();
+            const browserRun = await this.#crawlOne(
                 'clientOnly',
                 crawlingContext,
-                stateTracker.getLiveState.bind(stateTracker),
-                transactions,
+                crawlingContext.useState,
+                browserAttempt,
             );
 
             if (!browserRun.ok) {
+                // A failed browser attempt is handed to the retry logic with its writes - `userData` stashed for the
+                // next attempt must survive.
+                this.#keepContextModifications(browserRun.contextModifications);
+                browserAttempt.exposeToErrorHandlers(crawlingContext);
                 throw browserRun.error;
             }
 
-            browserRun.logs?.forEach(([log, method, ...args]) => log[method](...(args as [any, any])));
-            await browserRun.result.commit();
+            try {
+                browserRun.logs.forEach(([log, method, ...args]) => log[method](...(args as [any, any])));
+                // The `afterStorageCommit` callbacks belong to this attempt, so the detection rerun undoes their
+                // writes too - the journals stay open until they have run.
+                await browserRun.transaction.commit();
+            } finally {
+                this.#keepContextModifications(browserRun.contextModifications);
+            }
+
+            // Past the shutdown fence, `teardown()` has already drained - and possibly torn down the predictor.
+            if (resultCheckerRejectedHttpResult && !this.#shutDown) {
+                this.#storeRenderingType(crawlingContext.request, 'clientOnly');
+            }
 
             if (shouldDetectRenderingType) {
                 const detectionPromise = (async () => {
                     crawlingContext.log.debug(`Detecting rendering type for ${crawlingContext.request.url}`);
                     // The detection attempt's transaction is never committed - its writes exist only for the
-                    // result comparison.
-                    const plainHTTPRun = await this.crawlOne(
+                    // result comparison. It runs on copies of the request and the crawler state with the browser
+                    // attempt's writes undone, so both attempts start from the same conditions, and the copies go
+                    // away with it.
+                    const { request: requestJournal, state: stateJournal } = browserRun.contextModifications;
+                    let stateCopy: Dictionary | undefined;
+                    const plainHTTPRun = await this.#crawlOne(
                         'static',
                         crawlingContext,
-                        stateTracker.getStateCopy.bind(stateTracker),
-                        transactions,
+                        async (defaultValue) =>
+                            (stateCopy ??= stateJournal.undoOnto(
+                                JSON.parse(JSON.stringify(await crawlingContext.useState(defaultValue))),
+                            )),
+                        startAttempt(),
+                        requestJournal.undoOnto(
+                            CrawlingRequest.fromSchema(JSON.parse(JSON.stringify(crawlingContext.request))),
+                        ),
                     );
 
                     const detectionResult: RenderingType | undefined = (() => {
@@ -796,7 +1036,13 @@ export class AdaptivePlaywrightCrawler<
                             return 'clientOnly';
                         }
 
-                        const comparisonResult = this.#resultComparator(plainHTTPRun.result, browserRun.result);
+                        const comparisonResult = this.#resultComparator(
+                            plainHTTPRun.transaction,
+                            browserRun.transaction,
+                            {
+                                request: crawlingContext.request,
+                            },
+                        );
                         if (comparisonResult === true || comparisonResult === 'equal') {
                             return 'static';
                         }
@@ -813,39 +1059,56 @@ export class AdaptivePlaywrightCrawler<
                     );
 
                     if (detectionResult !== undefined) {
-                        // Deliberately not awaited: a predictor that persists asynchronously gets to keep
-                        // batching its writes, and the drain below catches whatever is still pending.
-                        const stored = this.#renderingTypePredictor.value.storeResult(
-                            crawlingContext.request,
-                            detectionResult,
-                        );
-
-                        if (stored !== undefined) {
-                            // Nothing downstream awaits this, so a failed write would otherwise be silent.
-                            void this.#trackDetection(
-                                Promise.resolve(stored).catch((error) =>
-                                    this.log.exception(
-                                        error as Error,
-                                        `Failed to store the rendering type detection result for ${crawlingContext.request.url}`,
-                                    ),
-                                ),
-                            );
-                        }
+                        this.#storeRenderingType(crawlingContext.request, detectionResult);
                     }
                 })();
 
                 await this.#trackDetection(detectionPromise);
             }
         } finally {
-            // A still-open transaction here belongs to a discarded attempt - roll it back, then release.
-            for (const transaction of transactions) {
-                transaction.rollback();
-                transaction.dispose();
-            }
+            await Promise.all(attempts.map(async (attempt) => attempt.settle()));
         }
     }
 
-    private async enqueueLinks(
+    #keepContextModifications(modifications: ContextModifications): void {
+        modifications.request.close();
+        modifications.state.close();
+    }
+
+    #discardContextModifications(modifications: ContextModifications, { request, log }: CrawlingContext): void {
+        // Nothing else writes to a request while its handler runs, so a conflict means a write that bypassed
+        // the context (e.g. through a stashed reference) - it stays, but it is not what the retry logic expects.
+        modifications.request.revert({
+            onConflict: (key) =>
+                log.warning(`Request ${request.url}: '${String(key)}' was modified outside the request handler`),
+        });
+        // The state is shared with concurrent handlers; a conflict is one of them having written the same
+        // property meanwhile. Their value wins, and this attempt's write stays with it.
+        modifications.state.revert({
+            onConflict: (key) =>
+                log.debug(`Crawler state '${String(key)}' was changed concurrently; keeping the newer value`),
+        });
+    }
+
+    #storeRenderingType(request: CrawlingContext['request'], renderingType: RenderingType): void {
+        // Deliberately not awaited: a predictor that persists asynchronously gets to keep batching its writes,
+        // and `drainRenderingDetections()` catches whatever is still pending.
+        const stored = this.#renderingTypePredictor.value.storeResult(request, renderingType);
+
+        if (stored !== undefined) {
+            // Nothing downstream awaits this, so a failed write would otherwise be silent.
+            void this.#trackDetection(
+                Promise.resolve(stored).catch((error) =>
+                    this.log.exception(
+                        error as Error,
+                        `Failed to store the rendering type detection result for ${request.url}`,
+                    ),
+                ),
+            );
+        }
+    }
+
+    async #enqueueLinks(
         urls: readonly string[],
         options: EnqueueLinksOptions,
         request: RestrictedCrawlingContext['request'],
@@ -868,7 +1131,7 @@ export class AdaptivePlaywrightCrawler<
         });
     }
 
-    private createLogProxy(log: CrawleeLogger, logs: LogProxyCall[]) {
+    #createLogProxy(log: CrawleeLogger, logs: LogProxyCall[]) {
         return new Proxy(log, {
             get(target: CrawleeLogger, propertyName: (typeof proxyLogMethods)[number]) {
                 if (proxyLogMethods.includes(propertyName)) {
