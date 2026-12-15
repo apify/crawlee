@@ -98,13 +98,12 @@ function getNextVersion() {
     return `${version}-${preid}.${lastPrereleaseNumber + 1}`;
 }
 
-// optionalDependencies too, otherwise `workspace:^` on @crawlee/impit-client publishes as a floating `^` range
+// always exact, `lerna version` rewrites the internal deps to `^` ranges
 function pinInternalDeps(pkgJson: any, version: string): void {
     for (const deps of [pkgJson.dependencies, pkgJson.optionalDependencies]) {
         for (const dep of Object.keys(deps ?? {})) {
             if ((dep.startsWith('@crawlee/') && dep !== '@crawlee/fs-storage-native') || dep === 'crawlee') {
-                const prefix = deps[dep].startsWith('^') ? '^' : '';
-                deps[dep] = prefix + version;
+                deps[dep] = version;
             }
         }
     }
