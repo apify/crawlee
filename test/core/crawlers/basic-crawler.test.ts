@@ -3485,6 +3485,84 @@ describe('BasicCrawler', () => {
             ]);
         });
 
+        test('does not inherit fetch automatic Content-Type from crawled string payload', async () => {
+            const captured: { method: string; contentType: string | null; body: string }[] = [];
+
+            const crawler = new BasicCrawler({
+                maxRequestRetries: 0,
+                httpClient: {
+                    async sendRequest(request: globalThis.Request) {
+                        captured.push({
+                            method: request.method,
+                            contentType: request.headers.get('content-type'),
+                            body: request.body ? await text(request.body) : '',
+                        });
+                        return new Response('ok');
+                    },
+                },
+                async requestHandler({ sendRequest }) {
+                    await sendRequest({ json: { foo: 'bar' } });
+                    await sendRequest({ form: { foo: 'bar' } });
+                    await sendRequest({ method: 'GET' });
+                    await sendRequest({ method: 'HEAD' });
+                    await sendRequest();
+                },
+            });
+
+            const stats = await crawler.run([{ url, method: 'POST', payload: 'plain text' }]);
+
+            expect(stats.requestsFailed).toBe(0);
+            expect(captured).toEqual([
+                { method: 'POST', contentType: 'application/json', body: '{"foo":"bar"}' },
+                { method: 'POST', contentType: 'application/x-www-form-urlencoded', body: 'foo=bar' },
+                { method: 'GET', contentType: null, body: '' },
+                { method: 'HEAD', contentType: null, body: '' },
+                { method: 'POST', contentType: 'text/plain;charset=UTF-8', body: 'plain text' },
+            ]);
+        });
+
+        test('preserves explicit Content-Type from crawled request headers unless overridden', async () => {
+            const captured: { method: string; contentType: string | null; body: string }[] = [];
+
+            const crawler = new BasicCrawler({
+                maxRequestRetries: 0,
+                httpClient: {
+                    async sendRequest(request: globalThis.Request) {
+                        captured.push({
+                            method: request.method,
+                            contentType: request.headers.get('content-type'),
+                            body: request.body ? await text(request.body) : '',
+                        });
+                        return new Response('ok');
+                    },
+                },
+                async requestHandler({ sendRequest }) {
+                    await sendRequest({ json: { foo: 'bar' } });
+                    await sendRequest({
+                        json: { foo: 'bar' },
+                        headers: { 'content-type': 'application/merge-patch+json' },
+                    });
+                    await sendRequest();
+                },
+            });
+
+            const stats = await crawler.run([
+                {
+                    url,
+                    method: 'POST',
+                    headers: { 'content-type': 'application/vnd.api+json' },
+                    payload: '{"a":1}',
+                },
+            ]);
+
+            expect(stats.requestsFailed).toBe(0);
+            expect(captured).toEqual([
+                { method: 'POST', contentType: 'application/vnd.api+json', body: '{"foo":"bar"}' },
+                { method: 'POST', contentType: 'application/merge-patch+json', body: '{"foo":"bar"}' },
+                { method: 'POST', contentType: 'application/vnd.api+json', body: '{"a":1}' },
+            ]);
+        });
+
         test('forwards timeout, signal and cookieJar from the request options to the http client', async () => {
             const captured: { timeoutMillis?: number; signal?: AbortSignal; cookieJar?: unknown }[] = [];
             const { signal } = new AbortController();
@@ -5354,6 +5432,48 @@ describe('BasicCrawler', () => {
             await crawler.run([`http://${HOSTNAME}:${port}/`]);
 
             expect(caught).toBeInstanceOf(RequestValidationError);
+        });
+
+        test('a label set through the add options or `userData.label` is validated against its own schema', async () => {
+            const router = Router.create({
+                DETAIL: z.object({ id: z.string() }),
+                [defaultRoute]: z.object({ page: z.number().optional() }),
+            });
+            router.addHandler('DETAIL', async () => {});
+            router.addDefaultHandler(async () => {});
+            const crawler = new BasicCrawler({ requestHandler: router });
+
+            // The `label` option (also used by `enqueueLinks`) and a source's `userData.label` both end up
+            // in `userData`, and the request is routed by it.
+            await crawler.addRequests(['https://example.com/a'], { label: 'DETAIL', userData: { id: 'a' } });
+            await crawler.addRequests([{ url: 'https://example.com/b', userData: { label: 'DETAIL', id: 'b' } }]);
+
+            const queue = await crawler.getRequestQueue();
+            expect((await queue.fetchNextRequest())?.userData).toMatchObject({ label: 'DETAIL', id: 'a' });
+            expect((await queue.fetchNextRequest())?.userData).toMatchObject({ label: 'DETAIL', id: 'b' });
+
+            await expect(
+                crawler.addRequests([{ url: 'https://example.com/c', userData: { label: 'DETAIL', id: 123 } }]),
+            ).rejects.toThrow(RequestValidationError);
+        });
+
+        test('a request added with the `label` option reaches its handler when a default-route schema is set', async () => {
+            const router = Router.create({
+                DETAIL: z.object({ id: z.string() }),
+                [defaultRoute]: z.object({ page: z.number().optional() }),
+            });
+            const handled: string[] = [];
+            router.addDefaultHandler(async ({ request, addRequests }) => {
+                handled.push(`default ${request.url}`);
+                await addRequests(['https://example.com/detail'], { label: 'DETAIL', userData: { id: 'ok' } });
+            });
+            router.addHandler('DETAIL', async ({ request }) => {
+                handled.push(`DETAIL ${request.url} ${request.userData.id}`);
+            });
+
+            await new BasicCrawler({ requestHandler: router }).run(['https://example.com/start']);
+
+            expect(handled).toEqual(['default https://example.com/start', 'DETAIL https://example.com/detail ok']);
         });
 
         test('requests with a label that has no registered schema are not validated', async () => {

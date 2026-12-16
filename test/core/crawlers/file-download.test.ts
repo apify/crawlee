@@ -80,6 +80,10 @@ beforeAll(async () => {
         res.end();
     });
 
+    app.get('/redirect-to-file', (_req, res) => {
+        res.redirect(302, '/file?size=16&seed=789');
+    });
+
     server = await startExpressAppPromise(app, 0);
     url = `http://localhost:${(server.address() as AddressInfo).port}`;
 
@@ -151,6 +155,24 @@ test('requestHandler receives response', async () => {
     const stats = await crawler.run([fileUrl]);
 
     expect(stats.requestsFailed).toBe(0);
+});
+
+test('keeps the requested URL and sets loadedUrl to the redirect target', async () => {
+    const redirectUrl = new URL('/redirect-to-file', url).toString();
+    const fileUrl = new URL('/file?size=16&seed=789', url).toString();
+    const requests: { url: string; loadedUrl: string }[] = [];
+
+    const crawler = new FileDownload({
+        maxRequestRetries: 0,
+        requestHandler: async ({ request }) => {
+            requests.push({ url: request.url, loadedUrl: request.loadedUrl });
+        },
+    });
+
+    const stats = await crawler.run([redirectUrl]);
+
+    expect(stats.requestsFailed).toBe(0);
+    expect(requests).toEqual([{ url: redirectUrl, loadedUrl: fileUrl }]);
 });
 
 test('crawler waits for the stream to be consumed', async () => {
