@@ -23,7 +23,7 @@ jobs:
                     node-version: 26
                     package-manager-cache: false
 
-            -   uses: apify/actions/pnpm-install@v1.16.0
+            -   uses: apify/actions/pnpm-install@v1.17.0
 
             -   name: Build & deploy docs
                 run: |
@@ -57,7 +57,7 @@ jobs:
 
             -   name: Get Docs Deployer token
                 id: app-token
-                uses: apify/actions/get-github-app-token@v1.16.0
+                uses: apify/actions/get-github-app-token@v1.17.0
                 with:
                     app: apify-docs-deployer
                     repositories: apify-docs-private
