@@ -16,9 +16,9 @@ View the source of the JavaScript edition of Quotes to Scrape and you'll find an
 
 ## Start a local Moli browser
 
-We tested on Apple Silicon with Node.js `24.22.0`, Moli `1.1.30`, Crawlee `4.0.0`, and Playwright `1.65.1`. Crawlee v4 requires Node.js 22.15 or later. Its `remoteBrowser` option lets the crawler use a browser you start separately, as the [remote browser guide](https://crawlee.dev/js/docs/guides/remote-browser) explains.
+Crawlee v4 requires Node.js 22.15 or later. Its `remoteBrowser` option lets the crawler use a browser you start separately, as the [remote browser guide](https://crawlee.dev/js/docs/guides/remote-browser) explains.
 
-Download the archive for your system from the [Moli 1.1.30 release](https://github.com/lexmount/moli/releases/tag/v1.1.30), extract it, and put the `moli` executable on your `PATH`. The release has builds for macOS, Linux, and Windows on both ARM64 and x86_64. On Apple Silicon, use `moli-aarch64-apple-darwin.tar.gz`. In one terminal, start Moli and leave it running.
+Download the archive for your system from the [latest release](https://github.com/lexmount/moli/releases/latest), extract it, and put the `moli` executable on your `PATH`. The release has builds for macOS, Linux, and Windows on both ARM64 and x86_64. On Apple Silicon, use `moli-aarch64-apple-darwin.tar.gz`. In one terminal, start Moli and leave it running.
 
 ```sh
 moli --version
@@ -27,14 +27,14 @@ moli serve --host 127.0.0.1 --port 19222 --layout --resource
 
 If your network requires an outbound HTTP proxy, set `PROXY_URL` to its address and append `--http-proxy "$PROXY_URL"` to the `moli serve` command. The proxy carries only the pages Moli loads. Crawlee still connects to Moli directly, and `--host` should stay `127.0.0.1`, because anyone who can reach the CDP port can control the browser.
 
-In a second terminal, check that `/json/version` reports `Moli-Version` as `1.1.30`. Then create the project. Playwright will connect to the browser you just started over CDP.
+In a second terminal, check that `/json/version` responds with a `Moli-Version` field. Then create the project. Playwright will connect to the browser you just started over CDP.
 
 ```sh
 curl -fsS http://127.0.0.1:19222/json/version
 node --version
 mkdir moli-crawlee && cd moli-crawlee
 npm init -y
-PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --save-exact crawlee@4.0.0 playwright@1.65.1
+PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install crawlee playwright
 ```
 
 ## Read the quotes and queue a fourth page
