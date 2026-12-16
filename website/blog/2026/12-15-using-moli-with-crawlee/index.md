@@ -93,8 +93,6 @@ node -e "for (const r of require('./run-2.json')) console.log(r.url, r.quotes.le
 
 Both runs returned four records with zero retries. The table shows the second run. Retry counts and completion order can vary. In the JSON, the JavaScript page has the title `Quotes to Scrape` and its first quote has `Albert Einstein` in the `author` field. Seeing the tag URL in the same file confirms that the request added during the crawl was processed. Stop Moli with Ctrl+C in the first terminal when you're done.
 
-## How much memory does Moli use?
+## Before you switch
 
-Moli runs as a single process, while Chrome starts a tree of them. Lexbench-Headless-Browser, Lexmount's public browser benchmark, measures memory as PSS (proportional set size) across each browser's whole process tree, so memory shared between processes is counted once. In its August 2026 resource run, over 557 CDP and web-platform tasks that every engine completed, Moli's median peak memory per task was 92 MiB and Chrome's was 697 MiB. The [resource card](https://github.com/lexmount/Lexbench-Headless-Browser/blob/main/docs/reports/resource-card-20260812.md) lists the method and the full data.
-
-The same benchmark shows the trade-off. Across 1,308 automation tasks, Moli passed 81.9% and Chrome passed 99.8%, according to the [five-engine report](https://github.com/lexmount/Lexbench-Headless-Browser/blob/kitesurf-eval/docs/reports/five-engine-report-20260813.md). Both runs predate Moli 1.1.30, and neither counts the memory of Crawlee's own Node.js process. Before you move a crawler to Moli, run it against the sites you scrape and compare the results and memory use with Chrome.
+Moli is built for a small memory footprint. The Moli team publishes its methodology and results, including compatibility rates against Chrome, in [Lexbench-Headless-Browser](https://github.com/lexmount/Lexbench-Headless-Browser). Moli doesn't yet handle every page Chrome does, so try it on the sites you crawl and compare the output and memory use with your current setup before switching.
