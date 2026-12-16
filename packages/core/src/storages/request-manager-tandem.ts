@@ -32,18 +32,23 @@ export class RequestManagerTandem implements IRequestManager {
      */
     #expectedRequestProcessingSecs?: number;
 
+    #onTransferError?: (error: Error) => void;
+
     /**
      * @param requestLoader The read-only loader to read requests from first.
      * @param requestManager The writable manager to transfer requests into and enqueue new ones. May be passed as a
      *  factory function so that the tandem can be constructed synchronously and the manager opened lazily on first use
      *  (e.g. a lazily-opened default {@apilink RequestQueue}).
+     * @param options.onTransferError Called with the error when a request could not be transferred and was dropped.
      */
     constructor(
         requestLoader: IRequestLoader,
         requestManager: IRequestManager | (() => IRequestManager | Promise<IRequestManager>),
+        options: { onTransferError?: (error: Error) => void } = {},
     ) {
         this.#log = serviceLocator.getLogger().child({ prefix: 'RequestManagerTandem' });
         this.#requestLoader = requestLoader;
+        this.#onTransferError = options.onTransferError;
 
         if (typeof requestManager === 'function') {
             this.#requestManagerFactory = requestManager;
@@ -97,6 +102,7 @@ export class RequestManagerTandem implements IRequestManager {
                 'Adding request from the RequestLoader to the RequestManager failed, the request has been dropped.',
                 { url: request.url, uniqueKey: request.uniqueKey },
             );
+            this.#onTransferError?.(error as Error);
             return false;
         } finally {
             // Mark it as handled so that the request doesn't get stuck in the `inProgress` state in the loader.
