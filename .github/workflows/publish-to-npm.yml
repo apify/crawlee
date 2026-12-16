@@ -43,7 +43,7 @@ jobs:
             # Pushes the git tag of RC releases.
             - name: Get Open Source Release Bot token
               id: app-token
-              uses: apify/actions/get-github-app-token@v1.16.0
+              uses: apify/actions/get-github-app-token@v1.17.0
               with:
                   app: apify-open-source-release-bot
                   permissions: |
@@ -83,7 +83,7 @@ jobs:
                   restore-keys: |
                       turbo-${{ github.job }}-${{ github.ref_name }}-
 
-            - uses: apify/actions/pnpm-install@v1.16.0
+            - uses: apify/actions/pnpm-install@v1.17.0
 
             - name: Build packages
               run: pnpm ci:build
