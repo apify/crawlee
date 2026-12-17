@@ -182,7 +182,37 @@ describe.each([
             expect(browserPool.hasFreeBrowserSlot()).toBe(true);
         });
 
+        test('should not hang a sweep that reached a browser whose launch then failed', async () => {
+            let sweep: Promise<void> | undefined;
+            await browserPool.destroy();
+            browserPool = new BrowserPool({
+                browserPlugins: [plugin],
+                closeInactiveBrowserAfterSecs: 2,
+                retireInactiveBrowserAfterSecs: 2,
+                preLaunchHooks: [
+                    async () => {
+                        browserPool.retireAllBrowsers();
+                        sweep = browserPool['closeInactiveRetiredBrowsers']();
+                        throw new Error('pre-launch failed');
+                    },
+                ],
+            });
+
+            await expect(browserPool.newPage()).rejects.toThrow('pre-launch failed');
+
+            const settled = await Promise.race([sweep!.then(() => true), sleep(1000).then(() => false)]);
+            expect(settled).toBe(true);
+        });
+
         test('should close a browser that finished launching after the timeout', async () => {
+            await browserPool.destroy();
+            browserPool = new BrowserPool({
+                browserPlugins: [plugin],
+                maxOpenBrowsers: 1,
+                closeInactiveBrowserAfterSecs: 2,
+                retireInactiveBrowserAfterSecs: 2,
+            });
+
             const createController = plugin.createController.bind(plugin);
             let controller: BrowserController | undefined;
             vitest.spyOn(plugin, 'createController').mockImplementationOnce(() => {

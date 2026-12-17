@@ -940,6 +940,9 @@ export class BrowserPool<
         const closedBrowserIds: string[] = [];
 
         for (const controller of this.retiredBrowserControllers) {
+            // `close()` would wait for a browser that a failed launch never assigns
+            if (!controller.isActive) continue;
+
             const millisSinceLastPageOpened = Date.now() - controller.lastPageOpenedAt;
             const isBrowserIdle = millisSinceLastPageOpened >= this.#closeInactiveBrowserAfterMillis;
             const isBrowserEmpty = controller.activePages === 0;
