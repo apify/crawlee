@@ -4,7 +4,7 @@ import type { Server } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 
-import { Statistics } from '@crawlee/basic';
+import { Statistics, ThrottlingRequestManager } from '@crawlee/basic';
 import {
     BaseCrawleeLogger,
     Configuration,
@@ -16,7 +16,7 @@ import {
     MemoryStorageBackend,
     serviceLocator,
 } from '@crawlee/core';
-import { BaseHttpClient, FetchHttpClient } from '@crawlee/http-client';
+import { BaseHttpClient, FetchHttpClient, ResponseWithUrl } from '@crawlee/http-client';
 import type {
     AdaptivePlaywrightCrawlerContext,
     AdaptivePlaywrightCrawlerOptions,
@@ -304,6 +304,319 @@ describe('AdaptivePlaywrightCrawler', () => {
 
             // Check if only one item was added to the dataset
             expect((await Dataset.getData()).items).toEqual([{ heading: 'Heading' }]);
+        });
+
+        describe('static detection failure handling', () => {
+            const makeHttpClient = (respond: () => Promise<Response>) =>
+                Object.assign(Object.create(BaseHttpClient.prototype) as BaseHttpClient, {
+                    sendRequest: vi.fn(respond),
+                });
+
+            const makeStatusResponse = (status: number, body = '') =>
+                new ResponseWithUrl(body, {
+                    url: `http://${HOSTNAME}:${port}/static`,
+                    status,
+                    headers: { 'content-type': 'text/html; charset=utf-8' },
+                });
+
+            test.each([
+                [
+                    'connection reset',
+                    () => {
+                        throw new Error('read ECONNRESET');
+                    },
+                    [],
+                ],
+                [
+                    'connection refused',
+                    () => {
+                        throw new Error('connect ECONNREFUSED 127.0.0.1:80');
+                    },
+                    [],
+                ],
+                [
+                    'generic fetch failure',
+                    () => {
+                        throw new TypeError('fetch failed');
+                    },
+                    [],
+                ],
+                [
+                    'proxy error',
+                    () => {
+                        throw new Error('Proxy responded with 502 - Bad Gateway');
+                    },
+                    [],
+                ],
+                [
+                    'http client timeout',
+                    () => {
+                        class TimeoutError extends Error {}
+                        throw new TimeoutError('Request timeout (1000 ms) exceeded.');
+                    },
+                    [],
+                ],
+                ['blocked 403 status code', async () => makeStatusResponse(403), ['clientOnly']],
+                ['429 without throttling request manager', async () => makeStatusResponse(429), ['clientOnly']],
+                ['server error 500 status code', async () => makeStatusResponse(500, 'oops'), ['clientOnly']],
+                [
+                    'blocked selector when retryOnBlocked is enabled',
+                    async () =>
+                        makeStatusResponse(
+                            200,
+                            '<html><body><div id="turnstile-wrapper"><iframe src="https://challenges.cloudflare.com/turnstile"></iframe></div></body></html>',
+                        ),
+                    ['clientOnly'],
+                ],
+            ] as const)('%s', async (_label, outcome, expectedStored) => {
+                const renderingTypePredictor = makeRiggedRenderingTypePredictor({
+                    detectionProbabilityRecommendation: 1,
+                    renderingType: 'clientOnly',
+                });
+                const httpClient = makeHttpClient(async () => outcome());
+
+                const crawler = await makeOneshotCrawler(
+                    {
+                        renderingTypePredictor,
+                        httpClient,
+                        retryOnBlocked: true,
+                        requestHandler: async ({ pushData }) => {
+                            await pushData({ ok: true });
+                        },
+                    },
+                    [`http://${HOSTNAME}:${port}/static`],
+                );
+
+                await crawler.run();
+
+                expect(httpClient.sendRequest).toHaveBeenCalledOnce();
+                expect(renderingTypePredictor.storeResult.mock.calls.map((call) => call[1])).toEqual(expectedStored);
+            });
+
+            test('429 recorded by ThrottlingRequestManager is not stored', async () => {
+                const renderingTypePredictor = makeRiggedRenderingTypePredictor({
+                    detectionProbabilityRecommendation: 1,
+                    renderingType: 'clientOnly',
+                });
+                const httpClient = makeHttpClient(async () => makeStatusResponse(429));
+                const requestManager = new ThrottlingRequestManager({
+                    inner: await RequestQueue.open(),
+                    domains: [HOSTNAME],
+                });
+
+                const crawler = new AdaptivePlaywrightCrawler({
+                    id: 'adaptive-crawler-throttled-429',
+                    maxConcurrency: 1,
+                    maxRequestRetries: 0,
+                    maxRequestsPerCrawl: 1,
+                    requestManager,
+                    httpClient,
+                    renderingTypePredictor,
+                    requestHandler: async ({ pushData }) => {
+                        await pushData({ ok: true });
+                    },
+                });
+                crawlersToDestroy.push(crawler);
+
+                await crawler.addRequests([`http://${HOSTNAME}:${port}/static`]);
+                await crawler.run();
+
+                expect(httpClient.sendRequest).toHaveBeenCalledOnce();
+                expect(renderingTypePredictor.storeResult).not.toHaveBeenCalled();
+            });
+
+            test('additionalHttpErrorStatusCodes failure is stored as clientOnly', async () => {
+                const renderingTypePredictor = makeRiggedRenderingTypePredictor({
+                    detectionProbabilityRecommendation: 1,
+                    renderingType: 'clientOnly',
+                });
+                const httpClient = makeHttpClient(async () => makeStatusResponse(404, 'Not found'));
+
+                const crawler = await makeOneshotCrawler(
+                    {
+                        renderingTypePredictor,
+                        httpClient,
+                        additionalHttpErrorStatusCodes: [404],
+                        requestHandler: async ({ pushData }) => {
+                            await pushData({ ok: true });
+                        },
+                    },
+                    [`http://${HOSTNAME}:${port}/static`],
+                );
+
+                await crawler.run();
+
+                expect(httpClient.sendRequest).toHaveBeenCalledOnce();
+                expect(renderingTypePredictor.storeResult.mock.calls.map((call) => call[1])).toEqual(['clientOnly']);
+            });
+
+            test('navigation timeout during static detection is not stored', async () => {
+                const renderingTypePredictor = makeRiggedRenderingTypePredictor({
+                    detectionProbabilityRecommendation: 1,
+                    renderingType: 'clientOnly',
+                });
+                const httpClient = makeHttpClient(async () => {
+                    await sleep(1500);
+                    return makeStatusResponse(200, '<html><body>ok</body></html>');
+                });
+
+                const crawler = await makeOneshotCrawler(
+                    {
+                        renderingTypePredictor,
+                        httpClient,
+                        navigationTimeoutSecs: 0.2,
+                        requestHandler: async ({ pushData }) => {
+                            await pushData({ ok: true });
+                        },
+                    },
+                    [`http://${HOSTNAME}:${port}/static`],
+                );
+
+                await crawler.run();
+
+                expect(httpClient.sendRequest).toHaveBeenCalledOnce();
+                expect(renderingTypePredictor.storeResult).not.toHaveBeenCalled();
+            });
+
+            test('static request handler timeout during detection is not stored', async () => {
+                const renderingTypePredictor = makeRiggedRenderingTypePredictor({
+                    detectionProbabilityRecommendation: 1,
+                    renderingType: 'clientOnly',
+                });
+                let handlerCalls = 0;
+                const router = createAdaptivePlaywrightRouter();
+                router.addDefaultHandler(async ({ pushData }) => {
+                    handlerCalls++;
+                    if (handlerCalls === 2) {
+                        await sleep(1500);
+                    }
+                    await pushData({ ok: true });
+                });
+                vi.spyOn(router, 'getTimeoutSecs').mockImplementation(() => (handlerCalls === 0 ? 10 : 0.2));
+
+                const crawler = await makeOneshotCrawler(
+                    {
+                        renderingTypePredictor,
+                        requestHandlerTimeoutSecs: 10,
+                        requestHandler: router,
+                    },
+                    [`http://${HOSTNAME}:${port}/static`],
+                );
+
+                await crawler.run();
+
+                expect(handlerCalls).toBe(2);
+                expect(renderingTypePredictor.storeResult).not.toHaveBeenCalled();
+            });
+
+            test('preNavigationHook failing without accessing browser context is not stored', async () => {
+                const renderingTypePredictor = makeRiggedRenderingTypePredictor({
+                    detectionProbabilityRecommendation: 1,
+                    renderingType: 'clientOnly',
+                });
+                let hookCalls = 0;
+
+                const crawler = await makeOneshotCrawler(
+                    {
+                        renderingTypePredictor,
+                        preNavigationHooks: [
+                            async () => {
+                                hookCalls++;
+                                if (hookCalls === 2) {
+                                    throw new Error('Transient hook setup failure');
+                                }
+                            },
+                        ],
+                        requestHandler: async ({ pushData }) => {
+                            await pushData({ ok: true });
+                        },
+                    },
+                    [`http://${HOSTNAME}:${port}/static`],
+                );
+
+                await crawler.run();
+
+                expect(hookCalls).toBe(2);
+                expect(renderingTypePredictor.storeResult).not.toHaveBeenCalled();
+            });
+
+            test('static handler error is stored as clientOnly', async () => {
+                const renderingTypePredictor = makeRiggedRenderingTypePredictor({
+                    detectionProbabilityRecommendation: 1,
+                    renderingType: 'clientOnly',
+                });
+
+                const crawler = await makeOneshotCrawler(
+                    {
+                        renderingTypePredictor,
+                        requestHandler: async (context) => {
+                            try {
+                                void context.page;
+                            } catch {
+                                throw new Error('Element not found in static content');
+                            }
+                            await context.pushData({ ok: true });
+                        },
+                    },
+                    [`http://${HOSTNAME}:${port}/static`],
+                );
+
+                await crawler.run();
+
+                expect(renderingTypePredictor.storeResult.mock.calls.map((call) => call[1])).toEqual(['clientOnly']);
+            });
+
+            test('preNavigationHook accessing page is stored as clientOnly', async () => {
+                const renderingTypePredictor = makeRiggedRenderingTypePredictor({
+                    detectionProbabilityRecommendation: 1,
+                    renderingType: 'clientOnly',
+                });
+
+                const crawler = await makeOneshotCrawler(
+                    {
+                        renderingTypePredictor,
+                        preNavigationHooks: [
+                            async (context) => {
+                                void context.page!.url();
+                            },
+                        ],
+                        requestHandler: async ({ pushData }) => {
+                            await pushData({ ok: true });
+                        },
+                    },
+                    [`http://${HOSTNAME}:${port}/static`],
+                );
+
+                await crawler.run();
+
+                expect(renderingTypePredictor.storeResult.mock.calls.map((call) => call[1])).toEqual(['clientOnly']);
+            });
+
+            test('postNavigationHook accessing page is stored as clientOnly', async () => {
+                const renderingTypePredictor = makeRiggedRenderingTypePredictor({
+                    detectionProbabilityRecommendation: 1,
+                    renderingType: 'clientOnly',
+                });
+
+                const crawler = await makeOneshotCrawler(
+                    {
+                        renderingTypePredictor,
+                        postNavigationHooks: [
+                            async (context) => {
+                                void context.page!.url();
+                            },
+                        ],
+                        requestHandler: async ({ pushData }) => {
+                            await pushData({ ok: true });
+                        },
+                    },
+                    [`http://${HOSTNAME}:${port}/static`],
+                );
+
+                await crawler.run();
+
+                expect(renderingTypePredictor.storeResult.mock.calls.map((call) => call[1])).toEqual(['clientOnly']);
+            });
         });
     });
 

@@ -45,6 +45,19 @@ import { addTimeoutToPromise, storage, TimeoutError, tryCancel } from '@apify/ti
 
 import { extractCharsetFromHtmlBytes, parseContentTypeFromResponse } from './utils.js';
 
+/** @internal */
+export class HttpStatusCodeError extends Error {
+    constructor(
+        readonly statusCode: number,
+        message: string,
+    ) {
+        super(message);
+    }
+}
+
+/** @internal */
+export class ProxyError extends SessionError {}
+
 /**
  * Default mime types, which HttpScraper supports.
  */
@@ -759,7 +772,7 @@ export class HttpCrawler<
             }
 
             if (this.isProxyError(e as Error)) {
-                throw new SessionError(this.getMessageFromError(e as Error));
+                throw new ProxyError(this.getMessageFromError(e as Error));
             } else {
                 throw e;
             }
@@ -787,15 +800,15 @@ export class HttpCrawler<
                 const errorResponse = JSON.parse(body);
                 let { message } = errorResponse;
                 if (!message) message = util.inspect(errorResponse, { depth: 1, maxArrayLength: 10 });
-                throw new Error(`${status} - ${message}`);
+                throw new HttpStatusCodeError(status, `${status} - ${message}`);
             }
 
             if (this.additionalHttpErrorStatusCodes.has(status)) {
-                throw new Error(`${status} - Error status code was set by user.`);
+                throw new HttpStatusCodeError(status, `${status} - Error status code was set by user.`);
             }
 
             // It's not a JSON, so it's probably some text. Get the first 100 chars of it.
-            throw new Error(`${status} - Internal Server Error: ${body.slice(0, 100)}`);
+            throw new HttpStatusCodeError(status, `${status} - Internal Server Error: ${body.slice(0, 100)}`);
         }
 
         if (HTML_AND_XML_MIME_TYPES.includes(type) && !charset && !this.#forceResponseEncoding) {
@@ -922,7 +935,7 @@ export class HttpCrawler<
      */
     #handleRequestTimeout(session: ISession) {
         session.markBad();
-        throw new Error(`Request timed out after ${this.#navigationTimeoutMillis / 1000} seconds.`);
+        throw new TimeoutError(`Request timed out after ${this.#navigationTimeoutMillis / 1000} seconds.`);
     }
 
     #abortDownloadOfBody(request: CrawlingRequest, response: Response) {

@@ -26,7 +26,7 @@ import {
 } from '@crawlee/basic';
 import { CrawlingRequest, extractUrlsFromPage } from '@crawlee/browser';
 import type { CheerioCrawlerOptions, CheerioCrawlingContext } from '@crawlee/cheerio';
-import { CheerioCrawler } from '@crawlee/cheerio';
+import { CheerioCrawler, HttpStatusCodeError, ProxyError } from '@crawlee/cheerio';
 import { ResponseWithUrl } from '@crawlee/http-client';
 import type {
     AddRequestsBatchedResult,
@@ -35,7 +35,13 @@ import type {
     StorageTransactionView,
     StorageWritePolicy,
 } from '@crawlee/core';
-import { createStorageTransaction, EnqueueStrategy, OwnedOrInjected } from '@crawlee/core';
+import {
+    createStorageTransaction,
+    EnqueueStrategy,
+    OwnedOrInjected,
+    SessionError,
+    SessionRetiredError,
+} from '@crawlee/core';
 import type { Dictionary, Awaitable } from '@crawlee/types';
 import { extractUrlsFromCheerio, MutationJournal, parseArgument } from '@crawlee/utils/internal';
 import { type Cheerio, type CheerioAPI } from 'cheerio';
@@ -43,7 +49,7 @@ import type { AnyNode } from 'domhandler';
 import type { Page } from 'playwright';
 import { z } from 'zod';
 
-import { addTimeoutToPromise } from '@apify/timeout';
+import { addTimeoutToPromise, TimeoutError } from '@apify/timeout';
 
 import type {
     PlaywrightCrawlerOptions,
@@ -57,6 +63,33 @@ import {
     type RenderingType,
     RenderingTypePredictor,
 } from './utils/rendering-type-prediction.js';
+
+class AdaptiveContextError extends Error {}
+
+/**
+ * Tells whether a failed static detection attempt says nothing about whether the page needs a browser.
+ *
+ * Fetch failures, timeouts, proxy errors, and 429s paced by a `ThrottlingRequestManager` are inconclusive.
+ * Blocks (`SessionError` other than proxy/connection or session-retirement errors), error status codes
+ * (`HttpStatusCodeError`), hooks accessing browser-only context (`AdaptiveContextError`), and handler errors
+ * (`RequestHandlerError`) still count as `clientOnly`.
+ */
+function isInconclusiveStaticFailure(error: unknown): boolean {
+    if (error instanceof TimeoutError || error instanceof ContextPipelineCleanupError) {
+        return true;
+    }
+
+    if (error instanceof ContextPipelineInitializationError) {
+        const { cause } = error;
+        if (cause instanceof SessionError) {
+            return cause instanceof ProxyError || cause instanceof SessionRetiredError;
+        }
+
+        return !(cause instanceof HttpStatusCodeError || cause instanceof AdaptiveContextError);
+    }
+
+    return false;
+}
 
 /**
  * Everything one request handler attempt produced. Present whether or not the attempt succeeded - the
@@ -705,28 +738,28 @@ export class AdaptivePlaywrightCrawler<
                 return request as LoadedRequest<CrawlingRequest<Dictionary>>;
             },
             get response(): Response {
-                throw new Error(errorMessage('response'));
+                throw new AdaptiveContextError(errorMessage('response'));
             },
             get page(): Page {
-                throw new Error(errorMessage('page'));
+                throw new AdaptiveContextError(errorMessage('page'));
             },
             get querySelectorAll(): AdaptivePlaywrightCrawlerContext['querySelectorAll'] {
-                throw new Error(errorMessage('querySelectorAll'));
+                throw new AdaptiveContextError(errorMessage('querySelectorAll'));
             },
             get querySelectorOne(): AdaptivePlaywrightCrawlerContext['querySelectorOne'] {
-                throw new Error(errorMessage('querySelectorOne'));
+                throw new AdaptiveContextError(errorMessage('querySelectorOne'));
             },
             get waitForSelector(): AdaptivePlaywrightCrawlerContext['waitForSelector'] {
-                throw new Error(errorMessage('waitForSelector'));
+                throw new AdaptiveContextError(errorMessage('waitForSelector'));
             },
             get parseWithCheerio(): AdaptivePlaywrightCrawlerContext['parseWithCheerio'] {
-                throw new Error(errorMessage('parseWithCheerio'));
+                throw new AdaptiveContextError(errorMessage('parseWithCheerio'));
             },
             get extractLinks(): AdaptivePlaywrightCrawlerContext['extractLinks'] {
-                throw new Error(errorMessage('extractLinks'));
+                throw new AdaptiveContextError(errorMessage('extractLinks'));
             },
             get enqueueLinks(): AdaptivePlaywrightCrawlerContext['enqueueLinks'] {
-                throw new Error(errorMessage('enqueueLinks'));
+                throw new AdaptiveContextError(errorMessage('enqueueLinks'));
             },
         }));
     }
@@ -741,7 +774,7 @@ export class AdaptivePlaywrightCrawler<
 
         return {
             get page(): Page {
-                throw new Error('Page object was used in HTTP-only request handler');
+                throw new AdaptiveContextError('Page object was used in HTTP-only request handler');
             },
             extractLinks,
             enqueueLinks: async (options: EnqueueLinksOptions = {}) =>
@@ -1033,7 +1066,7 @@ export class AdaptivePlaywrightCrawler<
 
                     const detectionResult: RenderingType | undefined = (() => {
                         if (!plainHTTPRun.ok) {
-                            return 'clientOnly';
+                            return isInconclusiveStaticFailure(plainHTTPRun.error) ? undefined : 'clientOnly';
                         }
 
                         const comparisonResult = this.#resultComparator(
@@ -1054,9 +1087,16 @@ export class AdaptivePlaywrightCrawler<
                         return undefined;
                     })();
 
-                    crawlingContext.log.debug(
-                        `Detected rendering type ${detectionResult} for ${crawlingContext.request.url}`,
-                    );
+                    if (!plainHTTPRun.ok && detectionResult === undefined) {
+                        crawlingContext.log.debug(
+                            `Static crawler failed during rendering type detection for ${crawlingContext.request.url}; skipping predictor update`,
+                            { error: plainHTTPRun.error },
+                        );
+                    } else {
+                        crawlingContext.log.debug(
+                            `Detected rendering type ${detectionResult} for ${crawlingContext.request.url}`,
+                        );
+                    }
 
                     if (detectionResult !== undefined) {
                         this.#storeRenderingType(crawlingContext.request, detectionResult);
