@@ -797,10 +797,28 @@ export class HttpCrawler<
             // Errors are often sent as JSON, so attempt to parse them,
             // despite Accept header being set to text/html.
             if (type === APPLICATION_JSON_MIME_TYPE) {
-                const errorResponse = JSON.parse(body);
-                let { message } = errorResponse;
-                if (!message) message = util.inspect(errorResponse, { depth: 1, maxArrayLength: 10 });
-                throw new HttpStatusCodeError(status, `${status} - ${message}`);
+                let errorResponse: unknown;
+                let parsed = false;
+                try {
+                    errorResponse = JSON.parse(body);
+                    parsed = true;
+                } catch {
+                    // Fall back to the non-JSON error handling below.
+                }
+
+                if (parsed) {
+                    let message: string | undefined;
+                    if (errorResponse !== null && typeof errorResponse === 'object' && 'message' in errorResponse) {
+                        const candidate = (errorResponse as { message?: unknown }).message;
+                        if (typeof candidate === 'string' && candidate.length > 0) {
+                            message = candidate;
+                        } else if (typeof candidate === 'number' || typeof candidate === 'boolean') {
+                            message = String(candidate);
+                        }
+                    }
+                    message ??= util.inspect(errorResponse, { depth: 1, maxArrayLength: 10 });
+                    throw new HttpStatusCodeError(status, `${status} - ${message}`);
+                }
             }
 
             if (this.additionalHttpErrorStatusCodes.has(status)) {

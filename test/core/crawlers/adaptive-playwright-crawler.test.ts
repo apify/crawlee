@@ -312,11 +312,11 @@ describe('AdaptivePlaywrightCrawler', () => {
                     sendRequest: vi.fn(respond),
                 });
 
-            const makeStatusResponse = (status: number, body = '') =>
+            const makeStatusResponse = (status: number, body = '', contentType = 'text/html; charset=utf-8') =>
                 new ResponseWithUrl(body, {
                     url: `http://${HOSTNAME}:${port}/static`,
                     status,
-                    headers: { 'content-type': 'text/html; charset=utf-8' },
+                    headers: { 'content-type': contentType },
                 });
 
             test.each([
@@ -359,6 +359,21 @@ describe('AdaptivePlaywrightCrawler', () => {
                 ['blocked 403 status code', async () => makeStatusResponse(403), ['clientOnly']],
                 ['429 without throttling request manager', async () => makeStatusResponse(429), ['clientOnly']],
                 ['server error 500 status code', async () => makeStatusResponse(500, 'oops'), ['clientOnly']],
+                [
+                    'server error 500 with empty JSON body',
+                    async () => makeStatusResponse(500, '', 'application/json'),
+                    ['clientOnly'],
+                ],
+                [
+                    'server error 500 with malformed JSON body',
+                    async () => makeStatusResponse(500, '{invalid', 'application/json'),
+                    ['clientOnly'],
+                ],
+                [
+                    'server error 500 with JSON null body',
+                    async () => makeStatusResponse(500, 'null', 'application/json'),
+                    ['clientOnly'],
+                ],
                 [
                     'blocked selector when retryOnBlocked is enabled',
                     async () =>
