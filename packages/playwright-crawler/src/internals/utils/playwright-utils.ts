@@ -286,10 +286,14 @@ export async function gotoExtended(
 
             try {
                 // Playwright ignores `Referer` in the route overrides.
-                return await page.goto(url, { referer: customHeaders.referer, ...gotoOptions });
-            } finally {
+                const response = await page.goto(url, { referer: customHeaders.referer, ...gotoOptions });
                 // Throws when the page is already closed.
                 await page.unroute('**/*', addHeaders).catch(() => {});
+                return response;
+            } catch (error) {
+                // Only disable the handler, `page.unroute()` would hang in Chromium if the server did not respond.
+                wasCalled = true;
+                throw error;
             }
         }
     }

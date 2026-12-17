@@ -427,6 +427,35 @@ describe('playwrightUtils', () => {
         }
     }, 60_000);
 
+    test('gotoExtended() times out when the server does not respond to a request with headers', async () => {
+        const received: Record<string, IncomingHttpHeaders> = {};
+        const stallingServer = createServer((req, res) => {
+            received[req.url!] = req.headers;
+            if (req.url !== '/stall') res.end();
+        });
+        await new Promise<void>((resolve) => stallingServer.listen(0, resolve));
+        const origin = `http://localhost:${(stallingServer.address() as AddressInfo).port}`;
+        const browser = await chromium.launch({ headless: true });
+
+        try {
+            const page = await browser.newPage();
+            const stalled = new Request({ url: `${origin}/stall`, headers: { 'X-Custom': 'foo' } });
+            await expect(playwrightUtils.gotoExtended(page, stalled, { timeout: 500 })).rejects.toThrow(
+                /Timeout 500ms/,
+            );
+
+            // The page stays usable, and the headers of the failed request are not sent again.
+            const next = new Request({ url: `${origin}/next`, headers: { 'X-Other': 'bar' } });
+            await playwrightUtils.gotoExtended(page, next);
+            expect(received['/next']).toMatchObject({ 'x-other': 'bar' });
+            expect(received['/next']['x-custom']).toBeUndefined();
+        } finally {
+            stallingServer.closeAllConnections?.();
+            stallingServer.close();
+            await browser.close();
+        }
+    }, 20_000);
+
     test('gotoExtended() rejects invalid headers instead of hanging', async () => {
         const browser = await chromium.launch({ headless: true });
 
