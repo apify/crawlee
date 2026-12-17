@@ -556,6 +556,24 @@ describe('puppeteerUtils', () => {
             }
         }, 60_000);
 
+        test('gotoExtended() fails right away on headers refused by the browser', async () => {
+            const browser = await launchPuppeteer(launchContext);
+
+            try {
+                const page = await browser.newPage();
+                const request = new Request({
+                    url: `${serverAddress}/special/getDebug`,
+                    headers: { 'Content-Length': '5' },
+                });
+
+                await expect(puppeteerUtils.gotoExtended(page, request, { timeout: 5_000 })).rejects.toThrow(
+                    /net::ERR_/,
+                );
+            } finally {
+                await browser.close();
+            }
+        }, 60_000);
+
         test('gotoExtended() rejects invalid headers instead of hanging', async () => {
             const browser = await launchPuppeteer(launchContext);
 

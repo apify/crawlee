@@ -597,7 +597,13 @@ async function overrideNavigationHeaders(client: CDPSession, headers: Record<str
         const isNavigation = isMainFrame && networkId === navigationId;
         client
             .send('Fetch.continueRequest', { requestId, headers: isNavigation ? overrides : undefined })
-            .catch((error) => log.debug('Error while overriding navigation headers', { error }));
+            .catch(async (error) => {
+                log.debug('Error while overriding navigation headers', { error });
+                // Chrome refuses some headers, e.g. `Host`. The request would stay paused until the navigation timeout.
+                await client.send('Fetch.failRequest', { requestId, errorReason: 'Failed' });
+            })
+            // Throws when the page is already closed.
+            .catch(() => {});
     });
 
     await client.send('Fetch.enable', { patterns: [{ resourceType: 'Document' }] });
