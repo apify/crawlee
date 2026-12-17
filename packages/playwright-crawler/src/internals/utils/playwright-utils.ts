@@ -259,11 +259,16 @@ export async function gotoExtended(
             return [name.toLowerCase(), `${value}`];
         });
         const browserHeaders = Object.fromEntries(entries.filter(([name]) => BROWSER_HEADERS_REGEX.test(name)));
-        const customHeaders = Object.fromEntries(entries.filter(([name]) => !BROWSER_HEADERS_REGEX.test(name)));
+        // Playwright ignores `Referer` in the route overrides.
+        const { referer, ...customHeaders } = Object.fromEntries(
+            entries.filter(([name]) => !BROWSER_HEADERS_REGEX.test(name)),
+        );
 
         if (!isEmpty(browserHeaders)) {
             await page.setExtraHTTPHeaders(browserHeaders);
         }
+
+        if (referer) gotoOptions = { referer, ...gotoOptions };
 
         if (!isEmpty(customHeaders)) {
             let wasCalled = false;
@@ -279,8 +284,7 @@ export async function gotoExtended(
             await page.route('**/*', addHeaders);
 
             try {
-                // Playwright ignores `Referer` in the route overrides.
-                return await page.goto(url, { referer: customHeaders.referer, ...gotoOptions });
+                return await page.goto(url, gotoOptions);
             } finally {
                 // Only disable the handler, `page.unroute()` hangs in Chromium while another navigation is pending.
                 wasCalled = true;

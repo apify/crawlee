@@ -563,7 +563,7 @@ export async function gotoExtended(
 
             if (method !== 'GET') overrides.method = method;
             if (payload) overrides.postData = payload;
-            if (!isEmpty(headers)) overrides.headers = headers;
+            if (!isEmpty(headers)) overrides.headers = isEmpty(customHeaders) ? headers : customHeaders;
             await removeInterceptRequestHandler(page, interceptRequestHandler);
             await interceptedRequest.continue(overrides);
 
@@ -581,11 +581,12 @@ export async function gotoExtended(
  * so it does not clash with the request interception enabled by the user via `page.setRequestInterception()`.
  */
 async function overrideNavigationHeaders(client: CDPSession, headers: Record<string, string>): Promise<void> {
-    const { frameTree } = await client.send('Page.getFrameTree');
+    // `Page.getFrameTree` hangs when the previous navigation timed out. The target and its main frame share the same ID.
+    const { targetInfo } = await client.send('Target.getTargetInfo');
     let navigationId: string | undefined;
 
     client.on('Fetch.requestPaused', ({ requestId, networkId, frameId, request }) => {
-        const isMainFrame = frameId === frameTree.frame.id;
+        const isMainFrame = frameId === targetInfo.targetId;
         if (isMainFrame) navigationId ??= networkId;
 
         const overrides = Object.entries(request.headers)
