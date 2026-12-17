@@ -422,11 +422,13 @@ describe('playwrightUtils', () => {
         }
     }, 60_000);
 
-    test('gotoExtended() times out when the server does not respond to a request with headers', async () => {
+    test('gotoExtended() with headers does not hang on stalled navigations', async () => {
         const received: Record<string, IncomingHttpHeaders> = {};
         const stallingServer = createServer((req, res) => {
             received[req.url!] = req.headers;
-            if (req.url !== '/stall') res.end();
+            if (req.url === '/stall') return;
+            res.setHeader('content-type', 'text/html');
+            res.end(req.url === '/interstitial' ? '<script>onload = () => { location.href = "/stall"; }</script>' : '');
         });
         await new Promise<void>((resolve) => stallingServer.listen(0, resolve));
         const origin = `http://localhost:${(stallingServer.address() as AddressInfo).port}`;
@@ -444,6 +446,12 @@ describe('playwrightUtils', () => {
             await playwrightUtils.gotoExtended(page, next);
             expect(received['/next']).toMatchObject({ 'x-other': 'bar' });
             expect(received['/next']['x-custom']).toBeUndefined();
+
+            // The page starts another navigation on its own, which never finishes.
+            const interstitial = new Request({ url: `${origin}/interstitial`, headers: { 'X-Custom': 'foo' } });
+            const response = await playwrightUtils.gotoExtended(await browser.newPage(), interstitial);
+            expect(response!.status()).toBe(200);
+            expect(received['/interstitial']).toMatchObject({ 'x-custom': 'foo' });
         } finally {
             stallingServer.closeAllConnections?.();
             stallingServer.close();

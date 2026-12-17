@@ -190,10 +190,10 @@ export interface DirectNavigationOptions {
  * are set via `page.setExtraHTTPHeaders()`, so they replace the headers you set with it before.
  *
  * Custom headers are not sent when the page reloads itself, or when a service worker of the website handles the navigation.
- * The HTTP cache is disabled until the navigation finishes.
+ * The HTTP cache is disabled for the page.
  *
- * Playwright ignores some of the headers here, e.g. `Origin`, `DNT`, `Sec-Fetch-*` or `Cookie`. For cookies, use
- * `browserContext.addCookies()` instead (`PlaywrightCrawler` does that automatically).
+ * Playwright ignores some of the headers here, e.g. `Origin`, `DNT`, `Accept-Encoding`, `Sec-Fetch-*` or `Cookie`.
+ * For cookies, use `browserContext.addCookies()` instead (`PlaywrightCrawler` does that automatically).
  *
  * @param page Playwright [`Page`](https://playwright.dev/docs/api/class-page) object.
  * @param request
@@ -280,14 +280,10 @@ export async function gotoExtended(
 
             try {
                 // Playwright ignores `Referer` in the route overrides.
-                const response = await page.goto(url, { referer: customHeaders.referer, ...gotoOptions });
-                // Throws when the page is already closed.
-                await page.unroute('**/*', addHeaders).catch(() => {});
-                return response;
-            } catch (error) {
-                // Only disable the handler, `page.unroute()` would hang in Chromium if the server did not respond.
+                return await page.goto(url, { referer: customHeaders.referer, ...gotoOptions });
+            } finally {
+                // Only disable the handler, `page.unroute()` hangs in Chromium while another navigation is pending.
                 wasCalled = true;
-                throw error;
             }
         }
     }
