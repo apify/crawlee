@@ -477,6 +477,55 @@ describe('puppeteerUtils', () => {
             }
         }, 60_000);
 
+        test('gotoExtended() sends GET headers after a timed out navigation', async () => {
+            const stuckServer = createServer((req, res) => {
+                if (req.url !== '/stuck') res.end(String(req.headers['x-custom']));
+            });
+            await new Promise<void>((resolve) => stuckServer.listen(0, resolve));
+            const { port: stuckPort } = stuckServer.address() as AddressInfo;
+            const browser = await launchPuppeteer(launchContext);
+
+            try {
+                const page = await browser.newPage();
+                await expect(page.goto(`http://localhost:${stuckPort}/stuck`, { timeout: 1_000 })).rejects.toThrow(
+                    /timeout/i,
+                );
+
+                const request = new Request({
+                    url: `http://localhost:${stuckPort}/page`,
+                    headers: { 'X-Custom': 'foo' },
+                });
+                const response = await puppeteerUtils.gotoExtended(page, request, { timeout: 5_000 });
+                expect(await response!.text()).toBe('foo');
+            } finally {
+                await browser.close();
+                stuckServer.close();
+            }
+        }, 20_000);
+
+        test('gotoExtended() keeps browser cookies for GET requests without CDP', async () => {
+            const browser = await launchPuppeteer(launchContext);
+
+            try {
+                const page = await browser.newPage();
+                await page.setCookie({ name: 'auth', value: 'ok', url: serverAddress });
+                // Firefox does not support CDP.
+                page.createCDPSession = async () => {
+                    throw new Error('Not supported');
+                };
+                const request = new Request({
+                    url: `${serverAddress}/special/getDebug`,
+                    headers: { 'X-Custom': 'foo', 'User-Agent': 'Demo UA', Cookie: 'lang=cs' },
+                });
+
+                const response = await puppeteerUtils.gotoExtended(page, request);
+                const { headers } = JSON.parse(await response!.text());
+                expect(headers).toMatchObject({ 'x-custom': 'foo', 'user-agent': 'Demo UA', cookie: 'auth=ok' });
+            } finally {
+                await browser.close();
+            }
+        }, 60_000);
+
         test('gotoExtended() fails right away on headers refused by the browser', async () => {
             const browser = await launchPuppeteer(launchContext);
 

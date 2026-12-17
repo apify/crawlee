@@ -464,6 +464,26 @@ describe('playwrightUtils', () => {
         }
     }, 20_000);
 
+    test('gotoExtended() does not intercept requests when only the Referer header is set', async () => {
+        const browser = await launchPlaywright(launchContext);
+
+        try {
+            const page = await browser.newPage();
+            const routeSpy = vitest.spyOn(page, 'route');
+            const request = new Request({
+                url: `${serverAddress}/special/getDebug`,
+                headers: { Referer: 'http://referer.example/' },
+            });
+
+            const response = await playwrightUtils.gotoExtended(page, request);
+            const { headers } = JSON.parse(await response!.text());
+            expect(headers.referer).toBe('http://referer.example/');
+            expect(routeSpy).not.toBeCalled();
+        } finally {
+            await browser.close();
+        }
+    }, 60_000);
+
     test('gotoExtended() rejects invalid headers instead of hanging', async () => {
         const browser = await chromium.launch({ headless: true });
 
