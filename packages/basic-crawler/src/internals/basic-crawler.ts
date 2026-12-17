@@ -801,13 +801,17 @@ export class BasicCrawler<Context extends CrawlingContext = BasicCrawlingContext
 
         if (options.requestQueue) {
             this._configureRequestQueue(options.requestQueue);
-        } else if (
-            this.requestManager instanceof RequestManagerTandem &&
-            // eslint-disable-next-line dot-notation
-            this.requestManager['requestQueue'] instanceof RequestProvider
-        ) {
-            // eslint-disable-next-line dot-notation
-            this._configureRequestQueue(this.requestManager['requestQueue']);
+        } else {
+            // Handle both RequestManagerTandem and direct RequestQueue passed as requestManager
+            const queue =
+                this.requestManager instanceof RequestManagerTandem
+                    ? // eslint-disable-next-line dot-notation
+                      this.requestManager['requestQueue']
+                    : this.requestManager;
+
+            if (queue instanceof RequestProvider) {
+                this._configureRequestQueue(queue);
+            }
         }
 
         this.maxRequestsPerCrawl = maxRequestsPerCrawl;

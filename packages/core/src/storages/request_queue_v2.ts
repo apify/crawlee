@@ -25,6 +25,16 @@ const RECENTLY_HANDLED_CACHE_SIZE = 1000;
 
 const LIST_AND_LOCK_HEAD_LIMIT = 25;
 
+/**
+ * A buffered head lock may be prolonged for at most this many lock periods after
+ * it was first acquired, after which it is released so other clients can pick it
+ * up. Without the cap a single slow consumer would hold the whole buffered head
+ * forever while the rest of the pool idles. Matches the per-call lease cap of
+ * `2 * lockSecs` used by the storage clients.
+ * @internal
+ */
+const BUFFERED_LOCK_LEASE_LIMIT = 2;
+
 const QUEUE_HEAD_REFILL_THRESHOLD = 1;
 
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
@@ -107,6 +117,8 @@ export class RequestQueue extends RequestProvider {
     private inFlightHydrations = new Set<Promise<unknown>>();
     private prolongHeadLocksTimeout?: NodeJS.Timeout;
     private queueHeadLocksExpiresAt = new Map<string, number>();
+    /** When each buffered head lock was originally acquired (client clock), used to cap its lease. */
+    private queueHeadLocksAcquiredAt = new Map<string, number>();
     private isDropped = false;
     private queueHasLockedRequests: boolean | undefined = undefined;
     private shouldCheckForForefrontRequests = false;
@@ -213,7 +225,9 @@ export class RequestQueue extends RequestProvider {
             }
 
             const previousExpiresAt = this.queueHeadLocksExpiresAt.get(nextRequestId);
+            const previousAcquiredAt = this.queueHeadLocksAcquiredAt.get(nextRequestId);
             this.queueHeadLocksExpiresAt.delete(nextRequestId);
+            this.queueHeadLocksAcquiredAt.delete(nextRequestId);
             if (this.queueHeadIds.length() === 0) {
                 this._clearProlongHeadLocksTimeout();
             }
@@ -244,6 +258,10 @@ export class RequestQueue extends RequestProvider {
                 const expiresAt = outcome.clientExpiresAt ?? previousExpiresAt;
                 if (expiresAt !== undefined) {
                     this.queueHeadLocksExpiresAt.set(nextRequestId, expiresAt);
+                }
+                // Restore acquisition time if present, otherwise use now (first re-buffer)
+                if (previousAcquiredAt !== undefined) {
+                    this.queueHeadLocksAcquiredAt.set(nextRequestId, previousAcquiredAt);
                 }
                 this._scheduleProlongHeadLocks(true);
                 return null;
@@ -550,11 +568,23 @@ export class RequestQueue extends RequestProvider {
 
         const now = Date.now();
         const halfLockMs = (this.requestLockSecs * 1000) / 2;
+        const maxLeaseMs = BUFFERED_LOCK_LEASE_LIMIT * this.requestLockSecs * 1000;
         const idsToProlong: string[] = [];
 
         for (const [id, expiresAt] of this.queueHeadLocksExpiresAt) {
             if (!this.queueHeadIds.get(id)) {
                 this.queueHeadLocksExpiresAt.delete(id);
+                this.queueHeadLocksAcquiredAt.delete(id);
+                continue;
+            }
+
+            // Do not prolong buffered locks forever - a slow consumer would otherwise sit on the
+            // whole head while other clients idle with `queueHasLockedRequests`. Locks past the
+            // lease cap simply expire; on the next dequeue they are skipped as lost and re-listed.
+            const acquiredAt = this.queueHeadLocksAcquiredAt.get(id);
+            if (acquiredAt !== undefined && now - acquiredAt >= maxLeaseMs) {
+                this.queueHeadLocksExpiresAt.delete(id);
+                this.queueHeadLocksAcquiredAt.delete(id);
                 continue;
             }
 
@@ -687,11 +717,13 @@ export class RequestQueue extends RequestProvider {
         for (const id of headIdBuffer) {
             this.queueHeadIds.add(id, id, false);
             this.queueHeadLocksExpiresAt.set(id, defaultLockExpiresAt);
+            this.queueHeadLocksAcquiredAt.set(id, lockStartedAt);
         }
 
         for (const id of forefrontHeadIdBuffer) {
             this.queueHeadIds.add(id, id, true);
             this.queueHeadLocksExpiresAt.set(id, defaultLockExpiresAt);
+            this.queueHeadLocksAcquiredAt.set(id, lockStartedAt);
         }
 
         // Unlock and forget requests that would make the local queue head grow over the limit
