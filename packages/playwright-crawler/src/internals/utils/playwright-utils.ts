@@ -19,6 +19,7 @@
  */
 
 import { readFile } from 'node:fs/promises';
+import { validateHeaderName, validateHeaderValue } from 'node:http';
 import vm from 'node:vm';
 
 import {
@@ -50,6 +51,9 @@ const jqueryPath = require.resolve('jquery');
 
 const MAX_INJECT_FILE_CACHE_SIZE = 10;
 const DEFAULT_BLOCK_REQUEST_URL_PATTERNS = ['.css', '.jpg', '.jpeg', '.png', '.svg', '.gif', '.woff', '.pdf', '.zip'];
+
+// These identify the browser, so they need to be consistent for everything the page loads.
+const BROWSER_HEADERS_REGEX = /^(user-agent|accept-language|sec-ch-ua.*)$/;
 
 export interface InjectFileOptions {
     /**
@@ -181,6 +185,16 @@ export interface DirectNavigationOptions {
  * *NOTE:* In recent versions of Playwright using requests other than GET, overriding headers and adding payloads disables
  * browser cache which degrades performance.
  *
+ * Custom headers are sent only with the navigation request (including its redirects), not with the requests made by the page.
+ * The exceptions are `User-Agent`, `Accept-Language` and `Sec-CH-UA*`, which apply to the whole page for GET requests. They
+ * are set via `page.setExtraHTTPHeaders()`, so they replace the headers you set with it before.
+ *
+ * Custom headers are not sent when the page reloads itself, or when a service worker of the website handles the navigation.
+ * The HTTP cache is disabled for the page.
+ *
+ * Playwright ignores some of the headers here, e.g. `Origin`, `DNT`, `Accept-Encoding`, `Sec-Fetch-*` or `Cookie`.
+ * For cookies, use `browserContext.addCookies()` instead (`PlaywrightCrawler` does that automatically).
+ *
  * @param page Playwright [`Page`](https://playwright.dev/docs/api/class-page) object.
  * @param request
  * @param [gotoOptions] Custom options for `page.goto()`.
@@ -204,6 +218,8 @@ export async function gotoExtended(
 
     const { url, method, headers, payload } = request;
     const isEmpty = (o?: object) => !o || Object.keys(o).length === 0;
+    const isMainNavigation = (route: Route) =>
+        route.request().isNavigationRequest() && route.request().frame() === page.mainFrame();
 
     if (method !== 'GET' || payload) {
         // This is not deprecated, we use it to log only once.
@@ -216,7 +232,7 @@ export async function gotoExtended(
             try {
                 // We want to ensure that this won't get executed again in a case that there is a subsequent request
                 // for example for some asset file link from main HTML.
-                if (wasCalled) {
+                if (wasCalled || !isMainNavigation(route)) {
                     return await route.continue();
                 }
 
@@ -236,7 +252,44 @@ export async function gotoExtended(
 
         await page.route('**/*', interceptRequestHandler);
     } else if (!isEmpty(headers)) {
-        await page.setExtraHTTPHeaders(headers!);
+        // Throws on invalid headers, which would otherwise leave the intercepted navigation hanging.
+        const entries = Object.entries(headers!).map(([name, value]) => {
+            validateHeaderName(name);
+            validateHeaderValue(name, value);
+            return [name.toLowerCase(), `${value}`];
+        });
+        const browserHeaders = Object.fromEntries(entries.filter(([name]) => BROWSER_HEADERS_REGEX.test(name)));
+        // Playwright ignores `Referer` in the route overrides.
+        const { referer, ...customHeaders } = Object.fromEntries(
+            entries.filter(([name]) => !BROWSER_HEADERS_REGEX.test(name)),
+        );
+
+        if (!isEmpty(browserHeaders)) {
+            await page.setExtraHTTPHeaders(browserHeaders);
+        }
+
+        if (referer) gotoOptions = { referer, ...gotoOptions };
+
+        if (!isEmpty(customHeaders)) {
+            let wasCalled = false;
+            const addHeaders = async (route: Route) => {
+                const isNavigation = !wasCalled && isMainNavigation(route);
+                wasCalled ||= isNavigation;
+                // `fallback()` instead of `continue()`, so the routes registered by the user are still respected.
+                await route
+                    .fallback(isNavigation ? { headers: { ...route.request().headers(), ...customHeaders } } : {})
+                    .catch((error) => log.debug('Error inside request interceptor', { error }));
+            };
+
+            await page.route('**/*', addHeaders);
+
+            try {
+                return await page.goto(url, gotoOptions);
+            } finally {
+                // Only disable the handler, `page.unroute()` hangs in Chromium while another navigation is pending.
+                wasCalled = true;
+            }
+        }
     }
 
     return page.goto(url, gotoOptions);

@@ -1,4 +1,6 @@
-import type { Server } from 'node:http';
+import type { IncomingHttpHeaders, Server } from 'node:http';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 
 import { KeyValueStore, launchPuppeteer, puppeteerUtils, Request } from '@crawlee/puppeteer';
@@ -472,6 +474,170 @@ describe('puppeteerUtils', () => {
                 await browser.close();
             }
         });
+
+        test('gotoExtended() scopes GET headers to the navigation request', async () => {
+            const received: Record<string, IncomingHttpHeaders> = {};
+            const echoServer = createServer((req, res) => {
+                received[req.url!] = req.headers;
+                if (req.url === '/redirect') {
+                    res.writeHead(302, { 'location': '/page', 'set-cookie': 'auth=ok' }).end();
+                    return;
+                }
+                res.setHeader('content-type', 'text/html');
+                res.end(req.url === '/page' ? '<img src="/image"><script>fetch("/fetch")</script>' : '');
+            });
+            await new Promise<void>((resolve) => echoServer.listen(0, resolve));
+            const browser = await launchPuppeteer(launchContext);
+
+            try {
+                const page = await browser.newPage();
+                const request = new Request({
+                    url: `http://localhost:${(echoServer.address() as AddressInfo).port}/redirect`,
+                    headers: {
+                        'X-Custom': 'foo',
+                        'User-Agent': 'Demo UA',
+                        'Sec-CH-UA-Platform': '"Demo"',
+                        'Accept-Language': 'cs',
+                        Cookie: 'lang=cs',
+                    },
+                });
+
+                await puppeteerUtils.gotoExtended(page, request, { waitUntil: 'networkidle' });
+
+                for (const pathname of ['/redirect', '/page']) {
+                    expect(received[pathname]).toMatchObject({ 'x-custom': 'foo', 'user-agent': 'Demo UA' });
+                    // The custom headers extend those sent by the browser.
+                    expect(received[pathname].accept).toContain('text/html');
+                }
+
+                // The `Cookie` header must not replace the cookies stored in the browser.
+                expect(received['/page'].cookie).toContain('auth=ok');
+
+                for (const pathname of ['/image', '/fetch']) {
+                    expect(received[pathname]['x-custom']).toBeUndefined();
+                    expect(received[pathname]['user-agent']).toBe('Demo UA');
+                    expect(received[pathname]['sec-ch-ua-platform']).toBe('"Demo"');
+                    expect(received[pathname]['accept-language']).toBe('cs');
+                }
+            } finally {
+                await browser.close();
+                echoServer.close();
+            }
+        }, 60_000);
+
+        test('gotoExtended() keeps native request interception working for GET requests with headers', async () => {
+            const browser = await launchPuppeteer(launchContext);
+
+            try {
+                const page = await browser.newPage();
+                const intercepted: string[] = [];
+                await page.setRequestInterception(true);
+                page.on('request', async (interceptedRequest) => {
+                    intercepted.push(new URL(interceptedRequest.url()).pathname);
+                    await interceptedRequest.continue();
+                });
+                const request = new Request({
+                    url: `${serverAddress}/special/getDebug`,
+                    headers: { 'X-Custom': 'foo' },
+                });
+
+                const response = await puppeteerUtils.gotoExtended(page, request);
+                const { headers } = JSON.parse(await response!.text());
+                expect(headers['x-custom']).toBe('foo');
+
+                // The interception stays enabled, but the headers do not apply to later navigations.
+                intercepted.length = 0;
+                const nextResponse = await page.goto(`${serverAddress}/special/getDebug`);
+                const { headers: nextHeaders } = JSON.parse(await nextResponse!.text());
+                expect(nextHeaders['x-custom']).toBeUndefined();
+                expect(intercepted).toContain('/special/getDebug');
+            } finally {
+                await browser.close();
+            }
+        }, 60_000);
+
+        test('gotoExtended() sends GET headers after a timed out navigation', async () => {
+            const stuckServer = createServer((req, res) => {
+                if (req.url !== '/stuck') res.end(String(req.headers['x-custom']));
+            });
+            await new Promise<void>((resolve) => stuckServer.listen(0, resolve));
+            const { port: stuckPort } = stuckServer.address() as AddressInfo;
+            const browser = await launchPuppeteer(launchContext);
+
+            try {
+                const page = await browser.newPage();
+                await expect(page.goto(`http://localhost:${stuckPort}/stuck`, { timeout: 1_000 })).rejects.toThrow(
+                    /timeout/i,
+                );
+
+                const request = new Request({
+                    url: `http://localhost:${stuckPort}/page`,
+                    headers: { 'X-Custom': 'foo' },
+                });
+                const response = await puppeteerUtils.gotoExtended(page, request, { timeout: 5_000 });
+                expect(await response!.text()).toBe('foo');
+            } finally {
+                await browser.close();
+                stuckServer.close();
+            }
+        }, 20_000);
+
+        test('gotoExtended() keeps browser cookies for GET requests without CDP', async () => {
+            const browser = await launchPuppeteer(launchContext);
+
+            try {
+                const page = await browser.newPage();
+                await page.setCookie({ name: 'auth', value: 'ok', url: serverAddress });
+                // Firefox does not support CDP.
+                page.createCDPSession = async () => {
+                    throw new Error('Not supported');
+                };
+                const request = new Request({
+                    url: `${serverAddress}/special/getDebug`,
+                    headers: { 'X-Custom': 'foo', 'User-Agent': 'Demo UA', Cookie: 'lang=cs' },
+                });
+
+                const response = await puppeteerUtils.gotoExtended(page, request);
+                const { headers } = JSON.parse(await response!.text());
+                expect(headers).toMatchObject({ 'x-custom': 'foo', 'user-agent': 'Demo UA', cookie: 'auth=ok' });
+            } finally {
+                await browser.close();
+            }
+        }, 60_000);
+
+        test('gotoExtended() fails right away on headers refused by the browser', async () => {
+            const browser = await launchPuppeteer(launchContext);
+
+            try {
+                const page = await browser.newPage();
+                const request = new Request({
+                    url: `${serverAddress}/special/getDebug`,
+                    headers: { 'Content-Length': '5' },
+                });
+
+                await expect(puppeteerUtils.gotoExtended(page, request, { timeout: 5_000 })).rejects.toThrow(
+                    /net::ERR_/,
+                );
+            } finally {
+                await browser.close();
+            }
+        }, 60_000);
+
+        test('gotoExtended() rejects invalid headers instead of hanging', async () => {
+            const browser = await launchPuppeteer(launchContext);
+
+            try {
+                const page = await browser.newPage();
+                const request = new Request({
+                    url: `${serverAddress}/special/getDebug`,
+                    headers: { 'X-Custom': 'foo\nbar' },
+                });
+
+                await expect(puppeteerUtils.gotoExtended(page, request)).rejects.toThrow(/invalid character/i);
+            } finally {
+                await browser.close();
+            }
+        }, 60_000);
 
         describe('infiniteScroll()', () => {
             function isAtBottom() {

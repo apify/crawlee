@@ -19,6 +19,7 @@
  */
 
 import { readFile } from 'node:fs/promises';
+import { validateHeaderName, validateHeaderValue } from 'node:http';
 import vm from 'node:vm';
 
 import type { Request } from '@crawlee/browser';
@@ -29,7 +30,7 @@ import * as cheerio from 'cheerio';
 import type { ProtocolMapping } from 'devtools-protocol/types/protocol-mapping.js';
 import ow from 'ow';
 // @ts-ignore This only throws when compiled against puppeteer 25+ (ESM only), we only import types, so its alllll gooooood
-import type { HTTPRequest as PuppeteerRequest, HTTPResponse, Page, ResponseForRequest } from 'puppeteer';
+import type { CDPSession, HTTPRequest as PuppeteerRequest, HTTPResponse, Page, ResponseForRequest } from 'puppeteer';
 
 import { LruCache } from '@apify/datastructures';
 import log_ from '@apify/log';
@@ -44,6 +45,9 @@ const jqueryPath = require.resolve('jquery');
 
 const MAX_INJECT_FILE_CACHE_SIZE = 10;
 const DEFAULT_BLOCK_REQUEST_URL_PATTERNS = ['.css', '.jpg', '.jpeg', '.png', '.svg', '.gif', '.woff', '.pdf', '.zip'];
+
+// These identify the browser, so they need to be consistent for everything the page loads.
+const BROWSER_HEADERS_REGEX = /^(user-agent|accept-language|sec-ch-ua.*)$/;
 
 const log = log_.child({ prefix: 'Puppeteer Utils' });
 
@@ -461,6 +465,15 @@ export function compileScript(scriptString: string, context: Dictionary = Object
  * *NOTE:* In recent versions of Puppeteer using requests other than GET, overriding headers and adding payloads disables
  * browser cache which degrades performance.
  *
+ * Custom headers are sent only with the navigation request (for GET requests including its redirects, except in Firefox), not
+ * with the requests made by the page. The exceptions are `User-Agent`, `Accept-Language` and `Sec-CH-UA*`, which apply to the
+ * whole page for GET requests. `Accept-Language` and `Sec-CH-UA*` are set via `page.setExtraHTTPHeaders()`, so they replace
+ * the headers you set with it before.
+ *
+ * Custom headers are not sent when the page reloads itself, or when a service worker of the website handles the navigation.
+ *
+ * The `Cookie` header is ignored for GET requests, use `page.setCookie()` instead (`PuppeteerCrawler` does that automatically).
+ *
  * @param page Puppeteer [`Page`](https://pptr.dev/api/puppeteer.page) object.
  * @param request
  * @param [gotoOptions] Custom options for `page.goto()`.
@@ -491,7 +504,43 @@ export async function gotoExtended(
     const { url, method, headers, payload } = request;
     const isEmpty = (o?: object) => !o || Object.keys(o).length === 0;
 
-    if (method !== 'GET' || payload) {
+    let customHeaders: Record<string, string> = {};
+
+    if (method === 'GET' && !payload && !isEmpty(headers)) {
+        // Throws on invalid headers, which would otherwise leave the intercepted navigation hanging.
+        const entries = Object.entries(headers!).map(([name, value]) => {
+            validateHeaderName(name);
+            validateHeaderValue(name, value);
+            return [name.toLowerCase(), `${value}`];
+        });
+        const browserHeaders = Object.fromEntries(entries.filter(([name]) => BROWSER_HEADERS_REGEX.test(name)));
+        customHeaders = Object.fromEntries(entries.filter(([name]) => !BROWSER_HEADERS_REGEX.test(name)));
+        // Would replace the cookies stored in the browser, including those set by redirects.
+        delete customHeaders.cookie;
+
+        // Chrome bundled with Puppeteer 25+ ignores a `User-Agent` passed via `setExtraHTTPHeaders()`, it has to be set explicitly.
+        const { 'user-agent': userAgent, ...extraHeaders } = browserHeaders;
+        if (userAgent) await page.setUserAgent(userAgent);
+        if (!isEmpty(extraHeaders)) await page.setExtraHTTPHeaders(extraHeaders);
+
+        // Firefox does not support CDP, so it falls back to the request interception below.
+        // Older versions of Puppeteer don't have the `page.createCDPSession()` method.
+        const client = isEmpty(customHeaders)
+            ? undefined
+            : await (page.createCDPSession?.() ?? page.target().createCDPSession()).catch(() => undefined);
+
+        if (client) {
+            try {
+                await overrideNavigationHeaders(client, customHeaders);
+                return await page.goto(url, gotoOptions as Dictionary);
+            } finally {
+                // Throws when the page is already closed.
+                await client.detach().catch(() => {});
+            }
+        }
+    }
+
+    if (method !== 'GET' || payload || !isEmpty(customHeaders)) {
         // This is not deprecated, we use it to log only once.
         log.deprecated(
             'Using other request methods than GET, rewriting headers and adding payloads has a high impact on performance ' +
@@ -501,7 +550,11 @@ export async function gotoExtended(
         const interceptRequestHandler = async (interceptedRequest: PuppeteerRequest) => {
             // We want to ensure that this won't get executed again in a case that there is a subsequent request
             // for example for some asset file link from main HTML.
-            if (wasCalled) {
+            if (
+                wasCalled ||
+                !interceptedRequest.isNavigationRequest() ||
+                interceptedRequest.frame() !== page.mainFrame()
+            ) {
                 return interceptedRequest.continue();
             }
 
@@ -510,7 +563,7 @@ export async function gotoExtended(
 
             if (method !== 'GET') overrides.method = method;
             if (payload) overrides.postData = payload;
-            if (!isEmpty(headers)) overrides.headers = headers;
+            if (!isEmpty(headers)) overrides.headers = isEmpty(customHeaders) ? headers : customHeaders;
             await removeInterceptRequestHandler(page, interceptRequestHandler);
             await interceptedRequest.continue(overrides);
 
@@ -518,23 +571,43 @@ export async function gotoExtended(
         };
 
         await addInterceptRequestHandler(page, interceptRequestHandler);
-    } else if (!isEmpty(headers)) {
-        const extraHeaders = { ...headers! };
-
-        // Chrome bundled with Puppeteer 25+ ignores a `User-Agent` passed via `setExtraHTTPHeaders()`, it has to be set explicitly.
-        for (const name of Object.keys(extraHeaders)) {
-            if (name.toLowerCase() === 'user-agent') {
-                await page.setUserAgent(extraHeaders[name]);
-                delete extraHeaders[name];
-            }
-        }
-
-        if (!isEmpty(extraHeaders)) {
-            await page.setExtraHTTPHeaders(extraHeaders);
-        }
     }
 
     return page.goto(url, gotoOptions as Dictionary);
+}
+
+/**
+ * Adds the headers to the next navigation of the main frame, including its redirects. Uses a dedicated CDP session,
+ * so it does not clash with the request interception enabled by the user via `page.setRequestInterception()`.
+ */
+async function overrideNavigationHeaders(client: CDPSession, headers: Record<string, string>): Promise<void> {
+    // `Page.getFrameTree` hangs when the previous navigation timed out. The target and its main frame share the same ID.
+    const { targetInfo } = await client.send('Target.getTargetInfo');
+    let navigationId: string | undefined;
+
+    client.on('Fetch.requestPaused', ({ requestId, networkId, frameId, request }) => {
+        const isMainFrame = frameId === targetInfo.targetId;
+        if (isMainFrame) navigationId ??= networkId;
+
+        const overrides = Object.entries(request.headers)
+            .filter(([name]) => !(name.toLowerCase() in headers))
+            .concat(Object.entries(headers))
+            .map(([name, value]) => ({ name, value }));
+
+        // Redirects share the `networkId` of the initial request.
+        const isNavigation = isMainFrame && networkId === navigationId;
+        client
+            .send('Fetch.continueRequest', { requestId, headers: isNavigation ? overrides : undefined })
+            .catch(async (error) => {
+                log.debug('Error while overriding navigation headers', { error });
+                // Chrome refuses some headers, e.g. `Host`. The request would stay paused until the navigation timeout.
+                await client.send('Fetch.failRequest', { requestId, errorReason: 'Failed' });
+            })
+            // Throws when the page is already closed.
+            .catch(() => {});
+    });
+
+    await client.send('Fetch.enable', { patterns: [{ resourceType: 'Document' }] });
 }
 
 export interface InfiniteScrollOptions {
