@@ -581,6 +581,7 @@ export class AdaptivePlaywrightCrawler<
                     logMessage: `${AdaptivePlaywrightCrawler.name} request statistics:`,
                     stateExtension:
                         adaptivePlaywrightCrawlerStatisticState as StatisticStateExtensionOptions<StatisticStateExtension>,
+                    id,
                 }),
             contextPipelineBuilder: () => this.#buildContextPipeline(),
             // The base crawler must not wrap requests in a transaction of its own - this crawler opens
@@ -588,6 +589,10 @@ export class AdaptivePlaywrightCrawler<
             // user-facing option (validated above) to those.
             transactionalStorage: false,
         });
+        // `this` is not available to mark the default above before `super()`, and it claims its record only later.
+        if (statistics === undefined) {
+            this.markBuilt(this.statistics);
+        }
         this.#individualRequestHandlerTimeoutMillis = requestHandlerTimeoutSecs * 1000;
 
         // `renderingTypeDetectionRatio` only configures the default predictor - an injected one brings its own

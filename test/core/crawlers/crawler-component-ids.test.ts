@@ -218,6 +218,33 @@ describe('what a crawler persists without an id, after a restart that creates th
         expect(await store.getValue('CRAWLEE_CRAWLER_STATISTICS_0')).toMatchObject({ requestsFailed: 42 });
     });
 
+    test('reopens the default statistics of an AdaptivePlaywrightCrawler with an id', async () => {
+        const importAdaptive = async (storageBackend: Basic.StorageBackend) => {
+            const { AdaptivePlaywrightCrawler, serviceLocator } = await import('@crawlee/playwright');
+            serviceLocator.setStorageBackend(storageBackend);
+            return AdaptivePlaywrightCrawler;
+        };
+
+        const before = await importFresh();
+        const BeforeCrawler = await importAdaptive(before.serviceLocator.getStorageBackend());
+        for (const [id, requestsFailed] of [
+            ['a', 11],
+            ['b', 22],
+        ] as const) {
+            const statistics = new BeforeCrawler({ id, requestHandler }).statistics as unknown as Basic.Statistics;
+            await statistics.startCapturing();
+            statistics.state.requestsFailed = requestsFailed;
+            await statistics.stopCapturing();
+        }
+
+        const after = await importFresh(before.serviceLocator.getStorageBackend());
+        const AfterCrawler = await importAdaptive(after.serviceLocator.getStorageBackend());
+        const statistics = new AfterCrawler({ id: 'b', requestHandler }).statistics as unknown as Basic.Statistics;
+        await statistics.startCapturing();
+
+        expect(statistics.state.requestsFailed).toBe(22);
+    });
+
     test('is refused to a standalone ThrottlingRequestManager that takes its per-domain queues', async () => {
         const before = await importFresh();
         await new before.BasicCrawler({ sameDomainDelaySecs: 1, requestHandler }).addRequests(['https://example.com']);

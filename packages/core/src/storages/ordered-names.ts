@@ -112,10 +112,11 @@ export async function claimOrderedName(
         }
 
         if (lookalikes.length > 0) {
+            // Once per crawler rather than per record: every owner a crawler has reads `<record> of <crawler>`.
             serviceLocator
                 .getLogger()
                 .warningOnce(
-                    `There is more than one ${owner}, and Crawlee names their storages and records by creation order, ` +
+                    `There is more than one ${owner.replace(/^.*? of /, '')}, and Crawlee names their storages and records by creation order, ` +
                         `so it cannot tell them apart if a restart creates them in a different order. ${ID_HINT}`,
                 );
         }
