@@ -37,6 +37,7 @@ import {
     ServiceLocator,
     serviceLocator,
     SessionError,
+    ThrottledDomainLimitError,
     validators,
     withDirectStorageAccess,
 } from '@crawlee/core';
@@ -1148,6 +1149,10 @@ export class BasicCrawler<
                 this.#requestManager = new RequestManagerTandem(
                     requestList,
                     writableManager ?? (() => this.#openOwnedRequestQueue()),
+                    {
+                        // The tandem drops a request it cannot transfer, so this is the only place to hear about it.
+                        onTransferError: (error) => this.#stopIfOverThrottledDomainLimit(error),
+                    },
                 );
             } else if (writableManager !== undefined) {
                 // A RequestQueue is itself a request manager.
@@ -1904,6 +1909,21 @@ export class BasicCrawler<
                 return stats;
             }),
         );
+    }
+
+    /**
+     * Going over `maxThrottledDomains` is a misconfiguration: every later request that discovers a new domain would
+     * fail the same way. Stops the run gracefully instead, letting the requests in progress finish.
+     */
+    #stopIfOverThrottledDomainLimit(error: unknown): void {
+        const run = this.#liveRun;
+
+        if (!(error instanceof ThrottledDomainLimitError) || !run || run.stopRequested) {
+            return;
+        }
+
+        this.log.error(`${error.message} The crawl will stop once the requests in progress finish.`);
+        run.stop('The crawler is stopping because it went over `maxThrottledDomains`.');
     }
 
     /**
@@ -2934,6 +2954,8 @@ export class BasicCrawler<
         if (error instanceof CriticalError) {
             throw error;
         }
+
+        this.#stopIfOverThrottledDomainLimit(error);
 
         const shouldRetryRequest = this.#canRequestBeRetried(request, error);
 

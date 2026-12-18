@@ -19,7 +19,7 @@ import type {
     RequestSourceStatus,
     StorageOpenOptions,
 } from '@crawlee/core';
-import { KeyValueStore, Request, RequestQueue, serviceLocator } from '@crawlee/core';
+import { KeyValueStore, Request, RequestQueue, serviceLocator, ThrottledDomainLimitError } from '@crawlee/core';
 import {
     asyncifyIterable,
     drainRequestBatches,
@@ -110,7 +110,8 @@ export interface ThrottlingRequestManagerOptions<T extends IRequestManager = IRe
     /**
      * The most domains a run may throttle at once. Exceeding it throws, rather than silently letting the
      * throttling lapse - one request queue per domain is not free, and a crawl that discovers domains without
-     * bound would drown the storage backend in them.
+     * bound would drown the storage backend in them. The error is a {@apilink ThrottledDomainLimitError}, and a
+     * crawler that runs into it stops gracefully instead of failing every later request for a new domain.
      *
      * Only domains discovered under `domains: 'all'` count against this; an explicit list is taken at face value.
      * @default 100
@@ -559,14 +560,14 @@ export class ThrottlingRequestManager<T extends IRequestManager = IRequestManage
         return manager;
     }
 
-    #throttledDomainLimitError(domains: string[]): Error {
+    #throttledDomainLimitError(domains: string[]): ThrottledDomainLimitError {
         const [first, ...rest] = domains;
         const named = rest.slice(0, 10);
         const ellipsis = rest.length > named.length ? ', ...' : '';
         const others =
             rest.length > 0 ? ` (and ${rest.length} other new domain(s): ${named.join(', ')}${ellipsis})` : '';
 
-        return new Error(
+        return new ThrottledDomainLimitError(
             `Refusing to throttle "${first}"${others}: ${this.#maxThrottledDomains} domains are already being ` +
                 `throttled (\`maxThrottledDomains\`). Each of them holds a request queue of its own, so a crawl ` +
                 `that keeps discovering new domains will bury the storage backend in them. Narrow the crawl down, ` +
