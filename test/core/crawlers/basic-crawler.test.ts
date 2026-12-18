@@ -540,6 +540,24 @@ describe('BasicCrawler', () => {
         expect(processed).toEqual(['https://example.com/after-teardown']);
     });
 
+    test('a failing storage teardown does not leave the crawler running', async () => {
+        const processed: string[] = [];
+        const crawler = new BasicCrawler({
+            requestHandler: async ({ request }) => {
+                processed.push(request.url);
+            },
+        });
+        vitest
+            .spyOn(serviceLocator.getStorageBackend(), 'teardown')
+            .mockRejectedValueOnce(new Error('could not write the state'));
+
+        await expect(crawler.run(['https://example.com/1'])).rejects.toThrow('could not write the state');
+        expect(crawler.running).toBe(false);
+
+        await crawler.run(['https://example.com/2']);
+        expect(processed).toEqual(['https://example.com/1', 'https://example.com/2']);
+    });
+
     test('a startup that fails before the crawl leaves the instance runnable', async () => {
         const processed: string[] = [];
         const crawler = new BasicCrawler({
@@ -2343,6 +2361,31 @@ describe('BasicCrawler', () => {
 
         await expect(crawler.run(['https://example.com'])).resolves.toMatchObject({ requestsFailed: 1 });
         expect(errorHandler).toHaveBeenCalledTimes(2);
+    });
+
+    test('a hanging error handler after a request timeout does not stall the crawler', async () => {
+        serviceLocator.reset();
+        serviceLocator.setStorageBackend(new MemoryStorageBackend());
+        serviceLocator.setConfiguration(new Configuration({ internalTimeoutMillis: 100 }));
+
+        const errorHandler = vitest.fn(() => new Promise<never>(() => {}));
+
+        const crawler = new BasicCrawler({
+            maxRequestRetries: 1,
+            requestHandlerTimeoutSecs: 0.05,
+            // outlives the request timeout, so the request fails on that and not on the handler
+            extendContext: async () => {
+                await sleep(300);
+                return {};
+            },
+            requestHandler: async () => {},
+            errorHandler,
+        });
+
+        const result = await Promise.race([crawler.run(['https://example.com']), sleep(3_000).then(() => 'stalled')]);
+
+        expect(result).toMatchObject({ requestsFailed: 1 });
+        expect(errorHandler).toHaveBeenCalledOnce();
     });
 
     test('the request timeout does not fire while the error handler is running', async () => {

@@ -1299,16 +1299,12 @@ export class BasicCrawler<
                         // The internal timeout above fired, or `handleRequestFailure` threw a `SessionError` - both
                         // take the normal error flow. Anything else is fatal.
                         if (error instanceof SessionError || crawlingContext[timeoutExpiredKey]?.()) {
-                            const unwrappedError = this.#unwrapError(error);
-
-                            await this.requestFunctionErrorHandler(
-                                unwrappedError,
+                            // same path as any other failure, so a hanging error handler gets timed out too
+                            await this.#runErrorHandler(
+                                this.#unwrapError(error),
                                 crawlingContext as CrawlingContext,
                                 this.requestManager!,
                             );
-                            if (!this.#errorAbsolvesSession(unwrappedError)) {
-                                crawlingContext.session?.markBad();
-                            }
                             return;
                         }
                         throw this.#unwrapError(error);
@@ -1826,76 +1822,78 @@ export class BasicCrawler<
                 let stats = {} as FinalStatistics;
 
                 try {
-                    await run.dispatchRequests();
-                } finally {
-                    await this.statistics.stopCapturing();
-                    await this.teardown();
+                    try {
+                        await run.dispatchRequests();
+                    } finally {
+                        await this.statistics.stopCapturing();
+                        await this.teardown();
 
+                        const finalStats = this.statistics.calculate();
+                        stats = {
+                            requestsSucceeded: this.statistics.state.requestsSucceeded,
+                            requestsFailed: this.statistics.state.requestsFailed,
+                            retryHistogram: this.statistics.requestRetryHistogram,
+                            ...finalStats,
+                        };
+                        this.log.info('Final request statistics:', stats as unknown as Record<string, unknown>);
+
+                        // A crawl that did nothing while the manager holds only handled requests is a mistake whoever
+                        // handled them - this run, another crawler on the same queue, or a previous process. Starting
+                        // against handled requests is not: that is what resuming a crawl looks like.
+                        if (stats.requestsSucceeded + stats.requestsFailed === 0) {
+                            // Never let the diagnostic itself break the run.
+                            const alreadyHandled = (await this.requestManager?.getHandledCount().catch(() => 0)) ?? 0;
+
+                            if (alreadyHandled > 0) {
+                                this.log.warningOnce(
+                                    'This crawl processed no requests - the request manager holds ' +
+                                        `${alreadyHandled} request${alreadyHandled === 1 ? '' : 's'}, all of them ` +
+                                        'already handled, and a failed request counts as handled too. Nothing ' +
+                                        'empties a queue between runs, so to crawl them again, purge it ' +
+                                        '(`await queue.purge()`) or use a fresh one (e.g. ' +
+                                        '`RequestQueue.open({ alias: "second-run" })`) with a freshly created ' +
+                                        'crawler instance.',
+                                );
+                            }
+                        }
+
+                        if (this.statistics.errorTracker.total !== 0) {
+                            const prettify = ([count, info]: [number, string[]]) =>
+                                `${count}x: ${info.at(-1)!.trim()} (${info[0]})`;
+
+                            this.log.info(`Error analysis:`, {
+                                totalErrors: this.statistics.errorTracker.total,
+                                uniqueErrors: this.statistics.errorTracker.getUniqueErrorCount(),
+                                mostCommonErrors: this.statistics.errorTracker.getMostPopularErrors(3).map(prettify),
+                            });
+                        }
+
+                        const client = serviceLocator.getStorageBackend();
+
+                        if (client.teardown) {
+                            let finished = false;
+                            setTimeout(() => {
+                                if (!finished) {
+                                    this.log.info('Waiting for the storage to write its state to file system.');
+                                }
+                            }, 1000);
+                            await client.teardown();
+                            finished = true;
+                        }
+
+                        this.setStatusMessage(
+                            `Finished! Total ${this.statistics.state.requestsSucceeded + this.statistics.state.requestsFailed} requests: ${
+                                this.statistics.state.requestsSucceeded
+                            } succeeded, ${this.statistics.state.requestsFailed} failed.`,
+                            { isStatusMessageTerminal: true, level: 'INFO' },
+                        );
+                    }
+                } finally {
+                    // release the run even if the cleanup above threw, or the crawler stays "running"
                     process.off('SIGINT', sigintHandler);
                     eventManager.off(EventType.MIGRATING, boundPauseOnMigration);
                     eventManager.off(EventType.ABORTING, boundPauseOnMigration);
-
-                    const finalStats = this.statistics.calculate();
-                    stats = {
-                        requestsSucceeded: this.statistics.state.requestsSucceeded,
-                        requestsFailed: this.statistics.state.requestsFailed,
-                        retryHistogram: this.statistics.requestRetryHistogram,
-                        ...finalStats,
-                    };
-                    this.log.info('Final request statistics:', stats as unknown as Record<string, unknown>);
-
-                    // A crawl that did nothing while the manager holds only handled requests is a mistake whoever
-                    // handled them - this run, another crawler on the same queue, or a previous process. Starting
-                    // against handled requests is not: that is what resuming a crawl looks like.
-                    if (stats.requestsSucceeded + stats.requestsFailed === 0) {
-                        // Never let the diagnostic itself break the run.
-                        const alreadyHandled = (await this.requestManager?.getHandledCount().catch(() => 0)) ?? 0;
-
-                        if (alreadyHandled > 0) {
-                            this.log.warningOnce(
-                                'This crawl processed no requests - the request manager holds ' +
-                                    `${alreadyHandled} request${alreadyHandled === 1 ? '' : 's'}, all of them ` +
-                                    'already handled, and a failed request counts as handled too. Nothing ' +
-                                    'empties a queue between runs, so to crawl them again, purge it ' +
-                                    '(`await queue.purge()`) or use a fresh one (e.g. ' +
-                                    '`RequestQueue.open({ alias: "second-run" })`) with a freshly created ' +
-                                    'crawler instance.',
-                            );
-                        }
-                    }
-
-                    if (this.statistics.errorTracker.total !== 0) {
-                        const prettify = ([count, info]: [number, string[]]) =>
-                            `${count}x: ${info.at(-1)!.trim()} (${info[0]})`;
-
-                        this.log.info(`Error analysis:`, {
-                            totalErrors: this.statistics.errorTracker.total,
-                            uniqueErrors: this.statistics.errorTracker.getUniqueErrorCount(),
-                            mostCommonErrors: this.statistics.errorTracker.getMostPopularErrors(3).map(prettify),
-                        });
-                    }
-
-                    const client = serviceLocator.getStorageBackend();
-
-                    if (client.teardown) {
-                        let finished = false;
-                        setTimeout(() => {
-                            if (!finished) {
-                                this.log.info('Waiting for the storage to write its state to file system.');
-                            }
-                        }, 1000);
-                        await client.teardown();
-                        finished = true;
-                    }
-
                     periodicLogger.stop();
-                    this.setStatusMessage(
-                        `Finished! Total ${this.statistics.state.requestsSucceeded + this.statistics.state.requestsFailed} requests: ${
-                            this.statistics.state.requestsSucceeded
-                        } succeeded, ${this.statistics.state.requestsFailed} failed.`,
-                        { isStatusMessageTerminal: true, level: 'INFO' },
-                    );
-
                     await run.finish();
                     await this.#concurrencySystem.ifOwned((system) => system.stop());
                     this.#hasFinishedBefore = true;
