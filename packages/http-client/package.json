@@ -48,6 +48,6 @@
     },
     "dependencies": {
         "@crawlee/types": "^4.0.1",
-        "tough-cookie": "^6.1.0"
+        "tough-cookie": "^6.1.1"
     }
 }
