@@ -2657,8 +2657,8 @@ export class BasicCrawler<
     }
 
     async #pauseOnMigration() {
-        // Use `#liveRun` rather than `#dispatchingRun` so a `MIGRATING`/`ABORTING` event replayed
-        // when attaching listeners in `run()` still pauses the pool before `dispatchRequests()` starts.
+        // Not `#dispatchingRun`: an event manager may replay a past `MIGRATING`/`ABORTING` as soon as `run()`
+        // subscribes, before dispatching starts. Keeping such a run from ever starting is the point.
         const run = this.#liveRun;
 
         if (run) {

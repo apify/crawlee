@@ -1285,16 +1285,19 @@ describe('BasicCrawler', () => {
 
             // clean up
             await basicCrawler.teardown();
-            await serviceLocator.getEventManager().close();
         },
     );
 
     test.each([EventType.MIGRATING, EventType.ABORTING])(
-        'should pause immediately when %s was emitted before crawler.run()',
+        'should not start dispatching when %s is replayed on subscribing',
         async (event) => {
+            // Models an event manager that replays an event received before the crawler subscribed.
             const eventManager = serviceLocator.getEventManager();
-            await eventManager.init();
-            eventManager.emit(event);
+            const on = eventManager.on.bind(eventManager);
+            vitest.spyOn(eventManager, 'on').mockImplementation((name, listener) => {
+                on(name, listener);
+                if (name === event) void listener();
+            });
 
             const requestList = await RequestList.open(null, ['https://example.com/1', 'https://example.com/2']);
             const processed: string[] = [];
@@ -1305,15 +1308,9 @@ describe('BasicCrawler', () => {
                 },
             });
 
-            let paused = false;
-            let resolvePaused!: () => void;
-            const pausedPromise = new Promise<void>((resolve) => {
-                resolvePaused = resolve;
-            });
-            basicCrawler.statistics.persistState = async () => {
-                paused = true;
-                resolvePaused();
-            };
+            // `#pauseOnMigration` persists the statistics last.
+            const paused = Promise.withResolvers<void>();
+            basicCrawler.statistics.persistState = async () => paused.resolve();
 
             let finished = false;
             const runPromise = basicCrawler.run().then(() => {
@@ -1321,18 +1318,15 @@ describe('BasicCrawler', () => {
             });
 
             try {
-                // Wait for either the replayed migration/abort handler to pause the run,
-                // or the crawl to finish unexpectedly if the event was missed.
-                await Promise.race([pausedPromise, runPromise]);
+                await Promise.race([paused.promise, runPromise]);
+                // Gives an unpaused pool time to dispatch.
                 await sleep(100);
 
-                expect(paused).toBe(true);
                 expect(finished).toBe(false);
                 expect(processed).toHaveLength(0);
             } finally {
                 await basicCrawler.teardown();
                 await runPromise;
-                await eventManager.close();
             }
         },
     );
