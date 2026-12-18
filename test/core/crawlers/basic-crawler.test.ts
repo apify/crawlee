@@ -1288,6 +1288,49 @@ describe('BasicCrawler', () => {
         },
     );
 
+    test.each([EventType.MIGRATING, EventType.ABORTING])(
+        'should not start dispatching when %s is replayed on subscribing',
+        async (event) => {
+            // Models an event manager that replays an event received before the crawler subscribed.
+            const eventManager = serviceLocator.getEventManager();
+            const on = eventManager.on.bind(eventManager);
+            vitest.spyOn(eventManager, 'on').mockImplementation((name, listener) => {
+                on(name, listener);
+                if (name === event) void listener();
+            });
+
+            const requestList = await RequestList.open(null, ['https://example.com/1', 'https://example.com/2']);
+            const processed: string[] = [];
+            const basicCrawler = new BasicCrawler({
+                requestList,
+                requestHandler: async ({ request }) => {
+                    processed.push(request.url);
+                },
+            });
+
+            // `#pauseOnMigration` persists the statistics last.
+            const paused = Promise.withResolvers<void>();
+            basicCrawler.statistics.persistState = async () => paused.resolve();
+
+            let finished = false;
+            const runPromise = basicCrawler.run().then(() => {
+                finished = true;
+            });
+
+            try {
+                await Promise.race([paused.promise, runPromise]);
+                // Gives an unpaused pool time to dispatch.
+                await sleep(100);
+
+                expect(finished).toBe(false);
+                expect(processed).toHaveLength(0);
+            } finally {
+                await basicCrawler.teardown();
+                await runPromise;
+            }
+        },
+    );
+
     test('should retry failed requests', async () => {
         const sources = [
             { url: 'http://example.com/1' },

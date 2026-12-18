@@ -2659,7 +2659,9 @@ export class BasicCrawler<
     }
 
     async #pauseOnMigration() {
-        const run = this.#dispatchingRun;
+        // Not `#dispatchingRun`: an event manager may replay a past `MIGRATING`/`ABORTING` as soon as `run()`
+        // subscribes, before dispatching starts. Keeping such a run from ever starting is the point.
+        const run = this.#liveRun;
 
         if (run) {
             await run.pause(SAFE_MIGRATION_WAIT_SECS).catch((err) => {
