@@ -166,5 +166,13 @@ describe('ProxyConfiguration', () => {
             expect(create).toThrow(ArgumentValidationError);
             expect(create).toThrow(/at `proxyUrls\[0\]`/);
         });
+
+        test('should throw when neither proxyUrls nor newUrlFunction is provided', () => {
+            expect(() => new ProxyConfiguration()).toThrow('One of "options.proxyUrls" or "options.newUrlFunction"');
+            expect(() => new ProxyConfiguration({ proxyUrls: undefined })).toThrow(
+                'One of "options.proxyUrls" or "options.newUrlFunction"',
+            );
+            expect(() => new ProxyConfiguration({ validateRequired: false })).not.toThrow();
+        });
     });
 });
