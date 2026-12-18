@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [3.18.4](https://github.com/apify/crawlee/compare/v3.18.3...v3.18.4) (2026-12-18)
+
+### Bug Fixes
+
+* **playwright,puppeteer:** scope custom request headers to the navigation request ([#4617](https://github.com/apify/crawlee/issues/4617)) ([9d514e5](https://github.com/apify/crawlee/commit/9d514e57c1c64e47109beb37af0de487acade421))
+
+
 ## [3.18.3](https://github.com/apify/crawlee/compare/v3.18.2...v3.18.3) (2026-12-03)
 
 ### Bug Fixes
