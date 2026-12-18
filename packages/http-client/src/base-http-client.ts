@@ -176,9 +176,17 @@ export abstract class BaseHttpClient implements IHttpClient {
         const nextHeaders = new Headers();
         currentRequest.headers.forEach((value, key) => nextHeaders.set(key, value));
 
-        // Like native `fetch`, a method rewrite to GET drops the body and its Content-Type
+        // Like native `fetch`, a method rewrite to GET drops the body and its headers
         if (nextMethod !== prevMethod) {
-            nextHeaders.delete('content-type');
+            for (const header of [
+                'content-encoding',
+                'content-language',
+                'content-location',
+                'content-type',
+                'content-length',
+            ]) {
+                nextHeaders.delete(header);
+            }
         }
 
         // Like native `fetch`, do not forward credentials to a different origin
