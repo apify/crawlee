@@ -50,6 +50,7 @@ export type { LaunchContextOptions } from './launch-context.js';
 export { LaunchContext } from './launch-context.js';
 export { RemoteBrowserProvider } from './remote-browser-provider.js';
 export type { RemoteBrowserEndpoint, RemoteBrowserOptions, ResolvedRemoteEndpoint } from './remote-browser-plugin.js';
+export { connectRemoteBrowser } from './remote-browser-plugin.js';
 export type { InferBrowserPluginArray, UnwrapPromise } from './utils.js';
 export { anonymizeProxySugar, type AnonymizeProxySugarOptions } from './anonymize-proxy.js';
 export type { IBrowserPool, NewPageOptions } from '@crawlee/types';

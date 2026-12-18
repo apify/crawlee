@@ -1,12 +1,19 @@
 import type { Stagehand, V3Options } from '@browserbasehq/stagehand';
-import type { BrowserController, BrowserPluginOptions, LaunchContext } from '@crawlee/browser-pool';
-import { anonymizeProxySugar, BrowserPlugin } from '@crawlee/browser-pool';
+import type {
+    BrowserController,
+    BrowserPluginOptions,
+    CreateLaunchContextOptions,
+    LaunchContext,
+    RemoteBrowserOptions,
+} from '@crawlee/browser-pool';
+import { anonymizeProxySugar, BrowserLaunchError, BrowserPlugin, connectRemoteBrowser } from '@crawlee/browser-pool';
 import { serviceLocator } from '@crawlee/core';
 import type { Browser as PlaywrightBrowser, BrowserType, LaunchOptions } from 'playwright';
 // Stagehand is built on CDP (Chrome DevTools Protocol), which only works with Chromium-based browsers.
 // Firefox and WebKit are not supported by Stagehand.
 import { chromium } from 'playwright';
 
+import { BrowserbaseProvider, type HostedStagehandOptions } from './browserbase-provider.js';
 import { StagehandController } from './stagehand-controller.js';
 import type { StagehandOptions } from './stagehand-crawler.js';
 
@@ -18,6 +25,13 @@ export interface StagehandPluginOptions extends BrowserPluginOptions<LaunchOptio
      * Stagehand-specific configuration options.
      */
     stagehandOptions?: StagehandOptions;
+
+    /**
+     * Attach Stagehand to a remote Chromium browser instead of launching one; see
+     * {@apilink BrowserCrawlerOptions.remoteBrowser|`remoteBrowser`}. Launch options do not apply to an attached
+     * browser, and it is left running when Stagehand closes.
+     */
+    remoteBrowser?: RemoteBrowserOptions;
 }
 
 /**
@@ -35,33 +49,69 @@ export interface StagehandPluginOptions extends BrowserPluginOptions<LaunchOptio
  */
 export class StagehandPlugin extends BrowserPlugin<BrowserType, LaunchOptions, PlaywrightBrowser> {
     readonly #stagehandOptions: StagehandOptions;
+    readonly #remoteBrowser?: RemoteBrowserOptions;
     readonly #stagehandInstances: WeakMap<PlaywrightBrowser, Stagehand> = new WeakMap();
 
     constructor(library: BrowserType, options: StagehandPluginOptions = {}) {
         super(library, options);
         this.#stagehandOptions = options.stagehandOptions ?? {};
+        this.#remoteBrowser = options.remoteBrowser;
+    }
+
+    /** An attached browser is not ours to fingerprint. */
+    override createLaunchContext(
+        options: CreateLaunchContextOptions<BrowserType, LaunchOptions, PlaywrightBrowser> = {},
+    ): LaunchContext<BrowserType, LaunchOptions, PlaywrightBrowser> {
+        return super.createLaunchContext({ ...options, isRemote: this.#remoteBrowser !== undefined });
     }
 
     /**
-     * Launches a browser using Stagehand and connects Playwright to it via CDP.
+     * Launches a browser using Stagehand (or attaches it to `remoteBrowser`) and connects Playwright to it via CDP.
      */
     protected async _launch(launchContext: LaunchContext<BrowserType>): Promise<PlaywrightBrowser> {
-        const { launchOptions = {}, proxyUrl } = launchContext;
+        const remote = this.#remoteBrowser;
+        if (!remote) {
+            return this.#start(launchContext);
+        }
+
+        // Function endpoints and providers receive the proxy; a static endpoint has nowhere to apply it.
+        if (typeof remote.endpoint === 'string' && launchContext.proxyUrl) {
+            throw new BrowserLaunchError(
+                'StagehandCrawler cannot use a proxy with a static `remoteBrowser.endpoint`: Stagehand ignores launch options when attaching to an existing browser.',
+            );
+        }
+
+        return connectRemoteBrowser(remote, launchContext.proxyUrl, this.log, async (cdpUrl, context) =>
+            this.#start(launchContext, {
+                cdpUrl,
+                hosted:
+                    remote.endpoint instanceof BrowserbaseProvider
+                        ? remote.endpoint.hostedStagehandOptions(context as { id: string })
+                        : undefined,
+            }),
+        );
+    }
+
+    async #start(
+        launchContext: LaunchContext<BrowserType>,
+        attach?: { cdpUrl: string; hosted?: HostedStagehandOptions },
+    ): Promise<PlaywrightBrowser> {
+        const { launchOptions = {} } = launchContext;
 
         // Import Stagehand dynamically to avoid peer dependency issues
         const { Stagehand } = await import('@browserbasehq/stagehand');
 
-        const isLocal = this.#stagehandOptions.env === 'LOCAL' || !this.#stagehandOptions.env;
-
         // Use anonymizeProxy to handle proxy authentication transparently
-        const [anonymizedProxyUrl, closeAnonymizedProxy] = await anonymizeProxySugar(proxyUrl, undefined, undefined, {
-            ignoreProxyCertificate: launchContext.ignoreProxyCertificate,
-        });
+        const [anonymizedProxyUrl, closeAnonymizedProxy] = await anonymizeProxySugar(
+            attach ? undefined : launchContext.proxyUrl,
+            undefined,
+            undefined,
+            { ignoreProxyCertificate: launchContext.ignoreProxyCertificate },
+        );
 
-        // Build model configuration
-        // For LOCAL env, we merge apiKey into the model config since Stagehand expects it there
+        // Stagehand expects the LLM API key inside the model config
         let modelConfig = this.#stagehandOptions.model;
-        if (isLocal && this.#stagehandOptions.apiKey) {
+        if (this.#stagehandOptions.apiKey) {
             const modelName = typeof modelConfig === 'string' ? modelConfig : modelConfig?.modelName;
             modelConfig = {
                 ...(typeof modelConfig === 'object' ? modelConfig : {}),
@@ -70,23 +120,24 @@ export class StagehandPlugin extends BrowserPlugin<BrowserType, LaunchOptions, P
             } as any;
         }
 
-        // Build Stagehand configuration by spreading our options and adding launch options
         const stagehandConfig: V3Options = {
             ...this.#stagehandOptions,
-            env: this.#stagehandOptions.env ?? 'LOCAL',
             model: modelConfig,
-            localBrowserLaunchOptions: isLocal
-                ? {
-                      headless: launchOptions.headless,
-                      args: launchOptions.args,
-                      executablePath: launchOptions.executablePath,
-                      proxy: anonymizedProxyUrl ? { server: anonymizedProxyUrl } : launchOptions.proxy,
-                      viewport: (launchOptions as Record<string, unknown>).viewport as {
-                          width: number;
-                          height: number;
-                      },
-                  }
-                : undefined,
+            // Hosted mode resumes the provider's Browserbase session; otherwise Stagehand launches or attaches locally.
+            ...(attach?.hosted ?? {
+                env: 'LOCAL',
+                localBrowserLaunchOptions: {
+                    cdpUrl: attach?.cdpUrl,
+                    headless: launchOptions.headless,
+                    args: launchOptions.args,
+                    executablePath: launchOptions.executablePath,
+                    proxy: anonymizedProxyUrl ? { server: anonymizedProxyUrl } : launchOptions.proxy,
+                    viewport: (launchOptions as Record<string, unknown>).viewport as {
+                        width: number;
+                        height: number;
+                    },
+                },
+            }),
         };
 
         const stagehand = new Stagehand(stagehandConfig);
@@ -101,7 +152,7 @@ export class StagehandPlugin extends BrowserPlugin<BrowserType, LaunchOptions, P
                 throw new Error('Failed to get CDP URL from Stagehand');
             }
 
-            const browser = await chromium.connectOverCDP(cdpUrl);
+            const browser = await chromium.connectOverCDP(cdpUrl, this.#remoteBrowser?.connectOptions);
 
             // Store the Stagehand instance for AI operations
             this.#stagehandInstances.set(browser, stagehand);

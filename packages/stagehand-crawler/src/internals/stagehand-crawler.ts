@@ -41,44 +41,26 @@ import { enhancePageWithStagehand } from './utils/stagehand-utils.js';
  */
 export interface StagehandOptions {
     /**
-     * Environment to run Stagehand in.
-     * - `'LOCAL'`: Use local browser (default)
-     * - `'BROWSERBASE'`: Use Browserbase cloud browsers
-     * @default 'LOCAL'
+     * Where Stagehand runs the browser: `'LOCAL'` (default) or `'BROWSERBASE'`.
+     *
+     * @deprecated Pass a {@apilink BrowserbaseProvider} as
+     * {@apilink BrowserCrawlerOptions.remoteBrowser|`remoteBrowser`} instead, which is what `'BROWSERBASE'` is
+     * translated into, with `apiKey` and `projectId` as the Browserbase credentials.
      */
     env?: 'LOCAL' | 'BROWSERBASE';
 
     /**
-     * API key - interpreted based on the `env` setting:
-     * - When `env: 'LOCAL'`: LLM provider API key (OpenAI, Anthropic, or Google)
-     * - When `env: 'BROWSERBASE'`: Browserbase API key
+     * API key of the LLM provider (OpenAI, Anthropic, or Google). Falls back to the provider's environment
+     * variable: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GOOGLE_API_KEY`.
      *
-     * For LOCAL env, can also be set via environment variables:
-     * - OpenAI: `OPENAI_API_KEY`
-     * - Anthropic: `ANTHROPIC_API_KEY`
-     * - Google: `GOOGLE_API_KEY`
-     *
-     * @example
-     * ```typescript
-     * // Local with OpenAI
-     * stagehandOptions: {
-     *   env: 'LOCAL',
-     *   model: 'openai/gpt-4.1-mini',
-     *   apiKey: 'your-api-key',
-     * }
-     *
-     * // Browserbase cloud
-     * stagehandOptions: {
-     *   env: 'BROWSERBASE',
-     *   apiKey: 'your-browserbase-api-key',
-     *   projectId: 'proj-...',
-     * }
-     * ```
+     * With the deprecated `env: 'BROWSERBASE'`, this is the Browserbase API key instead.
      */
     apiKey?: string;
 
     /**
-     * Browserbase project ID (required when env is 'BROWSERBASE').
+     * Browserbase project ID for `env: 'BROWSERBASE'`.
+     *
+     * @deprecated See {@apilink StagehandOptions.env}.
      */
     projectId?: string;
 
@@ -260,8 +242,7 @@ export interface StagehandCrawlerOptions<
     'ignoreShadowRoots' | 'ignoreIframes'
 > {
     /**
-     * Stagehand-specific configuration options.
-     * These options configure the AI behavior and Browserbase integration.
+     * Stagehand-specific configuration options for the AI behavior.
      */
     stagehandOptions?: StagehandOptions;
 
@@ -361,7 +342,6 @@ export interface StagehandCrawlerOptions<
  *
  * const crawler = new StagehandCrawler({
  *   stagehandOptions: {
- *     env: 'LOCAL',
  *     model: 'openai/gpt-4.1-mini',
  *     verbose: 1,
  *   },
@@ -462,22 +442,14 @@ export class StagehandCrawler<
             configuration,
             // The pool serves plain Playwright pages - a page only becomes a `StagehandPage` further down the
             // pipeline, once `setUpStagehand` enhances it - so its page type is narrower than the crawler's.
-            browserPoolBuilder: (remoteBrowser) => {
-                // Stagehand manages its own browser (local or Browserbase), so a Crawlee-level remote connection
-                // would be silently ignored.
-                if (remoteBrowser) {
-                    throw new Error(
-                        'StagehandCrawler does not support `remoteBrowser`. Use `stagehandOptions.env: "BROWSERBASE"` instead.',
-                    );
-                }
-
-                return stagehandBrowserPool({
+            browserPoolBuilder: (remoteBrowser) =>
+                stagehandBrowserPool({
                     launchContext,
                     stagehandOptions,
                     headless,
                     configuration,
-                }) as unknown as OwnedBrowserPool<StagehandPage>;
-            },
+                    remoteBrowser,
+                }) as unknown as OwnedBrowserPool<StagehandPage>,
             contextPipelineBuilder: () => this.#buildContextPipeline(),
         });
     }

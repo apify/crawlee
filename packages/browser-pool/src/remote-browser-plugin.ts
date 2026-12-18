@@ -54,7 +54,7 @@ export async function connectRemoteBrowser<
     options: RemoteBrowserOptions,
     proxyUrl: string | undefined,
     log: CrawleeLogger,
-    connect: (url: string) => Promise<Browser>,
+    connect: (url: string, context?: Record<string, unknown>) => Promise<Browser>,
 ): Promise<Browser> {
     let resolved: ResolvedRemoteEndpoint;
     try {
@@ -80,7 +80,7 @@ export async function connectRemoteBrowser<
 
     let browser: Browser;
     try {
-        browser = await connect(resolved.url);
+        browser = await connect(resolved.url, resolved.context);
     } catch (cause) {
         await release();
         throw new BrowserLaunchError(
