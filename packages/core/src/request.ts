@@ -229,10 +229,6 @@ class CrawleeRequest<UserData extends Dictionary = Dictionary> {
         this.errorMessages = [];
         this.headers = { ...headers };
 
-        if (label) {
-            (userData as Dictionary).label = label;
-        }
-
         // Read `__crawlee` explicitly - on a `userData` coming from another Request instance the
         // bag is non-enumerable, so the spread alone would silently drop the internal state
         // (e.g. `skipNavigation`) when a request is re-wrapped after a storage round trip.
@@ -240,6 +236,11 @@ class CrawleeRequest<UserData extends Dictionary = Dictionary> {
             ...snapshotValue(userData),
             __crawlee: snapshotValue((userData as Dictionary).__crawlee ?? {}),
         };
+
+        // Set on the copy - the caller's `userData` may be shared with other requests.
+        if (label) {
+            this.#userData.label = label;
+        }
 
         // `userData` must stay an enumerable own accessor — serialization in the storages relies on it
         Object.defineProperties(this, {

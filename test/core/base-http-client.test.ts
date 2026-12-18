@@ -180,6 +180,10 @@ describe('BaseHttpClient credentials on redirects', () => {
                 res.writeHead(302, { location: `${targetUrl}/echo` }).end();
             } else if (pathname === '/same-origin') {
                 res.writeHead(302, { location: '/echo' }).end();
+            } else if (pathname === '/with-body') {
+                res.writeHead(302, { 'location': '/echo', 'content-type': 'text/html' }).end(
+                    '<html><body>Moved <a href="/echo">here</a></body></html>',
+                );
             } else if (pathname === '/set-cookie') {
                 res.writeHead(302, { 'location': '/echo', 'set-cookie': 'session=new' }).end();
             } else {
@@ -209,6 +213,44 @@ describe('BaseHttpClient credentials on redirects', () => {
 
         expect(response.status).toBe(302);
         expect(response.headers.get('location')).toBe('/echo');
+    });
+
+    describe('redirect response bodies', () => {
+        class CapturingHttpClient extends FetchHttpClient {
+            responses: Response[] = [];
+
+            protected override async fetch(
+                request: Request,
+                options?: RequestInit & CustomFetchOptions,
+            ): Promise<Response> {
+                const response = await super.fetch(request, options);
+                this.responses.push(response);
+                return response;
+            }
+        }
+
+        test('releases the body of a redirect response it follows', async () => {
+            const client = new CapturingHttpClient();
+
+            const response = await client.sendRequest(new Request(`${redirectorUrl}/with-body`));
+
+            expect(response.status).toBe(200);
+            expect(client.responses.map((r) => r.status)).toEqual([302, 200]);
+            expect(client.responses[0].bodyUsed).toBe(true);
+            expect(client.responses[1].bodyUsed).toBe(false);
+        });
+
+        test("leaves the body of a redirect response returned with `redirect: 'manual'` readable", async () => {
+            const client = new CapturingHttpClient();
+
+            const response = await client.sendRequest(
+                new Request(`${redirectorUrl}/with-body`, { redirect: 'manual' }),
+            );
+
+            expect(response.status).toBe(302);
+            expect(response.bodyUsed).toBe(false);
+            expect(await response.text()).toContain('Moved');
+        });
     });
 
     test("rejects on a redirect for a request with `redirect: 'error'`", async () => {
@@ -338,7 +380,11 @@ describe('BaseHttpClient redirects that keep the request body', () => {
 
             if (pathname === '/redirect') {
                 req.resume();
-                res.writeHead(Number(searchParams.get('status')), { location: '/echo' });
+                // `then` chains one more redirect with that status
+                const then = searchParams.get('then');
+                res.writeHead(Number(searchParams.get('status')), {
+                    location: then ? `/redirect?status=${then}` : '/echo',
+                });
                 res.end();
                 return;
             }
@@ -348,6 +394,7 @@ describe('BaseHttpClient redirects that keep the request body', () => {
 
             res.setHeader('content-type', 'application/json');
             res.setHeader('x-method', req.method!);
+            res.setHeader('x-received-content-type', req.headers['content-type'] ?? '');
             res.end(JSON.stringify({ method: req.method, body }));
         });
 
@@ -393,6 +440,75 @@ describe('BaseHttpClient redirects that keep the request body', () => {
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual({ method: 'POST', body: 'hello' });
     });
+
+    test('resends the body through consecutive 307 and 308 redirects', async () => {
+        const response = await httpClient.sendRequest(
+            new Request(`${redirectUrl}/redirect?status=307&then=308`, { method: 'POST', body: 'hello' }),
+        );
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ method: 'POST', body: 'hello' });
+    });
+
+    test('drops Content-Type after a redirect switches POST to GET', async () => {
+        const response = await httpClient.sendRequest(
+            new Request(`${redirectUrl}/redirect?status=302`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/x-crawlee-test' },
+                body: 'hello',
+            }),
+        );
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ method: 'GET', body: '' });
+        expect(response.headers.get('x-received-content-type')).toBe('');
+    });
+
+    test('preserves Content-Type after a method-preserving redirect', async () => {
+        const response = await httpClient.sendRequest(
+            new Request(`${redirectUrl}/redirect?status=307`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/x-crawlee-test' },
+                body: 'hello',
+            }),
+        );
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ method: 'POST', body: 'hello' });
+        expect(response.headers.get('x-received-content-type')).toBe('application/x-crawlee-test');
+    });
+
+    test('keeps Content-Type dropped through a subsequent bodyless redirect', async () => {
+        const response = await httpClient.sendRequest(
+            new Request(`${redirectUrl}/redirect?status=302&then=307`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/x-crawlee-test' },
+                body: 'hello',
+            }),
+        );
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ method: 'GET', body: '' });
+        expect(response.headers.get('x-received-content-type')).toBe('');
+    });
+
+    test.each([
+        [302, 301],
+        [303, 307],
+    ])(
+        'sends no body once a %i redirect switched a POST to GET, through a following %i redirect',
+        async (first, second) => {
+            const response = await httpClient.sendRequest(
+                new Request(`${redirectUrl}/redirect?status=${first}&then=${second}`, {
+                    method: 'POST',
+                    body: 'hello',
+                }),
+            );
+
+            expect(response.status).toBe(200);
+            expect(await response.json()).toEqual({ method: 'GET', body: '' });
+        },
+    );
 });
 
 describe('BaseHttpClient URL scheme restriction', () => {

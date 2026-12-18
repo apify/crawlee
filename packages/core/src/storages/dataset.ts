@@ -648,7 +648,7 @@ export class Dataset<Data extends Dictionary = Dictionary> {
             if (index === 0 && currentMemo === undefined) {
                 currentMemo = item;
             } else {
-                // We are guaranteed that currentMemo is instanciated, since we are either not on
+                // We are guaranteed that currentMemo is instantiated, since we are either not on
                 // the first iteration, or memo was already set by the user.
                 currentMemo = await iteratee(currentMemo as T, item, index);
             }

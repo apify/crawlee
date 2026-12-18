@@ -129,6 +129,22 @@ describe('extractUrls()', () => {
         expect(extracted).toEqual([url]);
     });
 
+    test('extracts a query or fragment that directly follows the host', () => {
+        const array = [
+            'https://example.com?q=crawlee&page=2',
+            'https://example.com#section',
+            'https://example.com:8080?q=crawlee',
+        ];
+        const string = array.join('\n');
+        expect(extractUrls({ string })).toEqual(array);
+        expect(extractUrls({ string, urlRegExp: URL_WITH_COMMAS_REGEX })).toEqual(array);
+    });
+
+    test('does not add a trailing question mark to a URL without a path', () => {
+        const string = 'Have you seen https://example.com? It is great.';
+        expect(extractUrls({ string })).toEqual(['https://example.com']);
+    });
+
     test('extracts URLs with internationalized top-level domains', () => {
         const urls = [
             'https://пример.рф/путь',

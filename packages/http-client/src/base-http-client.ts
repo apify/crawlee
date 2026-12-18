@@ -167,13 +167,27 @@ export abstract class BaseHttpClient implements IHttpClient {
         ) {
             nextMethod = 'GET';
             nextBody = null;
-        } else {
+        } else if (currentRequest.body !== null) {
+            // `currentRequest.body` is null once an earlier redirect switched the method to GET and dropped the body
             const clonedRequest = initialRequest.clone();
             nextBody = clonedRequest.body;
         }
 
         const nextHeaders = new Headers();
         currentRequest.headers.forEach((value, key) => nextHeaders.set(key, value));
+
+        // Like native `fetch`, a method rewrite to GET drops the body and its headers
+        if (nextMethod !== prevMethod) {
+            for (const header of [
+                'content-encoding',
+                'content-language',
+                'content-location',
+                'content-type',
+                'content-length',
+            ]) {
+                nextHeaders.delete(header);
+            }
+        }
 
         // Like native `fetch`, do not forward credentials to a different origin
         if (nextUrl.origin !== new URL(currentRequest.url).origin) {
@@ -228,6 +242,8 @@ export abstract class BaseHttpClient implements IHttpClient {
                 if (initialRequest.redirect === 'manual') {
                     return response;
                 }
+                // Release the unread body, or its connection and any pipe through the abort signal stay open.
+                await response.body?.cancel().catch(() => {});
                 if (initialRequest.redirect === 'error') {
                     throw new Error(`Unexpected redirect while requesting ${currentRequest.url}`);
                 }

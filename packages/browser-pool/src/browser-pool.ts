@@ -863,10 +863,11 @@ export class BrowserPool<
             await this.#executeHooks(this.#preLaunchHooks, pageId, launchContext);
             tryCancel();
             const browser = await browserPlugin.launch(launchContext);
-            tryCancel();
+            // assign it before the timeout check, so the browser gets closed if we give up here
             browserController.assignBrowser(browser, launchContext);
+            tryCancel();
         } catch (err) {
-            this.#startingBrowserControllers.delete(browserController);
+            this.#discardStartingBrowser(browserController);
             throw err;
         }
 
@@ -877,23 +878,35 @@ export class BrowserPool<
             // If the launch fails on the post-launch hooks, we need to clean up
             // both the controller and the browser before throwing.
             await this.#executeHooks(this.#postLaunchHooks, pageId, browserController);
+            tryCancel();
         } catch (err) {
-            this.#startingBrowserControllers.delete(browserController);
-            browserController.close().catch((closeErr) => {
-                this.#log.error(`Could not close browser whose post-launch hooks failed.\nCause:${closeErr.message}`, {
-                    id: browserController.id,
-                });
-            });
+            this.#discardStartingBrowser(browserController);
             throw err;
         }
 
-        tryCancel();
         browserController.activate();
         this.#startingBrowserControllers.delete(browserController);
-        this.activeBrowserControllers.add(browserController);
+        // a browser retired while it was starting stays retired
+        if (!this.retiredBrowserControllers.has(browserController)) {
+            this.activeBrowserControllers.add(browserController);
+        }
         this.emit(BROWSER_POOL_EVENTS.BROWSER_LAUNCHED, browserController);
 
         return browserController;
+    }
+
+    #discardStartingBrowser(browserController: BrowserControllerReturn) {
+        this.#startingBrowserControllers.delete(browserController);
+        this.retiredBrowserControllers.delete(browserController);
+
+        // nothing to close if the launch never finished
+        if (!browserController.browser) return;
+
+        browserController.close().catch((closeErr) => {
+            this.#log.error(`Could not close browser that failed to start.\nCause:${closeErr.message}`, {
+                id: browserController.id,
+            });
+        });
     }
 
     /**
@@ -927,6 +940,9 @@ export class BrowserPool<
         const closedBrowserIds: string[] = [];
 
         for (const controller of this.retiredBrowserControllers) {
+            // `close()` would wait for a browser that a failed launch never assigns
+            if (!controller.isActive) continue;
+
             const millisSinceLastPageOpened = Date.now() - controller.lastPageOpenedAt;
             const isBrowserIdle = millisSinceLastPageOpened >= this.#closeInactiveBrowserAfterMillis;
             const isBrowserEmpty = controller.activePages === 0;

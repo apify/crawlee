@@ -3,6 +3,28 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.0.1](https://github.com/apify/crawlee/compare/v4.0.0...v4.0.1) (2026-12-14)
+
+### Bug Fixes
+
+* accept only http(s) URLs to align with crawlee-python ([#4559](https://github.com/apify/crawlee/issues/4559)) ([372e4c1](https://github.com/apify/crawlee/commit/372e4c1cd2c1513b902b7c50df9be5b25b1c01e9))
+* **basic:** avoid inheriting fetch automatic Content-Type in sendRequest ([#4602](https://github.com/apify/crawlee/issues/4602)) ([f3d5adb](https://github.com/apify/crawlee/commit/f3d5adb50670979cc349322e3454d1866bcf4385)), closes [#4600](https://github.com/apify/crawlee/issues/4600)
+* **basic:** don't reuse the crawled request's payload when `sendRequest` switches to GET or HEAD ([#4589](https://github.com/apify/crawlee/issues/4589)) ([9439fae](https://github.com/apify/crawlee/commit/9439faefef3329ef5f396e280e0c753e5f089102)), closes [#3313](https://github.com/apify/crawlee/issues/3313)
+* **basic:** pace domains by the longest robots.txt Crawl-delay ([#4493](https://github.com/apify/crawlee/issues/4493)) ([f6ba3d5](https://github.com/apify/crawlee/commit/f6ba3d56a8d475dc1e2b988c43cd955625749f8f)), closes [#4491](https://github.com/apify/crawlee/issues/4491)
+* **core:** drop the MIGRATING listener when a request queue is dropped ([#4575](https://github.com/apify/crawlee/issues/4575)) ([3a13224](https://github.com/apify/crawlee/commit/3a1322483c753f28aaf2729bad5c9cbd297ff0eb)), closes [#4518](https://github.com/apify/crawlee/issues/4518) [#4519](https://github.com/apify/crawlee/issues/4519)
+* **core:** keep per-request label and userData changes out of the shared userData ([#4583](https://github.com/apify/crawlee/issues/4583)) ([6226f8a](https://github.com/apify/crawlee/commit/6226f8a060e11a9e8ba237ffba14cd7251d46401)), closes [#4319](https://github.com/apify/crawlee/issues/4319)
+* **http-client:** don't resend the body after a redirect switched to GET ([#4590](https://github.com/apify/crawlee/issues/4590)) ([5471855](https://github.com/apify/crawlee/commit/547185559d274ab4ff6b8e0ac30a0cfa67cbcc8f))
+* **http:** decode HTML using Buffer-supported charsets ([#4568](https://github.com/apify/crawlee/issues/4568)) ([825c4fc](https://github.com/apify/crawlee/commit/825c4fcfb3d6f1233bf7379972f74d956665b35c)), closes [#4567](https://github.com/apify/crawlee/issues/4567)
+* **http:** forward a re-encoded body's error instead of leaving it uncaught ([#4578](https://github.com/apify/crawlee/issues/4578)) ([e42f7ac](https://github.com/apify/crawlee/commit/e42f7ac4663d4c5e275b246777164aea3f78d0dc)), closes [#4577](https://github.com/apify/crawlee/issues/4577)
+* **http:** set `loadedUrl` in FileDownload instead of overwriting `request.url` ([#4588](https://github.com/apify/crawlee/issues/4588)) ([f3efd98](https://github.com/apify/crawlee/commit/f3efd981e2def8f375bdbf654f75de02ced99bdc))
+* release response bodies that are never read ([#4539](https://github.com/apify/crawlee/issues/4539)) ([341eaac](https://github.com/apify/crawlee/commit/341eaace8df6d828217b599dd08f238aff697f6b)), closes [#4538](https://github.com/apify/crawlee/issues/4538)
+
+### Performance Improvements
+
+* **impit-client:** raise default client cache size to 256 ([#4570](https://github.com/apify/crawlee/issues/4570)) ([31b44dd](https://github.com/apify/crawlee/commit/31b44dd55b7d42882cc8159aeaa48390140f94e5)), closes [#4284](https://github.com/apify/crawlee/issues/4284)
+* **utils:** skip HEAD probes for well-known sitemaps already in robots.txt ([#4587](https://github.com/apify/crawlee/issues/4587)) ([560fa17](https://github.com/apify/crawlee/commit/560fa17bf4c5824555326a0146eefeaa4606ed81)), closes [#3870](https://github.com/apify/crawlee/issues/3870)
+
+
 # [4.0.0](https://github.com/apify/crawlee/compare/v4.0.0-rc.3...v4.0.0) (2026-12-03)
 
 ### Bug Fixes

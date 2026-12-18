@@ -1,6 +1,6 @@
 {
     "name": "@crawlee/otel",
-    "version": "4.0.0",
+    "version": "4.0.1",
     "description": "OpenTelemetry instrumentation for Crawlee",
     "engines": {
         "node": ">=22.15.0"
@@ -41,7 +41,7 @@
         "access": "public"
     },
     "dependencies": {
-        "@opentelemetry/instrumentation": "^0.301.2",
+        "@opentelemetry/instrumentation": "^0.302.0",
         "@opentelemetry/semantic-conventions": "^1.45.0"
     },
     "peerDependencies": {

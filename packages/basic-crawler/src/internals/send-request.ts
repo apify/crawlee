@@ -17,25 +17,28 @@ export function createSendRequest(httpClient: IHttpClient, originRequest: Crawle
         overrideRequest: SendRequestOverrides = {},
         overrideOptions: SendRequestOptions = {},
     ): Promise<Response> => {
-        const baseRequest = originRequest.intoFetchAPIRequest();
-
-        const mergedHeaders = new Headers(baseRequest.headers);
+        const mergedHeaders = new Headers(originRequest.headers);
         new Headers(overrideRequest.headers).forEach((value, key) => {
             mergedHeaders.set(key, value);
         });
 
+        const method = overrideRequest.method ?? originRequest.method;
+
         const opts = processHttpRequestOptions({
             ...overrideRequest,
-            url: overrideRequest.url ?? baseRequest.url,
-            method: overrideRequest.method ?? originRequest.method,
+            url: overrideRequest.url ?? originRequest.url,
+            method,
             headers: mergedHeaders,
             body: overrideRequest.body === undefined ? undefined : Readable.from(overrideRequest.body),
         });
 
+        // A GET or HEAD request cannot have a body, so the crawled request's payload is not reused for one.
+        const fallbackBody = ['GET', 'HEAD'].includes(method.toUpperCase()) ? null : (originRequest.payload ?? null);
+
         const request = new Request(opts.url, {
             method: opts.method,
             headers: opts.headers,
-            body: opts.body ? Readable.toWeb(opts.body) : baseRequest.body,
+            body: opts.body ? Readable.toWeb(opts.body) : fallbackBody,
             redirect: opts.followRedirect === false ? 'manual' : 'follow',
             // Node-specific option to make the request body work with streams
             duplex: 'half',

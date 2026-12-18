@@ -161,6 +161,16 @@ export class RequestQueue implements IStorage, IRequestManager {
 
     readonly #events: EventManager;
 
+    /**
+     * The handler this queue registers on {@link EventType.MIGRATING}. Kept as a field so
+     * {@link drop} can remove it: the event manager outlives every queue, and an anonymous
+     * listener would keep a dropped queue (with its deduplication cache) reachable for the
+     * whole life of the process.
+     */
+    readonly #onMigrating = () => {
+        this.#queuePausedForMigration = true;
+    };
+
     readonly #statsTracker = new StorageStatsTracker<RequestQueueStats>({
         writeCount: 0,
         headItemReadCount: 0,
@@ -189,9 +199,7 @@ export class RequestQueue implements IStorage, IRequestManager {
         this.#requestSeenCache = new RequestDeduplicationCache();
         this.log = serviceLocator.getLogger().child({ prefix: `RequestQueue(${this.id}, ${this.name ?? 'no-name'})` });
 
-        this.#events.on(EventType.MIGRATING, async () => {
-            this.#queuePausedForMigration = true;
-        });
+        this.#events.on(EventType.MIGRATING, this.#onMigrating);
     }
 
     /**
@@ -925,6 +933,8 @@ export class RequestQueue implements IStorage, IRequestManager {
         rejectOperationInTransaction('RequestQueue.drop()');
 
         await this.backend.drop();
+        // Drop the migration listener too, or the event manager keeps this queue reachable.
+        this.#events.off(EventType.MIGRATING, this.#onMigrating);
         serviceLocator.getStorageInstanceManager().removeFromCache(this);
     }
 

@@ -36,7 +36,7 @@ To add your own members to the context, see [Customizing the crawling context](.
 
 ## Navigation hooks
 
-`preNavigationHooks` run after `extendContext` and before the navigation, `postNavigationHooks` right after it. They receive the same context the request handler will, minus whatever navigation has not produced yet. A pre-navigation hook on a browser crawler has `page` but no `response`. On an HTTP crawler it has neither `response` nor `body`.
+`preNavigationHooks` run after `extendContext` and before the navigation, `postNavigationHooks` right after it. They receive the same context the request handler will, minus whatever navigation has not produced yet. A pre-navigation hook on a browser crawler has `page` but no `response`. That page is still at `about:blank`, so anything set with `page.evaluate()` is gone once it navigates. Use `page.addInitScript()` in Playwright or `page.evaluateOnNewDocument()` in Puppeteer to run code in the loaded document. On an HTTP crawler it has neither `response` nor `body`.
 
 A hook can return a `Partial` of the crawling context, and the crawler copies the returned members onto it, replacing the existing ones. This is how `handleCloudflareChallengeHook()` swaps the challenge response for the real one. See [Customizing the crawling context](./crawling-context#returning-from-a-navigation-hook) for an example.
 
