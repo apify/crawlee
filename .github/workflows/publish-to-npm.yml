@@ -29,8 +29,8 @@ concurrency:
     cancel-in-progress: false
 
 permissions:
-    id-token: write # Required for OIDC
-    contents: write # Required to push updates
+    id-token: write # Required for OIDC (npm trusted publishing and the Open Source Release Bot token)
+    contents: read # Pushes go through the Open Source Release Bot token
 
 jobs:
     publish_to_npm:
@@ -40,10 +40,18 @@ jobs:
             name: npm
             deployment: false
         steps:
+            - name: Get Open Source Release Bot token
+              id: app-token
+              uses: apify/actions/get-github-app-token@v1.17.0
+              with:
+                  app: apify-open-source-release-bot
+                  permissions: |
+                      contents: write
+
             - uses: actions/checkout@v7
               with:
                   ref: ${{ inputs.ref }}
-                  token: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                  token: ${{ steps.app-token.outputs.token }}
                   fetch-depth: 0
 
             - name: Check that the ref is on a release branch
@@ -114,7 +122,7 @@ jobs:
                   retry_wait_seconds: 30
                   command: git checkout . && yarn publish:prod --yes
               env:
-                  GH_TOKEN: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                  GH_TOKEN: ${{ steps.app-token.outputs.token }}
 
             - name: Publish to NPM (@next)
               if: inputs.dist-tag == 'next'
@@ -125,4 +133,4 @@ jobs:
                   retry_wait_seconds: 30
                   command: git checkout . && yarn publish:next --yes
               env:
-                  GH_TOKEN: ${{ secrets.APIFY_SERVICE_ACCOUNT_GITHUB_TOKEN }}
+                  GH_TOKEN: ${{ steps.app-token.outputs.token }}
