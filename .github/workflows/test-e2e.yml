@@ -46,7 +46,6 @@ jobs:
             -   name: Test
                 run: pnpm test:e2e
                 env:
-                    # Provided explicitly: the CLI may store the token in the OS keyring, where the tests can't read it.
                     TESTER_APIFY_TOKEN: ${{ secrets.APIFY_SCRAPER_TESTS_API_TOKEN }}
                     # The `local` runs happen in the Actors' own images, which have the browsers the runner lacks
                     APIFY_LOCAL_RUNS_ON: platform
