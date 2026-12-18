@@ -1,8 +1,6 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { globSync, readFileSync, writeFileSync } from 'node:fs';
 
-import { globby } from 'globby';
-
-const dtsFiles = await globby('packages/*/dist/**/*.d.ts');
+const dtsFiles = globSync('packages/*/dist/**/*.d.ts');
 
 // fix types references
 for (const filepath of dtsFiles) {
@@ -48,7 +46,7 @@ for (const filepath of dtsFiles) {
     }
 }
 
-const jsFiles = await globby('packages/*/dist/**/*.js');
+const jsFiles = globSync('packages/*/dist/**/*.js');
 
 // convert `@apilink` to `@link` in JS files too
 for (const filepath of jsFiles) {
