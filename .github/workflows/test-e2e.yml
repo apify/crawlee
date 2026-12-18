@@ -13,6 +13,9 @@ jobs:
     build_and_test:
         name: Build & Test
         runs-on: ubuntu-26.04
+        environment:
+            name: e2e-tests
+            deployment: false
 
         steps:
             -   name: Checkout repository
