@@ -195,6 +195,13 @@ export class ProxyConfiguration implements IProxyConfiguration {
             return (await this.#callNewUrlFunction()) ?? undefined;
         }
 
+        // A bare ProxyConfiguration is constructible on purpose (see the
+        // validateRequired option), so asking it for a proxy means no proxy
+        // rather than a TypeError from the rotation below.
+        if (!this.#proxyUrls) {
+            return undefined;
+        }
+
         return this.#handleProxyUrlsList() ?? undefined;
     }
 

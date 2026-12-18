@@ -1,6 +1,25 @@
 import { ArgumentValidationError, ProxyConfiguration } from '@crawlee/core';
 
 describe('ProxyConfiguration', () => {
+    test('a bare configuration returns no proxy instead of throwing', async () => {
+        const proxyConfiguration = new ProxyConfiguration();
+        expect(await proxyConfiguration.newUrl()).toBeUndefined();
+        expect(await proxyConfiguration.newProxyInfo()).toBeUndefined();
+    });
+
+    test('a bare configuration does not revive a persisted ProxyInfo without a password', async () => {
+        const proxyConfiguration = new ProxyConfiguration();
+        const persisted = {
+            url: 'http://user@proxy.com:1111',
+            hostname: 'proxy.com',
+            username: 'user',
+            // Persisted sessions strip the password, whatever the type says.
+            password: undefined as unknown as string,
+            port: '1111',
+        };
+        expect(await proxyConfiguration.newProxyInfo(persisted)).toBeUndefined();
+    });
+
     test('newUrl() should return proxy URL', async () => {
         const proxyConfiguration = new ProxyConfiguration({ proxyUrls: ['http://proxy.com:1111'] });
         expect(proxyConfiguration).toBeInstanceOf(ProxyConfiguration);
