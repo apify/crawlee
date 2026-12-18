@@ -11,7 +11,7 @@
  * - **Action Discovery**: Use `page.observe()` to get AI-suggested actions
  * - **Autonomous Agents**: Use `page.agent()` for complex multi-step workflows
  * - **Anti-Blocking**: Automatic browser fingerprinting and Cloudflare bypass
- * - **Browserbase Integration**: Optional cloud browser support
+ * - **Remote browsers**: Attach to Browserbase or any CDP endpoint via `remoteBrowser`
  *
  * @example
  * ```typescript
@@ -20,7 +20,6 @@
  *
  * const crawler = new StagehandCrawler({
  *   stagehandOptions: {
- *     env: 'LOCAL',
  *     model: 'openai/gpt-4.1-mini',
  *   },
  *   async requestHandler({ page, request, log }) {
@@ -59,6 +58,9 @@ export { StagehandCrawler, createStagehandRouter } from './internals/stagehand-c
 // Export the browser pool factories, which are how a pool with non-default options reaches the crawler
 export { stagehandBrowserPool } from './internals/stagehand-browser-pool.js';
 export type { StagehandBrowserPool, StagehandBrowserPoolOptions } from './internals/stagehand-browser-pool.js';
+
+export { BrowserbaseProvider } from './internals/browserbase-provider.js';
+export type { BrowserbaseProviderOptions } from './internals/browserbase-provider.js';
 
 // Export types
 export type {
