@@ -7,172 +7,172 @@ importers:
     configDependencies: {}
     packageManagerDependencies:
       pnpm:
-        specifier: 12.29.0
-        version: 12.29.0
+        specifier: 12.30.1
+        version: 12.30.1
 
 packages:
 
-  '@pnpm/exe.android-arm64@12.29.0':
-    resolution: {integrity: sha512-ZmPIJSxTwkYLwBTkxkv41jKaNUFL9+0u1rTSrYs+PJo+WJGYQ58LJhMZhaqFWmItcf+yczBevOAVb/FfNPe2Yw==}
+  '@pnpm/exe.android-arm64@12.30.1':
+    resolution: {integrity: sha512-vP//qLNR13NEMyt2k7IugSKuo0J8txrborD8n81V5TToAIprkJl59xlsgTVwWHAop5sF9PjnqPa2+Gzkrzl8/A==}
     cpu: [arm64]
     os: [android]
 
-  '@pnpm/exe.android-x64@12.29.0':
-    resolution: {integrity: sha512-GmerSw4ZcDDwWLBovWyx9G/BW+NqMTa1a0c5shkbga/8ONTlL0zdR0cDeFoP24u2TFq8KehAEmYdyAf8W+BZNA==}
+  '@pnpm/exe.android-x64@12.30.1':
+    resolution: {integrity: sha512-h25bPUH/RcVOcL4btwGCSmoVqlh39zMemquDYoV6qvlg7G8JPywgr4BDwZO4mbOrrbUtjQ3huRaxXFgbJhYeFg==}
     cpu: [x64]
     os: [android]
 
-  '@pnpm/exe.darwin-arm64@12.29.0':
-    resolution: {integrity: sha512-TORKHG9GItCv7/14kQ6zZXSn/bygexOmhQGQnGHNVMjOZnIGO//3tgyXFJGYUhsVCst9F3JllzvWfFikxpE9HA==}
+  '@pnpm/exe.darwin-arm64@12.30.1':
+    resolution: {integrity: sha512-rnNTOxN6qZ+RfaJ6Dzz9DYBJ+RAL5vsnpOQMhUMZEreDoi1HRQrGKTQkPSFh9heSIOpsDEULIe0pejVuWx1kBA==}
     cpu: [arm64]
     os: [darwin]
 
-  '@pnpm/exe.darwin-x64@12.29.0':
-    resolution: {integrity: sha512-/zm+wzVr5L3KUXobSRf7o2XKKxwF4wuD+b0XiuvvU2vRvRi8QsBgDr1YBkZekaHzl879Rnmqa1KJOxcriby0eA==}
+  '@pnpm/exe.darwin-x64@12.30.1':
+    resolution: {integrity: sha512-Fo0assAvE6GwhIs1T5G85y66SEpJnZlSxKMvE1FhF7HZK8SI+jP17iZZ1iBSJerhrG3sRbmXAdxPADRWVfXDzg==}
     cpu: [x64]
     os: [darwin]
 
-  '@pnpm/exe.freebsd-x64@12.29.0':
-    resolution: {integrity: sha512-XhKuxemgNKnVofGv/p0CLD16h6pCxwYmueBYEU4perAa7aGLlMlXb8LiuXozH1rDEg0TdHu1hUSGH38sX/NHsQ==}
+  '@pnpm/exe.freebsd-x64@12.30.1':
+    resolution: {integrity: sha512-xX1uIi8cOgrqXD+FG7se+7L/cXh2rQxRxnfOEZWe1T6FF0bS46q5lfzK846UoQVsKIHtBn02hpWX8X263hulLQ==}
     cpu: [x64]
     os: [freebsd]
 
-  '@pnpm/exe.linux-arm64-musl@12.29.0':
-    resolution: {integrity: sha512-QLxTQdIv48YhEDVpqjjWPO1DHOalo0mHKf64yxwFpItf0M1oJS9+DdGj2OKB6g65ZIB9RAsImV4rOl66Zm/VqQ==}
+  '@pnpm/exe.linux-arm64-musl@12.30.1':
+    resolution: {integrity: sha512-ekXoLYK9QA8SNjtjGbO88qP5o8foZOVIM/EvgaZZ2UwEKA83Ww9HWlJ4CP7fQgJnh77KoXD6T+z7xESlzmvbaQ==}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@pnpm/exe.linux-arm64@12.29.0':
-    resolution: {integrity: sha512-tejnXtwjwGTI/vmQU5oX5ixkL0EWtLh0Hdi2o+ULaMNxMHMX4nYmV6WXOI4btYxHpC1bz3vx9XhVl4urDg5I3g==}
+  '@pnpm/exe.linux-arm64@12.30.1':
+    resolution: {integrity: sha512-3SiAKy6D4+Fs7jy3xNIdL1bt1Ag9DD8K5FGBhEV5ouMZXJ8XBcBEdqZrdypwoU3r58m/nd9qy9pRkaMwnapeRg==}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-loong64@12.29.0':
-    resolution: {integrity: sha512-Ygo4BKonDop7DmVHOsR6WAdMQbZRGAGbfKByn1GCdpH6F34rDUnsWgife3T4llhy4eNcDMp7KDgkhs3qve+rfw==}
+  '@pnpm/exe.linux-loong64@12.30.1':
+    resolution: {integrity: sha512-l3gd+nA85+MrVu/2xKQ86vUhDNQiBUhWv8oSpUAoBopdub1+W3DxQnCkmqmHLcoH8RH9qWdCxKeNFI5VOGlELw==}
     cpu: [loong64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-ppc64@12.29.0':
-    resolution: {integrity: sha512-wVfbR0Tydxj2Fpa/Cc3jQl0slz3FnPhjzuQ36qLgG1fgNLw5T4kfGjjJenXjZuJMXSKDyJM62TlFQ6aBMtoQ9g==}
+  '@pnpm/exe.linux-ppc64@12.30.1':
+    resolution: {integrity: sha512-xU0tWYGWKV6StXo4dnbXpfkz16Pa0XFnt2FoN25TNUSEXJE81GtOIfypy0B9rM0uYHCG+h0M0pHZhSm/5AFeTw==}
     cpu: [ppc64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-riscv64@12.29.0':
-    resolution: {integrity: sha512-NSR1TLEBufeEyMay1wJFJHcYEcUUxsmN9rtItggiXRKRf2bVI5OxEL7K+QG2PCY7vPc5Nie6Rg6AsHlw9wExnQ==}
+  '@pnpm/exe.linux-riscv64@12.30.1':
+    resolution: {integrity: sha512-V7OxFl3FBtXDrpNtPTltfBDRDqmhZyWOavQ5N8egcJPKeFSp4KFan1cXHDIG9yTJVviL1YttlX2joJPL1ZEfIw==}
     cpu: [riscv64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-s390x@12.29.0':
-    resolution: {integrity: sha512-w6q9l2BTxBw1GlhYFHES8bxD8PvAFMb9EUH9ZlTkl39jowuKsOhW1buvLCGbj1U8V1mpHQ3hARG10OnxIu4n6g==}
+  '@pnpm/exe.linux-s390x@12.30.1':
+    resolution: {integrity: sha512-CXyJcKULCOWckdJGFV2zukres45JigcZo6eCY2pNNRfDqO9nvUGKCFxdigLinkINAXtfZJyvO+Zb9AEZaE4Vmw==}
     cpu: [s390x]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-x64-musl@12.29.0':
-    resolution: {integrity: sha512-zUBAx9QItglXuR1ds6BYCNi/K+jYzIshfOUZca8wrbarVv9l6dsck7YDTV5Lu/I5slG5+N83wo7txij9azzdnQ==}
+  '@pnpm/exe.linux-x64-musl@12.30.1':
+    resolution: {integrity: sha512-LscuMHK2bXLBdDZFRmuNz6oNxFXtbdCxRZ4A5r0gEkhAhRa289H0addQWcWS55QrRA/scZ4sa/iFFfxqLmjwjw==}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@pnpm/exe.linux-x64@12.29.0':
-    resolution: {integrity: sha512-mDruKCmsGUqjfdPn8UuE8f/AyzOnM4jOOcV+biMlUwTZ2JnmZJ2z0Jn0aszNxaMiBR7np8qKvUq+hp+zHYbTQQ==}
+  '@pnpm/exe.linux-x64@12.30.1':
+    resolution: {integrity: sha512-WMPwIwsKex7d1yHcJt+cbaDV3cgqG26kVf3+0D4lk0UbjdPwi2OpTh2lj7XaeC9yLvcY4ymwwDaK6P+TLrP5aQ==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.netbsd-x64@12.29.0':
-    resolution: {integrity: sha512-kDApgDB2yTTGVbF8JvjdKA+hBSMLrJHImYhRoHoIgvGJw5AZ5SyVImXV3ulZxncYnUTF6390UfO5DG9Yp7seCg==}
+  '@pnpm/exe.netbsd-x64@12.30.1':
+    resolution: {integrity: sha512-YAT0Yzlg6zDy11sbHtIcsgWU7NX8kkLfldk2P8s7wKoD9StrTh6QKJ4Rhzobcb83T2takEBNaw5GdnmzlqsA+g==}
     cpu: [x64]
     os: [netbsd]
 
-  '@pnpm/exe.win32-arm64@12.29.0':
-    resolution: {integrity: sha512-R5Hdr1GMPRQX6gkpYEjkkLZWCJobRKu0hfmQ+F3Fk9wlc3WXBRXYlr9w7eE7/QCAIUOIyO/UW9p8hhlzYOXiHg==}
+  '@pnpm/exe.win32-arm64@12.30.1':
+    resolution: {integrity: sha512-1/3NrPc+MHdlyX3G4O5bwLEduGW70XL60bEO3MROFg6mfbPoL68MewkRKFpgTQHvAjWdDhQB0Q+meGgTlee3Qg==}
     cpu: [arm64]
     os: [win32]
 
-  '@pnpm/exe.win32-x64@12.29.0':
-    resolution: {integrity: sha512-5tZodpAuQ2IDOP3sCDBJwjeq9C0y0vycMOoAUdQzX1urqIcusSRaDy4rwooBLyXZPDbN/0z71kqLTgLfJ9k0MQ==}
+  '@pnpm/exe.win32-x64@12.30.1':
+    resolution: {integrity: sha512-Hbt0eh8yhs+cVO++47lpDbIa37CzlNEWWl+eS9UZh1BNpwdxtF33S0A905EoIbDGq+h773UYqAHBjdiHm2RE1Q==}
     cpu: [x64]
     os: [win32]
 
-  pnpm@12.29.0:
-    resolution: {integrity: sha512-3q6a4pKKUXx0tiL0aCmoYSZcAk2KJvCQDVUaiU8CaVG4w6i/oJzM2hUtNUra4p/eozZn9nrWsZwHlFClI5oocQ==}
+  pnpm@12.30.1:
+    resolution: {integrity: sha512-0JdxXTt7A5M0KP4GdNvOvY/rpz0IoF2eAoATiEa0rv7PVti/gJ/KDNfnNi8o4Wy1/dX82e/9W0QmnamJXUrHqQ==}
     engines: {node: '>=18'}
     hasBin: true
 
 snapshots:
 
-  '@pnpm/exe.android-arm64@12.29.0':
+  '@pnpm/exe.android-arm64@12.30.1':
     optional: true
 
-  '@pnpm/exe.android-x64@12.29.0':
+  '@pnpm/exe.android-x64@12.30.1':
     optional: true
 
-  '@pnpm/exe.darwin-arm64@12.29.0':
+  '@pnpm/exe.darwin-arm64@12.30.1':
     optional: true
 
-  '@pnpm/exe.darwin-x64@12.29.0':
+  '@pnpm/exe.darwin-x64@12.30.1':
     optional: true
 
-  '@pnpm/exe.freebsd-x64@12.29.0':
+  '@pnpm/exe.freebsd-x64@12.30.1':
     optional: true
 
-  '@pnpm/exe.linux-arm64-musl@12.29.0':
+  '@pnpm/exe.linux-arm64-musl@12.30.1':
     optional: true
 
-  '@pnpm/exe.linux-arm64@12.29.0':
+  '@pnpm/exe.linux-arm64@12.30.1':
     optional: true
 
-  '@pnpm/exe.linux-loong64@12.29.0':
+  '@pnpm/exe.linux-loong64@12.30.1':
     optional: true
 
-  '@pnpm/exe.linux-ppc64@12.29.0':
+  '@pnpm/exe.linux-ppc64@12.30.1':
     optional: true
 
-  '@pnpm/exe.linux-riscv64@12.29.0':
+  '@pnpm/exe.linux-riscv64@12.30.1':
     optional: true
 
-  '@pnpm/exe.linux-s390x@12.29.0':
+  '@pnpm/exe.linux-s390x@12.30.1':
     optional: true
 
-  '@pnpm/exe.linux-x64-musl@12.29.0':
+  '@pnpm/exe.linux-x64-musl@12.30.1':
     optional: true
 
-  '@pnpm/exe.linux-x64@12.29.0':
+  '@pnpm/exe.linux-x64@12.30.1':
     optional: true
 
-  '@pnpm/exe.netbsd-x64@12.29.0':
+  '@pnpm/exe.netbsd-x64@12.30.1':
     optional: true
 
-  '@pnpm/exe.win32-arm64@12.29.0':
+  '@pnpm/exe.win32-arm64@12.30.1':
     optional: true
 
-  '@pnpm/exe.win32-x64@12.29.0':
+  '@pnpm/exe.win32-x64@12.30.1':
     optional: true
 
-  pnpm@12.29.0:
+  pnpm@12.30.1:
     optionalDependencies:
-      '@pnpm/exe.android-arm64': 12.29.0
-      '@pnpm/exe.android-x64': 12.29.0
-      '@pnpm/exe.darwin-arm64': 12.29.0
-      '@pnpm/exe.darwin-x64': 12.29.0
-      '@pnpm/exe.freebsd-x64': 12.29.0
-      '@pnpm/exe.linux-arm64': 12.29.0
-      '@pnpm/exe.linux-arm64-musl': 12.29.0
-      '@pnpm/exe.linux-loong64': 12.29.0
-      '@pnpm/exe.linux-ppc64': 12.29.0
-      '@pnpm/exe.linux-riscv64': 12.29.0
-      '@pnpm/exe.linux-s390x': 12.29.0
-      '@pnpm/exe.linux-x64': 12.29.0
-      '@pnpm/exe.linux-x64-musl': 12.29.0
-      '@pnpm/exe.netbsd-x64': 12.29.0
-      '@pnpm/exe.win32-arm64': 12.29.0
-      '@pnpm/exe.win32-x64': 12.29.0
+      '@pnpm/exe.android-arm64': 12.30.1
+      '@pnpm/exe.android-x64': 12.30.1
+      '@pnpm/exe.darwin-arm64': 12.30.1
+      '@pnpm/exe.darwin-x64': 12.30.1
+      '@pnpm/exe.freebsd-x64': 12.30.1
+      '@pnpm/exe.linux-arm64': 12.30.1
+      '@pnpm/exe.linux-arm64-musl': 12.30.1
+      '@pnpm/exe.linux-loong64': 12.30.1
+      '@pnpm/exe.linux-ppc64': 12.30.1
+      '@pnpm/exe.linux-riscv64': 12.30.1
+      '@pnpm/exe.linux-s390x': 12.30.1
+      '@pnpm/exe.linux-x64': 12.30.1
+      '@pnpm/exe.linux-x64-musl': 12.30.1
+      '@pnpm/exe.netbsd-x64': 12.30.1
+      '@pnpm/exe.win32-arm64': 12.30.1
+      '@pnpm/exe.win32-x64': 12.30.1
 
 ---
 lockfileVersion: '9.0'
@@ -389,8 +389,8 @@ importers:
         specifier: ^2.2.0
         version: 2.2.0(supports-color@8.1.1)
       puppeteer:
-        specifier: 26.2.0
-        version: 26.2.0(bufferutil@4.2.0)
+        specifier: 26.3.0
+        version: 26.3.0(bufferutil@4.2.0)
       rimraf:
         specifier: ^6.1.5
         version: 6.1.5
@@ -471,10 +471,10 @@ importers:
         version: 4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1)
       puppeteer-extra:
         specifier: ^3.3.6
-        version: 3.3.6(puppeteer-core@26.2.0(bufferutil@4.2.0))(puppeteer@26.2.0(bufferutil@4.2.0))(supports-color@8.1.1)
+        version: 3.3.6(puppeteer-core@26.3.0(bufferutil@4.2.0))(puppeteer@26.3.0(bufferutil@4.2.0))(supports-color@8.1.1)
       puppeteer-extra-plugin-stealth:
         specifier: ^2.11.2
-        version: 2.11.2(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.2.0(bufferutil@4.2.0))(puppeteer@26.2.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
+        version: 2.11.2(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.3.0(bufferutil@4.2.0))(puppeteer@26.3.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
       winston:
         specifier: ^3.19.0
         version: 3.19.0
@@ -563,7 +563,7 @@ importers:
         version: 1.66.0
       puppeteer:
         specifier: '*'
-        version: 26.2.0(bufferutil@4.2.0)
+        version: 26.3.0(bufferutil@4.2.0)
       tslib:
         specifier: ^2.9.1
         version: 2.9.1
@@ -590,7 +590,7 @@ importers:
         version: 3.0.0
       fingerprint-injector:
         specifier: ^3.0.0
-        version: 3.0.0(playwright@1.66.0)(puppeteer@26.2.0(bufferutil@4.2.0))
+        version: 3.0.0(playwright@1.66.0)(puppeteer@26.3.0(bufferutil@4.2.0))
       lodash.merge:
         specifier: ^4.6.2
         version: 4.6.2
@@ -608,7 +608,7 @@ importers:
         version: 2.7.1(supports-color@8.1.1)
       puppeteer:
         specifier: '*'
-        version: 26.2.0(bufferutil@4.2.0)
+        version: 26.3.0(bufferutil@4.2.0)
       quick-lru:
         specifier: ^8.0.0
         version: 8.0.0
@@ -773,7 +773,7 @@ importers:
         version: 1.66.0
       puppeteer:
         specifier: '*'
-        version: 26.2.0(bufferutil@4.2.0)
+        version: 26.3.0(bufferutil@4.2.0)
       tslib:
         specifier: ^2.9.1
         version: 2.9.1
@@ -978,7 +978,7 @@ importers:
         version: 3.8.0
       puppeteer:
         specifier: '*'
-        version: 26.2.0(bufferutil@4.2.0)
+        version: 26.3.0(bufferutil@4.2.0)
       tslib:
         specifier: ^2.9.1
         version: 2.9.1
@@ -1083,8 +1083,8 @@ importers:
   website:
     dependencies:
       '@apify/docusaurus-plugin-typedoc-api':
-        specifier: 5.1.16
-        version: 5.1.16(4661844a47f079f50b0978e62db2028a)
+        specifier: 5.1.17
+        version: 5.1.17(4661844a47f079f50b0978e62db2028a)
       '@apify/ui-icons':
         specifier: ^1.62.2
         version: 1.62.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1384,8 +1384,8 @@ packages:
     resolution: {integrity: sha512-ZrKNzcysQZZjvcSRrykzfnUxfw+RIH5hZ40qnI1+yK9eOX1hYedfC3WPa9e1N/LQk7bcSeADi8OlNjLMH6ElFA==}
     engines: {node: '>=22'}
 
-  '@apify/docusaurus-plugin-typedoc-api@5.1.16':
-    resolution: {integrity: sha512-zAKTwPpXq03lvNGfw3BE6SyyVUFyzkht15YUYki15Znm25h6Tpk2/n/tphgSPooYqMo8Sh0c7ljhCsDDpkT9NQ==}
+  '@apify/docusaurus-plugin-typedoc-api@5.1.17':
+    resolution: {integrity: sha512-nNXeokwuYdFb9UinyBi0l+08vdRGOU1sMMiOQQ3NqEOelwA9qS3kuVMgYyOLcfqdsLYfg97q22XxQfnBqB6AoA==}
     engines: {node: '>=16.12.0'}
     peerDependencies:
       '@docusaurus/core': ^3.8.1
@@ -10757,8 +10757,8 @@ packages:
     resolution: {integrity: sha512-cHArnywCiAAVXa3t4GGL2vttNxh7GqXtIYGym99egkNJ3oG//wL9LkvO4WE8W1TJe95t1F1ocu9X4xWaGsOKOA==}
     engines: {node: '>=18'}
 
-  puppeteer-core@26.2.0:
-    resolution: {integrity: sha512-MZeTcd4GyhaKvARtB5evhyVeqnHiGa8Y5X5T98DBJvAA6T2iVr+vDkt5j0PdUi/5m9WZYTspmKbvSkp4jH9d9Q==}
+  puppeteer-core@26.3.0:
+    resolution: {integrity: sha512-FUwJEAhsIpKZQ6OMI6TkoxLUqbBaxIb7wHgiZ4hmL5efv6IQY56NiIf7m3YWRvdoVn0KeTWXEGJQEnEreSo/ig==}
     engines: {node: '>=22.12.0'}
 
   puppeteer-extra-plugin-stealth@2.11.2:
@@ -10824,8 +10824,8 @@ packages:
       puppeteer-core:
         optional: true
 
-  puppeteer@26.2.0:
-    resolution: {integrity: sha512-s5cAuGAVdCHwvEEnBnK4mlqLB+PJ1YJrNbjZt9Krq9fQTF8/jYy4VPpOH/pCxjm8OFnl3zcLQxwF/SmeoGEHjw==}
+  puppeteer@26.3.0:
+    resolution: {integrity: sha512-iWNC3uTws+gbfsUpPvS2CYWCamdHxCDvGZwZPMLpHzF7a4EgfiY9wYJPmvCQ/pVv3tUw9lTuiHHWSd3vQvMVMw==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -12847,7 +12847,7 @@ snapshots:
 
   '@apify/datastructures@3.0.1': {}
 
-  '@apify/docusaurus-plugin-typedoc-api@5.1.16(4661844a47f079f50b0978e62db2028a)':
+  '@apify/docusaurus-plugin-typedoc-api@5.1.17(4661844a47f079f50b0978e62db2028a)':
     dependencies:
       '@docusaurus/core': 3.10.2(patch_hash=7e95e0e59f770d24c0e51e1e2635b0a25edf33b38938162fa8c69ab42d38b1fb)(@docusaurus/faster@3.10.2(@docusaurus/types@3.10.2(@swc/core@1.16.31)(@swc/html@1.16.31)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(esbuild@0.27.7)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.35)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)(svgo@3.3.5)(uglify-js@3.19.3))(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(esbuild@0.27.7)(html-minifier-terser@7.2.0)(postcss@8.5.35)(svgo@3.3.5)(uglify-js@3.19.3))(@mdx-js/react@3.1.1(@types/react@19.3.4)(react@19.3.1))(@rspack/core@1.7.12)(@swc/core@1.16.31)(@swc/html@1.16.31)(bufferutil@4.2.0)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(debug@4.4.3(supports-color@8.1.1))(esbuild@0.27.7)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.35)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)(svgo@3.3.5)(typescript@6.0.3)(uglify-js@3.19.3)
       '@docusaurus/mdx-loader': 3.10.2(@swc/core@1.16.31)(@swc/html@1.16.31)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.35))(csso@5.0.5)(esbuild@0.27.7)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.35)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)(svgo@3.3.5)(uglify-js@3.19.3)
@@ -20480,13 +20480,13 @@ snapshots:
       header-generator: 3.0.0
       tslib: 2.9.1
 
-  fingerprint-injector@3.0.0(playwright@1.66.0)(puppeteer@26.2.0(bufferutil@4.2.0)):
+  fingerprint-injector@3.0.0(playwright@1.66.0)(puppeteer@26.3.0(bufferutil@4.2.0)):
     dependencies:
       fingerprint-generator: 3.0.0
       tslib: 2.9.1
     optionalDependencies:
       playwright: 1.66.0
-      puppeteer: 26.2.0(bufferutil@4.2.0)
+      puppeteer: 26.3.0(bufferutil@4.2.0)
 
   flat-cache@3.2.0:
     dependencies:
@@ -24341,7 +24341,7 @@ snapshots:
       - yauzl
     optional: true
 
-  puppeteer-core@26.2.0(bufferutil@4.2.0):
+  puppeteer-core@26.3.0(bufferutil@4.2.0):
     dependencies:
       '@puppeteer/browsers': 3.3.3
       chromium-bidi: 157.0.8090-0(devtools-protocol@0.0.1756183)
@@ -24355,70 +24355,70 @@ snapshots:
       - utf-8-validate
       - yauzl
 
-  puppeteer-extra-plugin-stealth@2.11.2(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.2.0(bufferutil@4.2.0))(puppeteer@26.2.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
+  puppeteer-extra-plugin-stealth@2.11.2(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.3.0(bufferutil@4.2.0))(puppeteer@26.3.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:
       debug: 4.4.3(supports-color@8.1.1)
-      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.2.0(bufferutil@4.2.0))(puppeteer@26.2.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
-      puppeteer-extra-plugin-user-preferences: 2.4.1(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.2.0(bufferutil@4.2.0))(puppeteer@26.2.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
+      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.3.0(bufferutil@4.2.0))(puppeteer@26.3.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
+      puppeteer-extra-plugin-user-preferences: 2.4.1(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.3.0(bufferutil@4.2.0))(puppeteer@26.3.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
     optionalDependencies:
       playwright-extra: 4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1)
-      puppeteer-extra: 3.3.6(puppeteer-core@26.2.0(bufferutil@4.2.0))(puppeteer@26.2.0(bufferutil@4.2.0))(supports-color@8.1.1)
+      puppeteer-extra: 3.3.6(puppeteer-core@26.3.0(bufferutil@4.2.0))(puppeteer@26.3.0(bufferutil@4.2.0))(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer-extra-plugin-user-data-dir@2.4.1(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.2.0(bufferutil@4.2.0))(puppeteer@26.2.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
+  puppeteer-extra-plugin-user-data-dir@2.4.1(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.3.0(bufferutil@4.2.0))(puppeteer@26.3.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:
       debug: 4.4.3(supports-color@8.1.1)
       fs-extra: 10.1.0
-      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.2.0(bufferutil@4.2.0))(puppeteer@26.2.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
+      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.3.0(bufferutil@4.2.0))(puppeteer@26.3.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
       rimraf: 3.0.2
     optionalDependencies:
       playwright-extra: 4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1)
-      puppeteer-extra: 3.3.6(puppeteer-core@26.2.0(bufferutil@4.2.0))(puppeteer@26.2.0(bufferutil@4.2.0))(supports-color@8.1.1)
+      puppeteer-extra: 3.3.6(puppeteer-core@26.3.0(bufferutil@4.2.0))(puppeteer@26.3.0(bufferutil@4.2.0))(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer-extra-plugin-user-preferences@2.4.1(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.2.0(bufferutil@4.2.0))(puppeteer@26.2.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
+  puppeteer-extra-plugin-user-preferences@2.4.1(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.3.0(bufferutil@4.2.0))(puppeteer@26.3.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:
       debug: 4.4.3(supports-color@8.1.1)
       deepmerge: 4.3.1
-      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.2.0(bufferutil@4.2.0))(puppeteer@26.2.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
-      puppeteer-extra-plugin-user-data-dir: 2.4.1(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.2.0(bufferutil@4.2.0))(puppeteer@26.2.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
+      puppeteer-extra-plugin: 3.2.3(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.3.0(bufferutil@4.2.0))(puppeteer@26.3.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
+      puppeteer-extra-plugin-user-data-dir: 2.4.1(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.3.0(bufferutil@4.2.0))(puppeteer@26.3.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1)
     optionalDependencies:
       playwright-extra: 4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1)
-      puppeteer-extra: 3.3.6(puppeteer-core@26.2.0(bufferutil@4.2.0))(puppeteer@26.2.0(bufferutil@4.2.0))(supports-color@8.1.1)
+      puppeteer-extra: 3.3.6(puppeteer-core@26.3.0(bufferutil@4.2.0))(puppeteer@26.3.0(bufferutil@4.2.0))(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer-extra-plugin@3.2.3(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.2.0(bufferutil@4.2.0))(puppeteer@26.2.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
+  puppeteer-extra-plugin@3.2.3(playwright-extra@4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1))(puppeteer-extra@3.3.6(puppeteer-core@26.3.0(bufferutil@4.2.0))(puppeteer@26.3.0(bufferutil@4.2.0))(supports-color@8.1.1))(supports-color@8.1.1):
     dependencies:
       '@types/debug': 4.1.13
       debug: 4.4.3(supports-color@8.1.1)
       merge-deep: 3.0.3
     optionalDependencies:
       playwright-extra: 4.3.6(playwright-core@1.66.0)(playwright@1.66.0)(supports-color@8.1.1)
-      puppeteer-extra: 3.3.6(puppeteer-core@26.2.0(bufferutil@4.2.0))(puppeteer@26.2.0(bufferutil@4.2.0))(supports-color@8.1.1)
+      puppeteer-extra: 3.3.6(puppeteer-core@26.3.0(bufferutil@4.2.0))(puppeteer@26.3.0(bufferutil@4.2.0))(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer-extra@3.3.6(puppeteer-core@26.2.0(bufferutil@4.2.0))(puppeteer@26.2.0(bufferutil@4.2.0))(supports-color@8.1.1):
+  puppeteer-extra@3.3.6(puppeteer-core@26.3.0(bufferutil@4.2.0))(puppeteer@26.3.0(bufferutil@4.2.0))(supports-color@8.1.1):
     dependencies:
       '@types/debug': 4.1.13
       debug: 4.4.3(supports-color@8.1.1)
       deepmerge: 4.3.1
     optionalDependencies:
-      puppeteer: 26.2.0(bufferutil@4.2.0)
-      puppeteer-core: 26.2.0(bufferutil@4.2.0)
+      puppeteer: 26.3.0(bufferutil@4.2.0)
+      puppeteer-core: 26.3.0(bufferutil@4.2.0)
     transitivePeerDependencies:
       - supports-color
 
-  puppeteer@26.2.0(bufferutil@4.2.0):
+  puppeteer@26.3.0(bufferutil@4.2.0):
     dependencies:
       '@puppeteer/browsers': 3.3.3
       chromium-bidi: 157.0.8090-0(devtools-protocol@0.0.1756183)
       devtools-protocol: 0.0.1756183
       lilconfig: 3.1.5
-      puppeteer-core: 26.2.0(bufferutil@4.2.0)
+      puppeteer-core: 26.3.0(bufferutil@4.2.0)
       typed-query-selector: 2.12.4
     transitivePeerDependencies:
       - bufferutil
