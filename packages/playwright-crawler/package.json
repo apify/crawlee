@@ -1,6 +1,6 @@
 {
     "name": "@crawlee/playwright",
-    "version": "4.0.1",
+    "version": "4.0.2",
     "description": "The scalable web crawling and scraping library for JavaScript/Node.js. Enables development of data extraction and web automation jobs (not only) with headless Chrome and Puppeteer.",
     "engines": {
         "node": ">=22.15.0"
@@ -49,14 +49,14 @@
     "dependencies": {
         "@apify/datastructures": "^3.0.1",
         "@apify/timeout": "^1.1.0",
-        "@crawlee/basic": "^4.0.1",
-        "@crawlee/browser": "^4.0.1",
-        "@crawlee/browser-pool": "^4.0.1",
-        "@crawlee/cheerio": "^4.0.1",
-        "@crawlee/core": "^4.0.1",
-        "@crawlee/http-client": "^4.0.1",
-        "@crawlee/types": "^4.0.1",
-        "@crawlee/utils": "^4.0.1",
+        "@crawlee/basic": "^4.0.2",
+        "@crawlee/browser": "^4.0.2",
+        "@crawlee/browser-pool": "^4.0.2",
+        "@crawlee/cheerio": "^4.0.2",
+        "@crawlee/core": "^4.0.2",
+        "@crawlee/http-client": "^4.0.2",
+        "@crawlee/types": "^4.0.2",
+        "@crawlee/utils": "^4.0.2",
         "cheerio": "^1.2.0",
         "domhandler": "^6.0.1",
         "jquery": "^3.8.0",

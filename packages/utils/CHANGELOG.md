@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.0.2](https://github.com/apify/crawlee/compare/v4.0.1...v4.0.2) (2026-12-18)
+
+### Bug Fixes
+
+* **utils:** extract (19)94138-9398 and 1(262) 955-95-79 phones in full ([#4531](https://github.com/apify/crawlee/issues/4531)) ([8da9603](https://github.com/apify/crawlee/commit/8da9603bb2c4cd570c512f69357048c01ca6ee5a))
+* **utils:** keep query and fragment right after the host in extractUrls ([#4622](https://github.com/apify/crawlee/issues/4622)) ([9872760](https://github.com/apify/crawlee/commit/9872760fd55193048292e7e6eae53d9dc6d273ae)), closes [#4621](https://github.com/apify/crawlee/issues/4621)
+
+
 ## [4.0.1](https://github.com/apify/crawlee/compare/v4.0.0...v4.0.1) (2026-12-14)
 
 ### Bug Fixes

@@ -1,6 +1,6 @@
 {
     "name": "@crawlee/fs-storage",
-    "version": "4.0.1",
+    "version": "4.0.2",
     "description": "A file-system storage implementation of the Apify API",
     "engines": {
         "node": ">=22.15.0"
@@ -43,8 +43,8 @@
     },
     "dependencies": {
         "@crawlee/fs-storage-native": ">=0.2.2 <0.3",
-        "@crawlee/types": "^4.0.1",
-        "@crawlee/utils": "^4.0.1",
+        "@crawlee/types": "^4.0.2",
+        "@crawlee/utils": "^4.0.2",
         "zod": "catalog:"
     }
 }

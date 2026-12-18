@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.0.2](https://github.com/apify/crawlee/compare/v4.0.1...v4.0.2) (2026-12-18)
+
+### Bug Fixes
+
+* **http-client:** drop Content-Type after redirect method rewrite ([#4601](https://github.com/apify/crawlee/issues/4601)) ([f31c7e4](https://github.com/apify/crawlee/commit/f31c7e4f5227f6859e4a6d9a060ecbccfdd8a8b4)), closes [#4599](https://github.com/apify/crawlee/issues/4599)
+
+
 ## [4.0.1](https://github.com/apify/crawlee/compare/v4.0.0...v4.0.1) (2026-12-14)
 
 ### Bug Fixes

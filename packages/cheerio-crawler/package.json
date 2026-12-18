@@ -1,6 +1,6 @@
 {
     "name": "@crawlee/cheerio",
-    "version": "4.0.1",
+    "version": "4.0.2",
     "description": "The scalable web crawling and scraping library for JavaScript/Node.js. Enables development of data extraction and web automation jobs (not only) with headless Chrome and Puppeteer.",
     "engines": {
         "node": ">=22.15.0"
@@ -47,9 +47,9 @@
         "access": "public"
     },
     "dependencies": {
-        "@crawlee/http": "^4.0.1",
-        "@crawlee/types": "^4.0.1",
-        "@crawlee/utils": "^4.0.1",
+        "@crawlee/http": "^4.0.2",
+        "@crawlee/types": "^4.0.2",
+        "@crawlee/utils": "^4.0.2",
         "cheerio": "^1.2.0",
         "domhandler": "^6.0.1",
         "htmlparser2": "^10.1.0",
