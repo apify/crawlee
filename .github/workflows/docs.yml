@@ -34,7 +34,7 @@ jobs:
                     SEGMENT_TOKEN: ${{ secrets.SEGMENT_TOKEN }}
 
             -   name: Upload GitHub Pages artifact
-                uses: actions/upload-pages-artifact@v5.0.0
+                uses: actions/upload-pages-artifact@v5.0.1
                 with:
                     path: ./website/build
 

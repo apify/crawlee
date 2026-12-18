@@ -119,7 +119,7 @@
         "playwright": "catalog:",
         "portastic": "^1.0.1",
         "proxy": "^2.2.0",
-        "puppeteer": "26.2.0",
+        "puppeteer": "26.3.0",
         "rimraf": "^6.1.5",
         "selfsigned": "^5.5.0",
         "tsx": "4.21.0",
@@ -135,16 +135,16 @@
             "oxfmt --write --no-error-on-unmatched-pattern"
         ]
     },
-    "packageManager": "pnpm@12.29.0",
+    "packageManager": "pnpm@12.30.1",
     "devEngines": {
         "packageManager": {
             "name": "pnpm",
-            "version": "12.29.0",
+            "version": "12.30.1",
             "onFail": "error"
         }
     },
     "volta": {
-        "node": "26.15.0",
-        "pnpm": "12.29.0"
+        "node": "26.15.1",
+        "pnpm": "12.30.1"
     }
 }
