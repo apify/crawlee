@@ -403,6 +403,14 @@ export class AutoscaledPool {
         } finally {
             this.#queryingIsTaskReady = false;
         }
+
+        // - the pool is still running. Re-checked, because `pause()` or `abort()` may have been called while we
+        // awaited `isTaskReadyFunction` above.
+        if (this.#isStopped) {
+            this.#log.perf('Task will not run. AutoscaledPool is stopped.');
+            return done();
+        }
+
         if (!isTaskReady) {
             this.#log.perf('Task will not run. No tasks are ready.');
             done();

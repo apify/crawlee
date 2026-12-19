@@ -727,6 +727,43 @@ describe('AutoscaledPool', () => {
         results.forEach((r, i) => expect(r).toEqual(i));
     });
 
+    test.each(['pause', 'abort'] as const)(
+        'should not start a task when %s() is called during the readiness check',
+        async (method) => {
+            const checking = Promise.withResolvers<void>();
+            const ready = Promise.withResolvers<boolean>();
+            let started = 0;
+
+            const pool = await makePool({
+                maybeRunIntervalSecs: 0.01,
+                runTaskFunction: async () => {
+                    started++;
+                },
+                isTaskReadyFunction: async () => {
+                    checking.resolve();
+                    return ready.promise;
+                },
+                isFinishedFunction: async () => false,
+            });
+
+            const runPromise = pool.run();
+            await checking.promise;
+            const stopping = pool[method]();
+            ready.resolve(true);
+            await stopping;
+            await sleep(50);
+            expect(started).toBe(0);
+
+            if (method === 'pause') {
+                pool.resume();
+                await vitest.waitFor(() => expect(started).toBeGreaterThan(0));
+                await pool.abort();
+            }
+
+            await runPromise;
+        },
+    );
+
     test('should timeout after taskTimeoutSecs', async () => {
         const runTaskFunction = async () => {
             await sleep(1e3);
