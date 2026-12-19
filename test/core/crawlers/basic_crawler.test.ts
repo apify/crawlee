@@ -1245,6 +1245,20 @@ describe('BasicCrawler', () => {
         expect(queue.internalTimeoutMillis).toBe(crawler.internalTimeoutMillis);
     });
 
+    test('configures requestLockSecs on RequestQueue passed as requestManager', async () => {
+        const requestQueue = await RequestQueue.open();
+        const crawler = new BasicCrawler({
+            requestManager: requestQueue,
+            requestHandlerTimeoutSecs: 1200,
+            requestHandler: async () => {},
+        });
+
+        const queue = await crawler.getRequestQueue();
+        expect(queue.requestLockSecs).toBe(1205);
+        // @ts-expect-error Accessing private prop
+        expect(queue.internalTimeoutMillis).toBe(crawler.internalTimeoutMillis);
+    });
+
     test('should not log stack trace for timeout errors by default', async () => {
         const sources = [{ url: `http://${HOSTNAME}:${port}` }];
         const requestList = await RequestList.open(null, sources);

@@ -259,7 +259,7 @@ export class RequestQueue extends RequestProvider {
                 if (expiresAt !== undefined) {
                     this.queueHeadLocksExpiresAt.set(nextRequestId, expiresAt);
                 }
-                // Restore acquisition time if present, otherwise use now (first re-buffer)
+                // Preserve original acquisition time so the lease cap still applies
                 if (previousAcquiredAt !== undefined) {
                     this.queueHeadLocksAcquiredAt.set(nextRequestId, previousAcquiredAt);
                 }
@@ -579,12 +579,14 @@ export class RequestQueue extends RequestProvider {
             }
 
             // Do not prolong buffered locks forever - a slow consumer would otherwise sit on the
-            // whole head while other clients idle with `queueHasLockedRequests`. Locks past the
-            // lease cap simply expire; on the next dequeue they are skipped as lost and re-listed.
+            // whole head while other clients idle with `queueHasLockedRequests`. Release the lock
+            // and remove from buffer so other consumers can pick it up immediately.
             const acquiredAt = this.queueHeadLocksAcquiredAt.get(id);
             if (acquiredAt !== undefined && now - acquiredAt >= maxLeaseMs) {
+                this.queueHeadIds.remove(id);
                 this.queueHeadLocksExpiresAt.delete(id);
                 this.queueHeadLocksAcquiredAt.delete(id);
+                this.giveUpLock(id).catch(() => {});
                 continue;
             }
 
