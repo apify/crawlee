@@ -965,8 +965,8 @@ importers:
         specifier: ^1.2.0
         version: 1.2.0
       devtools-protocol:
-        specifier: ^0.0.1774225
-        version: 0.0.1774225
+        specifier: ^0.0.1777173
+        version: 0.0.1777173
       domhandler:
         specifier: ^6.0.1
         version: 6.0.1
@@ -7110,8 +7110,8 @@ packages:
   devtools-protocol@0.0.1756183:
     resolution: {integrity: sha512-ZRO5szxXXxeeNmZUfcbfsOan1hXrnluXbFxyYUDUeXrEGn1uUEgMueLfqzOPgWHHiMj0/j67OufnzNY366ccpQ==}
 
-  devtools-protocol@0.0.1774225:
-    resolution: {integrity: sha512-X9D9Ybd8RllQV7V4xiCr8zFTIZ9whUGBMLY1W9BzuYyXutuega2dItwDu3ArxMz6h7yyiOVh3FIQVPEDJ32DSw==}
+  devtools-protocol@0.0.1777173:
+    resolution: {integrity: sha512-+06wc4oPXdR2gXlv+GKj5AHUIvzB54FCNUx7X433RE62tSNMu+YyJep9gI/yFUdrvICRuCFszIL/yLiLrT8Mww==}
 
   diff@8.0.4:
     resolution: {integrity: sha512-DPi0FmjiSU5EvQV0++GFDOJ9ASQUVFh5kD+OzOnYdi7n3Wpm9hWWGfB/O2blfHcMVTL5WkQXSnRiK9makhrcnw==}
@@ -19544,7 +19544,7 @@ snapshots:
 
   devtools-protocol@0.0.1756183: {}
 
-  devtools-protocol@0.0.1774225: {}
+  devtools-protocol@0.0.1777173: {}
 
   diff@8.0.4: {}
 
