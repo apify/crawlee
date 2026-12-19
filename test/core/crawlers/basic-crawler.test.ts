@@ -51,7 +51,7 @@ import type { StorageTransaction } from '@crawlee/core';
 import { currentStorageTransaction, MemoryStorageBackend } from '@crawlee/core';
 import { FetchHttpClient } from '@crawlee/http-client';
 import { FileSystemStorageBackend } from '@crawlee/fs-storage';
-import type { Dictionary, ISession, ProxyInfo } from '@crawlee/types';
+import type { Dictionary, ISession, ProxyInfo, SendRequestOptions } from '@crawlee/types';
 import { RobotsTxtFile, sleep } from '@crawlee/utils';
 import express from 'express';
 import { CookieJar } from 'tough-cookie';
@@ -2072,6 +2072,42 @@ describe('BasicCrawler', () => {
         results[0].errorMessages.forEach((msg) => expect(msg).toMatch('requestHandler timed out'));
     });
 
+    test('context.signal aborts when the request handler timeout fires', async () => {
+        let initiallyAborted: boolean | undefined;
+        let abortObserved = false;
+        const failures: Request[] = [];
+
+        const crawler = new BasicCrawler({
+            requestHandlerTimeoutSecs: 0.05,
+            maxRequestRetries: 0,
+            requestHandler: async ({ signal }) => {
+                expect(signal).toBeInstanceOf(AbortSignal);
+                initiallyAborted = signal.aborted;
+
+                await new Promise<void>((resolve) => {
+                    signal.addEventListener(
+                        'abort',
+                        () => {
+                            abortObserved = true;
+                            resolve();
+                        },
+                        { once: true },
+                    );
+                });
+            },
+            failedRequestHandler: async ({ request }) => {
+                failures.push(request);
+            },
+        });
+
+        await crawler.run(['https://example.com']);
+
+        expect(initiallyAborted).toBe(false);
+        expect(abortObserved).toBe(true);
+        expect(failures).toHaveLength(1);
+        expect(failures[0].errorMessages.join('\n')).toMatch('requestHandler timed out');
+    });
+
     test('context.extendTimeout buys a running handler more time', async () => {
         const requestList = await RequestList.open({ sources: [{ url: 'https://example.com' }] });
 
@@ -2289,6 +2325,7 @@ describe('BasicCrawler', () => {
 
         test('a request handler cancelled by the internal timeout does not count as a success', async () => {
             let handlerFinished = false;
+            let signalAborted = false;
 
             const crawler = new BasicCrawler({
                 maxRequestRetries: 0,
@@ -2298,7 +2335,8 @@ describe('BasicCrawler', () => {
                     await sleep(150);
                     return {};
                 },
-                requestHandler: async ({ pushData }) => {
+                requestHandler: async ({ pushData, signal }) => {
+                    signal.addEventListener('abort', () => (signalAborted = true), { once: true });
                     await sleep(150);
                     await pushData({ late: true });
                     handlerFinished = true;
@@ -2310,6 +2348,7 @@ describe('BasicCrawler', () => {
             await sleep(300);
 
             expect(handlerFinished).toBe(false);
+            expect(signalAborted).toBe(true);
             expect(successSpy).not.toHaveBeenCalled();
         });
     });
@@ -3369,6 +3408,92 @@ describe('BasicCrawler', () => {
             ]);
         });
 
+        test('passes the timeout signal to the http client', async () => {
+            let contextSignal: AbortSignal | undefined;
+            let clientSignal: AbortSignal | undefined;
+
+            const crawler = new BasicCrawler({
+                httpClient: {
+                    async sendRequest(_request: globalThis.Request, options?: SendRequestOptions) {
+                        clientSignal = options?.signal;
+                        return new Response('ok');
+                    },
+                },
+                async requestHandler({ sendRequest, signal }) {
+                    contextSignal = signal;
+                    await sendRequest();
+                },
+            });
+
+            await crawler.run([url]);
+
+            expect(contextSignal).toBeInstanceOf(AbortSignal);
+            expect(clientSignal).toBe(contextSignal);
+        });
+
+        test('aborts an in-flight sendRequest when the request handler timeout fires', async () => {
+            let abortObserved = false;
+            let failures = 0;
+
+            const crawler = new BasicCrawler({
+                requestHandlerTimeoutSecs: 0.05,
+                maxRequestRetries: 0,
+                httpClient: {
+                    sendRequest: (_request: globalThis.Request, options?: SendRequestOptions) =>
+                        new Promise<Response>((_resolve, reject) => {
+                            options?.signal?.addEventListener(
+                                'abort',
+                                () => {
+                                    abortObserved = true;
+                                    reject(new DOMException('The operation was aborted.', 'AbortError'));
+                                },
+                                { once: true },
+                            );
+                        }),
+                },
+                async requestHandler({ sendRequest }) {
+                    await sendRequest();
+                },
+                failedRequestHandler: async () => {
+                    failures++;
+                },
+            });
+
+            await crawler.run([url]);
+
+            expect(abortObserved).toBe(true);
+            expect(failures).toBe(1);
+        });
+
+        test('merges a user-provided sendRequest signal with the timeout signal', async () => {
+            const controller = new AbortController();
+            let contextSignal: AbortSignal | undefined;
+            let clientSignal: AbortSignal | undefined;
+
+            const crawler = new BasicCrawler({
+                httpClient: {
+                    async sendRequest(_request: globalThis.Request, options?: SendRequestOptions) {
+                        clientSignal = options?.signal;
+                        return new Response('ok');
+                    },
+                },
+                async requestHandler({ sendRequest, signal }) {
+                    contextSignal = signal;
+                    await sendRequest({}, { signal: controller.signal });
+                },
+            });
+
+            await crawler.run([url]);
+
+            expect(contextSignal).toBeInstanceOf(AbortSignal);
+            expect(clientSignal).toBeInstanceOf(AbortSignal);
+            expect(clientSignal).not.toBe(contextSignal);
+            expect(clientSignal).not.toBe(controller.signal);
+
+            controller.abort();
+            expect(clientSignal!.aborted).toBe(true);
+        });
+
         test('forwards ignoreTlsErrors to the http client', async () => {
             const captured: (boolean | undefined)[] = [];
 
@@ -3608,7 +3733,8 @@ describe('BasicCrawler', () => {
 
         test('forwards timeout, signal and cookieJar from the request options to the http client', async () => {
             const captured: { timeoutMillis?: number; signal?: AbortSignal; cookieJar?: unknown }[] = [];
-            const { signal } = new AbortController();
+            const controller = new AbortController();
+            const { signal } = controller;
             const cookieJar = new CookieJar();
 
             const crawler = new BasicCrawler({
@@ -3635,8 +3761,10 @@ describe('BasicCrawler', () => {
 
             expect(captured).toHaveLength(1);
             expect(captured[0].timeoutMillis).toBe(1000);
-            expect(captured[0].signal).toBe(signal);
             expect(captured[0].cookieJar).toBe(cookieJar);
+
+            controller.abort();
+            expect(captured[0].signal!.aborted).toBe(true);
         });
 
         test('proxyUrl TypeScript support', async () => {

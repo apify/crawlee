@@ -59,7 +59,7 @@ type AdaptiveHook<ContextExtension = Dictionary<never>> = BrowserHook<AdaptiveHo
 
 // Not exported by the entry point; reachable only as a referenced type.
 // @public (undocumented)
-interface AdaptiveHookContext extends Pick<AdaptivePlaywrightCrawlerContext, 'id' | 'session' | 'proxyInfo' | 'log' | 'extendTimeout'> {
+interface AdaptiveHookContext extends Pick<AdaptivePlaywrightCrawlerContext, 'id' | 'session' | 'proxyInfo' | 'log' | 'extendTimeout' | 'signal'> {
     // (undocumented)
     gotoOptions?: PlaywrightGotoOptions;
     // (undocumented)

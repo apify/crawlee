@@ -265,7 +265,7 @@ export interface AdaptivePlaywrightCrawlerContext<
 
 interface AdaptiveHookContext extends Pick<
     AdaptivePlaywrightCrawlerContext,
-    'id' | 'session' | 'proxyInfo' | 'log' | 'extendTimeout'
+    'id' | 'session' | 'proxyInfo' | 'log' | 'extendTimeout' | 'signal'
 > {
     page?: Page;
     request: CrawlingRequest;
