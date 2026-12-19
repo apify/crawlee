@@ -278,6 +278,7 @@ export interface CrawlingContext<UserData extends Dictionary = Dictionary> exten
     extendTimeout(secs: number): void;
     registerDeferredCleanup(cleanup: () => Promise<unknown>): void;
     sendRequest: (requestOverrides?: SendRequestOverrides, optionsOverrides?: SendRequestOptions) => Promise<Response>;
+    readonly signal: AbortSignal;
 }
 
 // @public

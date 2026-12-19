@@ -188,7 +188,19 @@ export interface RestrictedCrawlingContext<UserData extends Dictionary = Diction
 
 export interface CrawlingContext<UserData extends Dictionary = Dictionary> extends RestrictedCrawlingContext<UserData> {
     /**
+     * Aborts when the timeout of the currently running request-processing phase fires. Inside the request
+     * handler this is the request handler timeout signal, and it also aborts when the internal whole-request
+     * timeout fires. Pass it to asynchronous APIs that support cancellation so they do not keep running after
+     * the request times out.
+     *
+     * {@apilink CrawlingContext.sendRequest|`context.sendRequest`} uses this signal automatically.
+     */
+    readonly signal: AbortSignal;
+
+    /**
      * Fires HTTP request via the internal HTTP client, allowing to override the request options on the fly.
+     * The request is tied to {@apilink CrawlingContext.signal|`context.signal`} and aborts when the current
+     * timeout fires; a caller-provided `signal` is combined with it rather than replacing it.
      *
      * This is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).
      * Check the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/examples/skip-navigation) example for

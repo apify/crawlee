@@ -1500,6 +1500,11 @@ export class BasicCrawler<
         return {
             id: cryptoRandomObjectId(10),
             log: this.log,
+            // Resolve at access time: navigation hooks, navigation and the request handler each run in their own
+            // nested timeout frame, whose signal also aborts when the enclosing whole-request timeout fires.
+            get signal() {
+                return timeoutStorage.getStore()!.cancelTask.signal;
+            },
             pushData: this.pushData.bind(this),
             useState: this.useState.bind(this),
             getKeyValueStore: async (identifier?: string | StorageIdentifier) => KeyValueStore.open(identifier),

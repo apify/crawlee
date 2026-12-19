@@ -4,6 +4,8 @@ import type { Request as CrawleeRequest } from '@crawlee/core';
 import type { IHttpClient, ISession, SendRequestOptions, SendRequestOverrides } from '@crawlee/types';
 import { processHttpRequestOptions } from '@crawlee/utils/internal';
 
+import { storage as timeoutStorage } from '@apify/timeout';
+
 /**
  * Prepares a function to be used as the `sendRequest` context helper.
  *
@@ -44,12 +46,21 @@ export function createSendRequest(httpClient: IHttpClient, originRequest: Crawle
             duplex: 'half',
         } as RequestInit);
 
+        const timeoutSignal = timeoutStorage.getStore()?.cancelTask.signal;
+        const userSignal = overrideOptions.signal ?? opts.signal;
+        const signal =
+            timeoutSignal === undefined
+                ? userSignal
+                : userSignal === undefined || userSignal === timeoutSignal
+                  ? timeoutSignal
+                  : AbortSignal.any([timeoutSignal, userSignal]);
+
         return httpClient.sendRequest(request, {
             session,
             cookieJar: overrideOptions.cookieJar ?? opts.cookieJar ?? session.cookieJar,
             proxyUrl: overrideOptions.proxyUrl ?? opts.proxyUrl,
             timeoutMillis: overrideOptions.timeoutMillis ?? opts.timeout,
-            signal: overrideOptions.signal ?? opts.signal,
+            signal,
             ignoreTlsErrors: overrideOptions.ignoreTlsErrors,
         });
     };
