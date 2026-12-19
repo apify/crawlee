@@ -1,4 +1,5 @@
-import { readFile, rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 
 import { AsyncQueue } from '@sapphire/async-queue';
@@ -9,7 +10,7 @@ import type { InternalRequest } from '../../resource-clients/request-queue';
 import type { StorageImplementation } from '../common';
 import type { CreateStorageImplementationOptions } from '.';
 
-export class RequestQueueFileSystemEntry implements StorageImplementation<InternalRequest> {
+export class RequestQueueFileSystemEntry implements Omit<StorageImplementation<InternalRequest>, 'get'> {
     private filePath: string;
     private fsQueue = new AsyncQueue();
     private data?: InternalRequest;
@@ -27,7 +28,7 @@ export class RequestQueueFileSystemEntry implements StorageImplementation<Intern
         this.filePath = resolve(options.storeDirectory, `${options.requestId}.json`);
     }
 
-    async get(force = false) {
+    async get(force = false): Promise<InternalRequest | undefined> {
         await this.fsQueue.wait();
         this.setOrRefreshSweepTimeout();
 
@@ -38,13 +39,29 @@ export class RequestQueueFileSystemEntry implements StorageImplementation<Intern
 
         try {
             return await lockAndCallback(this.filePath, async () => {
-                const req = JSON.parse(await readFile(this.filePath, 'utf-8'));
-                this.data = req;
+                try {
+                    const req: InternalRequest = JSON.parse(await readFile(this.filePath, 'utf-8'));
+                    this.data = req;
 
-                this.orderNo = req.orderNo;
+                    this.orderNo = req.orderNo;
 
-                return req;
+                    return req;
+                } catch (err) {
+                    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+                        this.data = undefined;
+                        this.orderNo = undefined;
+                        return undefined;
+                    }
+                    throw err;
+                }
             });
+        } catch (err) {
+            if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+                this.data = undefined;
+                this.orderNo = undefined;
+                return undefined;
+            }
+            throw err;
         } finally {
             this.fsQueue.shift();
         }
@@ -69,10 +86,80 @@ export class RequestQueueFileSystemEntry implements StorageImplementation<Intern
         }
     }
 
+    async updateConditionally(
+        updater: (data: InternalRequest) => InternalRequest | null,
+    ): Promise<InternalRequest | null | undefined> {
+        await this.fsQueue.wait();
+        this.setOrRefreshSweepTimeout();
+
+        try {
+            if (!this.directoryExists) {
+                await ensureDir(dirname(this.filePath));
+                this.directoryExists = true;
+            }
+
+            return await lockAndCallback(this.filePath, async () => {
+                let raw: string;
+                try {
+                    raw = await readFile(this.filePath, 'utf-8');
+                } catch (err) {
+                    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+                        this.data = undefined;
+                        this.orderNo = undefined;
+                        return undefined;
+                    }
+                    throw err;
+                }
+
+                const current: InternalRequest = JSON.parse(raw);
+                this.data = current;
+                this.orderNo = current.orderNo;
+
+                const updated = updater(current);
+                if (!updated) {
+                    return null;
+                }
+
+                const tmpPath = `${this.filePath}.${randomUUID()}.tmp`;
+                try {
+                    await writeFile(tmpPath, JSON.stringify(updated, null, '\t'));
+                    await rename(tmpPath, this.filePath);
+                } catch (err) {
+                    await rm(tmpPath, { force: true }).catch(() => {});
+                    throw err;
+                }
+
+                this.data = updated;
+                this.orderNo = updated.orderNo;
+
+                return updated;
+            });
+        } catch (err) {
+            if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+                this.data = undefined;
+                this.orderNo = undefined;
+                return undefined;
+            }
+            throw err;
+        } finally {
+            this.setOrRefreshSweepTimeout();
+            this.fsQueue.shift();
+        }
+    }
+
     async delete() {
         await this.fsQueue.wait();
-        await rm(this.filePath, { force: true });
-        this.fsQueue.shift();
+        try {
+            if (this.sweepTimeout) {
+                clearTimeout(this.sweepTimeout);
+                this.sweepTimeout = undefined;
+            }
+            this.data = undefined;
+            this.orderNo = undefined;
+            await rm(this.filePath, { force: true });
+        } finally {
+            this.fsQueue.shift();
+        }
     }
 
     private setOrRefreshSweepTimeout() {
@@ -82,6 +169,9 @@ export class RequestQueueFileSystemEntry implements StorageImplementation<Intern
             this.sweepTimeout = setTimeout(() => {
                 this.sweepTimeout = undefined;
                 this.data = undefined;
+                if (this.orderNo !== null) {
+                    this.orderNo = undefined;
+                }
             }, 60_000).unref();
         }
     }

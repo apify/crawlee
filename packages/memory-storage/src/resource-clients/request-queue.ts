@@ -38,6 +38,7 @@ export interface RequestQueueClientOptions {
     id?: string;
     baseStorageDirectory: string;
     client: MemoryStorage;
+    clientKey?: string;
 }
 
 export interface InternalRequest {
@@ -48,6 +49,7 @@ export interface InternalRequest {
     method: Exclude<storage.RequestOptions['method'], undefined>;
     retryCount: number;
     json: string;
+    lockedBy?: string;
 }
 
 export class RequestQueueClient extends BaseClient implements storage.RequestQueueClient {
@@ -63,12 +65,14 @@ export class RequestQueueClient extends BaseClient implements storage.RequestQue
 
     private readonly requests = new Map<string, RequestQueueFileSystemEntry | RequestQueueMemoryEntry>();
     private readonly client: MemoryStorage;
+    private readonly clientKey?: string;
 
     constructor(options: RequestQueueClientOptions) {
         super(options.id ?? randomUUID());
         this.name = options.name;
         this.requestQueueDirectory = resolveWithinDirectory(options.baseStorageDirectory, this.name ?? this.id);
         this.client = options.client;
+        this.clientKey = options.clientKey;
     }
 
     private async getQueue(): Promise<RequestQueueClient> {
@@ -153,8 +157,8 @@ export class RequestQueueClient extends BaseClient implements storage.RequestQue
     }
 
     private *requestKeyIterator(rqClient: RequestQueueClient): IterableIterator<string> {
-        for (let i = this.forefrontRequestIds.length - 1; i >= 0; i--) {
-            yield this.forefrontRequestIds[i];
+        for (let i = rqClient.forefrontRequestIds.length - 1; i >= 0; i--) {
+            yield rqClient.forefrontRequestIds[i];
         }
 
         for (const key of rqClient.requests.keys()) {
@@ -179,43 +183,63 @@ export class RequestQueueClient extends BaseClient implements storage.RequestQue
 
         const items = [];
 
-        // Tracks processed request IDs to avoid duplicates when a request is in both `forefrontRequestIds` and `requests`.
-        const seenRequestIds = new Set<string>();
-        // Tracks handled request IDs from `forefrontRequestIds` to be removed.
-        const handledForefrontIds = new Set<string>();
+        await existingQueueById.mutex.wait();
 
-        for (const requestId of this.requestKeyIterator(existingQueueById)) {
-            if (items.length === limit) {
-                break;
+        try {
+            // Tracks processed request IDs to avoid duplicates when a request is in both `forefrontRequestIds` and `requests`.
+            const seenRequestIds = new Set<string>();
+            // Tracks handled request IDs from `forefrontRequestIds` to be removed.
+            const handledForefrontIds = new Set<string>();
+
+            for (const requestId of this.requestKeyIterator(existingQueueById)) {
+                if (items.length === limit) {
+                    break;
+                }
+
+                if (seenRequestIds.has(requestId)) {
+                    continue;
+                }
+
+                seenRequestIds.add(requestId);
+
+                const storageEntry = existingQueueById.requests.get(requestId);
+                if (!storageEntry) {
+                    handledForefrontIds.add(requestId);
+                    continue;
+                }
+
+                const cachedOrderNoBeforeRead = storageEntry.orderNo;
+                let { orderNo } = storageEntry;
+                let loadedEntry: InternalRequest | undefined;
+                if (typeof orderNo === 'undefined') {
+                    loadedEntry = await storageEntry.get();
+                    if (!loadedEntry) {
+                        this._evictMissingEntryUnlocked(existingQueueById, requestId, cachedOrderNoBeforeRead, false);
+                        handledForefrontIds.add(requestId);
+                        continue;
+                    }
+                    orderNo = loadedEntry.orderNo;
+                }
+
+                if (orderNo) {
+                    const entry = loadedEntry ?? (await storageEntry.get());
+                    if (entry) {
+                        items.push(entry);
+                    } else {
+                        this._evictMissingEntryUnlocked(existingQueueById, requestId, cachedOrderNoBeforeRead, false);
+                        handledForefrontIds.add(requestId);
+                    }
+                } else if (existingQueueById.forefrontRequestIds.includes(requestId)) {
+                    handledForefrontIds.add(requestId);
+                }
             }
 
-            if (seenRequestIds.has(requestId)) {
-                continue;
-            }
-
-            seenRequestIds.add(requestId);
-
-            const storageEntry = existingQueueById.requests.get(requestId)!;
-
-            let { orderNo } = storageEntry;
-            let loaded: InternalRequest;
-
-            // Uncached entry
-            if (typeof orderNo === 'undefined') {
-                loaded = await storageEntry.get();
-
-                orderNo = loaded.orderNo;
-            }
-
-            // Have an order no -> fetch from fs/memory and return
-            if (orderNo) {
-                items.push(await storageEntry.get());
-            } else if (this.forefrontRequestIds.includes(requestId)) {
-                handledForefrontIds.add(requestId);
-            }
+            existingQueueById.forefrontRequestIds = existingQueueById.forefrontRequestIds.filter(
+                (id) => !handledForefrontIds.has(id),
+            );
+        } finally {
+            existingQueueById.mutex.shift();
         }
-
-        this.forefrontRequestIds = this.forefrontRequestIds.filter((id) => !handledForefrontIds.has(id));
 
         return {
             limit,
@@ -260,30 +284,52 @@ export class RequestQueueClient extends BaseClient implements storage.RequestQue
 
                 seenRequestIds.add(requestId);
 
-                const storageEntry = queue.requests.get(requestId)!;
+                const storageEntry = queue.requests.get(requestId);
+                if (!storageEntry) {
+                    handledForefrontIds.add(requestId);
+                    continue;
+                }
 
                 // This is set to null when the request has been handled, so we don't need to re-fetch from fs
                 if (storageEntry.orderNo === null) {
-                    if (this.forefrontRequestIds.includes(requestId)) {
+                    if (queue.forefrontRequestIds.includes(requestId)) {
                         handledForefrontIds.add(requestId);
                     }
                     continue;
                 }
 
-                // Always fetch from fs, as this also locks and we do not want to end up in a state where another process locked the request but we have cached it as unlocked
-                const request = await storageEntry.get(true);
+                const cachedOrderNoBeforeRead = storageEntry.orderNo;
 
-                if (isLocked(request)) {
+                // Always fetch and lock atomically from fs/memory so another worker cannot double-lock the entry
+                const updated = await storageEntry.updateConditionally((request) => {
+                    if (isLocked(request)) {
+                        return null;
+                    }
+
+                    return {
+                        ...request,
+                        orderNo: (start + lockSecs * 1000) * (request.orderNo! > 0 ? 1 : -1),
+                        lockedBy: this.clientKey,
+                    };
+                });
+
+                if (updated === undefined) {
+                    this._evictMissingEntryUnlocked(queue, requestId, cachedOrderNoBeforeRead, false);
+                    handledForefrontIds.add(requestId);
                     continue;
                 }
 
-                request.orderNo = (start + lockSecs * 1000) * (request.orderNo! > 0 ? 1 : -1);
-                await storageEntry.update(request);
+                if (!updated) {
+                    if (storageEntry.orderNo === null && queue.forefrontRequestIds.includes(requestId)) {
+                        handledForefrontIds.add(requestId);
+                    }
+                    continue;
+                }
 
-                items.push(request);
+                items.push(updated);
             }
 
-            this.forefrontRequestIds = this.forefrontRequestIds.filter((id) => !handledForefrontIds.has(id));
+            queue.forefrontRequestIds = queue.forefrontRequestIds.filter((id) => !handledForefrontIds.has(id));
 
             return {
                 limit,
@@ -310,29 +356,60 @@ export class RequestQueueClient extends BaseClient implements storage.RequestQue
             .parse(options);
 
         const queue = await this.getQueue();
-        const request = queue.requests.get(id);
+        await queue.mutex.wait();
 
-        const internalRequest = await request?.get();
+        try {
+            const request = queue.requests.get(id);
+            if (!request) {
+                throw new Error(`Request with ID ${id} not found in queue ${queue.name ?? queue.id}`);
+            }
 
-        if (!internalRequest) {
-            throw new Error(`Request with ID ${id} not found in queue ${queue.name ?? queue.id}`);
+            const cachedOrderNoBeforeRead = request.orderNo;
+            let unlockTimestamp = 0;
+
+            const updated = await request.updateConditionally((internalRequest) => {
+                if (!internalRequest.orderNo) {
+                    throw new Error(
+                        `Request with ID ${id} has already been handled in queue ${queue.name ?? queue.id}`,
+                    );
+                }
+
+                const now = Date.now();
+                if (Math.abs(internalRequest.orderNo) <= now) {
+                    throw new Error(`Request with ID ${id} is not locked in queue ${queue.name ?? queue.id}`);
+                }
+
+                if (internalRequest.lockedBy !== this.clientKey) {
+                    throw new Error(
+                        `Request with ID ${id} is locked by another client in queue ${queue.name ?? queue.id}`,
+                    );
+                }
+
+                unlockTimestamp = Math.min(Math.abs(internalRequest.orderNo) + lockSecs * 1000, now + lockSecs * 2000);
+
+                return {
+                    ...internalRequest,
+                    orderNo: forefront || internalRequest.orderNo < 0 ? -unlockTimestamp : unlockTimestamp,
+                };
+            });
+
+            if (updated === undefined) {
+                this._evictMissingEntryUnlocked(queue, id, cachedOrderNoBeforeRead);
+                throw new Error(`Request with ID ${id} not found in queue ${queue.name ?? queue.id}`);
+            }
+
+            if (forefront) {
+                queue.forefrontRequestIds = queue.forefrontRequestIds.filter((itemId) => itemId !== id);
+                queue.forefrontRequestIds.push(id);
+                queue.updateTimestamps(true);
+            }
+
+            return {
+                lockExpiresAt: new Date(unlockTimestamp),
+            };
+        } finally {
+            queue.mutex.shift();
         }
-
-        const canProlong = (r: InternalRequest) => !!r.orderNo;
-
-        if (!canProlong(internalRequest)) {
-            throw new Error(`Request with ID ${id} has already been handled in queue ${queue.name ?? queue.id}`);
-        }
-
-        const unlockTimestamp = Math.abs(internalRequest.orderNo!) + lockSecs * 1000;
-        internalRequest.orderNo = forefront ? -unlockTimestamp : unlockTimestamp;
-
-        await request?.update(internalRequest);
-        if (forefront) this.forefrontRequestIds.push(id);
-
-        return {
-            lockExpiresAt: new Date(unlockTimestamp),
-        };
     }
 
     async deleteRequestLock(id: string, options: storage.DeleteRequestLockOptions = {}): Promise<void> {
@@ -344,26 +421,101 @@ export class RequestQueueClient extends BaseClient implements storage.RequestQue
             .parse(options);
 
         const queue = await this.getQueue();
-        const request = queue.requests.get(id);
+        await queue.mutex.wait();
 
-        const internalRequest = await request?.get();
+        try {
+            const request = queue.requests.get(id);
+            if (!request) {
+                throw new Error(`Request with ID ${id} not found in queue ${queue.name ?? queue.id}`);
+            }
 
-        if (!internalRequest) {
-            throw new Error(`Request with ID ${id} not found in queue ${queue.name ?? queue.id}`);
+            const cachedOrderNoBeforeRead = request.orderNo;
+
+            const updated = await request.updateConditionally((internalRequest) => {
+                const start = Date.now();
+
+                // If there is no `orderNo` -> request was marked as handled
+                const isLocked = internalRequest.orderNo && Math.abs(internalRequest.orderNo) > start;
+                if (!isLocked) {
+                    throw new Error(`Request with ID ${id} is not locked in queue ${queue.name ?? queue.id}`);
+                }
+
+                if (internalRequest.lockedBy !== this.clientKey) {
+                    throw new Error(
+                        `Request with ID ${id} is locked by another client in queue ${queue.name ?? queue.id}`,
+                    );
+                }
+
+                return {
+                    ...internalRequest,
+                    orderNo: forefront ? -start : start,
+                    lockedBy: undefined,
+                };
+            });
+
+            if (updated === undefined) {
+                this._evictMissingEntryUnlocked(queue, id, cachedOrderNoBeforeRead);
+                throw new Error(`Request with ID ${id} not found in queue ${queue.name ?? queue.id}`);
+            }
+
+            if (forefront) {
+                queue.forefrontRequestIds = queue.forefrontRequestIds.filter((itemId) => itemId !== id);
+                queue.forefrontRequestIds.push(id);
+                queue.updateTimestamps(true);
+            }
+        } finally {
+            queue.mutex.shift();
+        }
+    }
+
+    private _evictMissingEntryUnlocked(
+        queue: RequestQueueClient,
+        requestId: string,
+        cachedOrderNoBeforeRead: number | null | undefined,
+        filterForefront = true,
+    ): void {
+        if (!queue.requests.delete(requestId)) {
+            return;
         }
 
-        const start = Date.now();
-
-        // If there is no `orderNo` -> request was marked as handled
-        const isLocked = (r: InternalRequest) => r.orderNo && (r.orderNo > start || r.orderNo < -start);
-        if (!isLocked(internalRequest)) {
-            throw new Error(`Request with ID ${id} is not locked in queue ${queue.name ?? queue.id}`);
+        if (filterForefront) {
+            queue.forefrontRequestIds = queue.forefrontRequestIds.filter((itemId) => itemId !== requestId);
         }
 
-        internalRequest.orderNo = forefront ? -start : start;
-        if (forefront) this.forefrontRequestIds.push(id);
+        if (cachedOrderNoBeforeRead === null) {
+            queue.handledRequestCount = Math.max(0, queue.handledRequestCount - 1);
+        } else {
+            queue.pendingRequestCount = Math.max(0, queue.pendingRequestCount - 1);
+        }
+    }
 
-        await request?.update(internalRequest);
+    private async _insertRequestUnlocked(
+        existingQueueById: RequestQueueClient,
+        requestModel: InternalRequest,
+        forefront?: boolean,
+    ): Promise<void> {
+        const newEntry = createRequestQueueStorageImplementation({
+            persistStorage: existingQueueById.client.persistStorage,
+            requestId: requestModel.id,
+            storeDirectory: existingQueueById.requestQueueDirectory,
+        });
+
+        await newEntry.update(requestModel);
+
+        existingQueueById.requests.set(requestModel.id, newEntry);
+
+        if (requestModel.orderNo) {
+            existingQueueById.pendingRequestCount += 1;
+        } else {
+            existingQueueById.handledRequestCount += 1;
+        }
+
+        if (forefront && requestModel.orderNo !== null) {
+            existingQueueById.forefrontRequestIds = existingQueueById.forefrontRequestIds.filter(
+                (itemId) => itemId !== requestModel.id,
+            );
+            existingQueueById.forefrontRequestIds.push(requestModel.id);
+        }
     }
 
     async addRequest(
@@ -381,48 +533,43 @@ export class RequestQueueClient extends BaseClient implements storage.RequestQue
 
         const requestModel = this._createInternalRequest(request, options.forefront);
 
-        const existingRequestWithIdEntry = existingQueueById.requests.get(requestModel.id);
+        await existingQueueById.mutex.wait();
 
-        // We already have the request present, so we return information about it
-        if (existingRequestWithIdEntry) {
-            const existingRequestWithId = await existingRequestWithIdEntry.get();
-            existingQueueById.updateTimestamps(false);
+        try {
+            const existingRequestWithIdEntry = existingQueueById.requests.get(requestModel.id);
+
+            // We already have the request present, so we return information about it
+            if (existingRequestWithIdEntry) {
+                const cachedOrderNoBeforeRead = existingRequestWithIdEntry.orderNo;
+                const existingRequestWithId = await existingRequestWithIdEntry.get(
+                    existingQueueById.client.persistStorage,
+                );
+                if (existingRequestWithId) {
+                    existingQueueById.updateTimestamps(false);
+
+                    return {
+                        requestId: existingRequestWithId.id,
+                        wasAlreadyHandled: existingRequestWithId.orderNo === null,
+                        wasAlreadyPresent: true,
+                    };
+                }
+
+                this._evictMissingEntryUnlocked(existingQueueById, requestModel.id, cachedOrderNoBeforeRead);
+            }
+
+            await this._insertRequestUnlocked(existingQueueById, requestModel, options.forefront);
+            existingQueueById.updateTimestamps(true);
 
             return {
-                requestId: existingRequestWithId.id,
-                wasAlreadyHandled: existingRequestWithId.orderNo === null,
-                wasAlreadyPresent: true,
+                requestId: requestModel.id,
+                // We return wasAlreadyHandled: false even though the request may
+                // have been added as handled, because that's how API behaves.
+                wasAlreadyHandled: false,
+                wasAlreadyPresent: false,
             };
+        } finally {
+            existingQueueById.mutex.shift();
         }
-
-        const newEntry = createRequestQueueStorageImplementation({
-            persistStorage: existingQueueById.client.persistStorage,
-            requestId: requestModel.id,
-            storeDirectory: existingQueueById.requestQueueDirectory,
-        });
-
-        await newEntry.update(requestModel);
-
-        existingQueueById.requests.set(requestModel.id, newEntry);
-        existingQueueById.updateTimestamps(true);
-
-        if (requestModel.orderNo) {
-            existingQueueById.pendingRequestCount += 1;
-        } else {
-            existingQueueById.handledRequestCount += 1;
-        }
-
-        if (options.forefront) {
-            this.forefrontRequestIds.push(requestModel.id);
-        }
-
-        return {
-            requestId: requestModel.id,
-            // We return wasAlreadyHandled: false even though the request may
-            // have been added as handled, because that's how API behaves.
-            wasAlreadyHandled: false,
-            wasAlreadyPresent: false,
-        };
     }
 
     async batchAddRequests(
@@ -443,64 +590,76 @@ export class RequestQueueClient extends BaseClient implements storage.RequestQue
             unprocessedRequests: [],
         };
 
-        for (const model of requests) {
-            const requestModel = this._createInternalRequest(model, options.forefront);
+        await existingQueueById.mutex.wait();
 
-            const existingRequestWithIdEntry = existingQueueById.requests.get(requestModel.id);
+        try {
+            for (const model of requests) {
+                const requestModel = this._createInternalRequest(model, options.forefront);
 
-            if (existingRequestWithIdEntry) {
-                const existingRequestWithId = await existingRequestWithIdEntry.get();
+                const existingRequestWithIdEntry = existingQueueById.requests.get(requestModel.id);
+
+                if (existingRequestWithIdEntry) {
+                    const cachedOrderNoBeforeRead = existingRequestWithIdEntry.orderNo;
+                    const existingRequestWithId = await existingRequestWithIdEntry.get(
+                        existingQueueById.client.persistStorage,
+                    );
+
+                    if (existingRequestWithId) {
+                        result.processedRequests.push({
+                            requestId: existingRequestWithId.id,
+                            uniqueKey: existingRequestWithId.uniqueKey,
+                            wasAlreadyHandled: existingRequestWithId.orderNo === null,
+                            wasAlreadyPresent: true,
+                        });
+
+                        continue;
+                    }
+
+                    this._evictMissingEntryUnlocked(existingQueueById, requestModel.id, cachedOrderNoBeforeRead);
+                }
+
+                await this._insertRequestUnlocked(existingQueueById, requestModel, options.forefront);
 
                 result.processedRequests.push({
-                    requestId: existingRequestWithId.id,
-                    uniqueKey: existingRequestWithId.uniqueKey,
-                    wasAlreadyHandled: existingRequestWithId.orderNo === null,
-                    wasAlreadyPresent: true,
+                    requestId: requestModel.id,
+                    uniqueKey: requestModel.uniqueKey,
+                    // We return wasAlreadyHandled: false even though the request may
+                    // have been added as handled, because that's how API behaves.
+                    wasAlreadyHandled: false,
+                    wasAlreadyPresent: false,
                 });
-
-                continue;
             }
 
-            const newEntry = createRequestQueueStorageImplementation({
-                persistStorage: existingQueueById.client.persistStorage,
-                requestId: requestModel.id,
-                storeDirectory: existingQueueById.requestQueueDirectory,
-            });
+            existingQueueById.updateTimestamps(true);
 
-            await newEntry.update(requestModel);
-
-            existingQueueById.requests.set(requestModel.id, newEntry);
-
-            if (requestModel.orderNo) {
-                existingQueueById.pendingRequestCount += 1;
-            } else {
-                existingQueueById.handledRequestCount += 1;
-            }
-
-            if (options.forefront) {
-                this.forefrontRequestIds.push(requestModel.id);
-            }
-
-            result.processedRequests.push({
-                requestId: requestModel.id,
-                uniqueKey: requestModel.uniqueKey,
-                // We return wasAlreadyHandled: false even though the request may
-                // have been added as handled, because that's how API behaves.
-                wasAlreadyHandled: false,
-                wasAlreadyPresent: false,
-            });
+            return result;
+        } finally {
+            existingQueueById.mutex.shift();
         }
-
-        existingQueueById.updateTimestamps(true);
-
-        return result;
     }
 
     async getRequest(id: string): Promise<storage.RequestOptions | undefined> {
         s.string.parse(id);
         const queue = await this.getQueue();
-        const json = (await queue.requests.get(id)?.get())?.json;
-        return this._jsonToRequest(json);
+        await queue.mutex.wait();
+
+        try {
+            const entry = queue.requests.get(id);
+            if (!entry) {
+                return undefined;
+            }
+
+            const cachedOrderNoBeforeRead = entry.orderNo;
+            const loaded = await entry.get(queue.client.persistStorage);
+            if (!loaded) {
+                this._evictMissingEntryUnlocked(queue, id, cachedOrderNoBeforeRead);
+                return undefined;
+            }
+
+            return this._jsonToRequest(loaded.json);
+        } finally {
+            queue.mutex.shift();
+        }
     }
 
     async updateRequest(
@@ -518,54 +677,114 @@ export class RequestQueueClient extends BaseClient implements storage.RequestQue
 
         const requestModel = this._createInternalRequest(request, options.forefront);
 
-        // First we need to check the existing request to be
-        // able to return information about its handled state.
+        await existingQueueById.mutex.wait();
 
-        const existingRequestEntry = existingQueueById.requests.get(requestModel.id);
+        try {
+            const existingRequestEntry = existingQueueById.requests.get(requestModel.id);
 
-        // Undefined means that the request is not present in the queue.
-        // We need to insert it, to behave the same as API.
-        if (!existingRequestEntry) {
-            return this.addRequest(request, options);
+            // Undefined means that the request is not present in the queue.
+            // We need to insert it, to behave the same as API.
+            if (!existingRequestEntry) {
+                await this._insertRequestUnlocked(existingQueueById, requestModel, options.forefront);
+                existingQueueById.updateTimestamps(true);
+
+                return {
+                    requestId: requestModel.id,
+                    wasAlreadyHandled: false,
+                    wasAlreadyPresent: false,
+                };
+            }
+
+            const cachedOrderNoBeforeRead = existingRequestEntry.orderNo;
+            let previousOrderNo: number | null = null;
+            const requestIsHandledAfterUpdate = requestModel.orderNo === null;
+
+            const updated = await existingRequestEntry.updateConditionally((existingRequest) => {
+                const now = Date.now();
+                const isLocked = existingRequest.orderNo !== null && Math.abs(existingRequest.orderNo) > now;
+
+                if (isLocked && existingRequest.lockedBy !== this.clientKey) {
+                    throw new Error(
+                        `Request with ID ${requestModel.id} is locked by another client in queue ${existingQueueById.name ?? existingQueueById.id}`,
+                    );
+                }
+
+                // Prevent a stale clientKey from resurrecting a request that another client already marked handled
+                if (
+                    existingRequest.orderNo === null &&
+                    !requestIsHandledAfterUpdate &&
+                    this.clientKey !== undefined &&
+                    existingRequest.lockedBy !== undefined &&
+                    existingRequest.lockedBy !== this.clientKey
+                ) {
+                    throw new Error(
+                        `Request with ID ${requestModel.id} has already been handled by another client in queue ${existingQueueById.name ?? existingQueueById.id}`,
+                    );
+                }
+
+                previousOrderNo = existingRequest.orderNo;
+
+                if (!requestIsHandledAfterUpdate && isLocked) {
+                    const absOrderNo = Math.abs(existingRequest.orderNo!);
+                    return {
+                        ...requestModel,
+                        orderNo: options.forefront || existingRequest.orderNo! < 0 ? -absOrderNo : absOrderNo,
+                        lockedBy: existingRequest.lockedBy,
+                    };
+                }
+
+                if (requestIsHandledAfterUpdate) {
+                    return {
+                        ...requestModel,
+                        lockedBy: this.clientKey ?? existingRequest.lockedBy,
+                    };
+                }
+
+                return requestModel;
+            });
+
+            if (updated === undefined) {
+                this._evictMissingEntryUnlocked(existingQueueById, requestModel.id, cachedOrderNoBeforeRead);
+
+                await this._insertRequestUnlocked(existingQueueById, requestModel, options.forefront);
+                existingQueueById.updateTimestamps(true);
+
+                return {
+                    requestId: requestModel.id,
+                    wasAlreadyHandled: false,
+                    wasAlreadyPresent: false,
+                };
+            }
+
+            const isRequestHandledStateChanging = typeof previousOrderNo !== typeof requestModel.orderNo;
+            const requestWasHandledBeforeUpdate = previousOrderNo === null;
+
+            if (isRequestHandledStateChanging) {
+                existingQueueById.pendingRequestCount += requestWasHandledBeforeUpdate ? 1 : -1;
+                existingQueueById.handledRequestCount += requestWasHandledBeforeUpdate ? -1 : 1;
+            }
+
+            if (requestIsHandledAfterUpdate) {
+                existingQueueById.forefrontRequestIds = existingQueueById.forefrontRequestIds.filter(
+                    (itemId) => itemId !== requestModel.id,
+                );
+            } else if (options.forefront) {
+                existingQueueById.forefrontRequestIds = existingQueueById.forefrontRequestIds.filter(
+                    (itemId) => itemId !== requestModel.id,
+                );
+                existingQueueById.forefrontRequestIds.push(requestModel.id);
+            }
+
+            existingQueueById.updateTimestamps(true);
+
+            return {
+                requestId: requestModel.id,
+                wasAlreadyHandled: requestWasHandledBeforeUpdate,
+                wasAlreadyPresent: true,
+            };
+        } finally {
+            existingQueueById.mutex.shift();
         }
-
-        const existingRequest = await existingRequestEntry.get();
-
-        const newEntry = createRequestQueueStorageImplementation({
-            persistStorage: existingQueueById.client.persistStorage,
-            requestId: requestModel.id,
-            storeDirectory: existingQueueById.requestQueueDirectory,
-        });
-
-        await newEntry.update(requestModel);
-
-        // When updating the request, we need to make sure that
-        // the handled counts are updated correctly in all cases.
-        existingQueueById.requests.set(requestModel.id, newEntry);
-
-        const isRequestHandledStateChanging = typeof existingRequest.orderNo !== typeof requestModel.orderNo;
-        const requestWasHandledBeforeUpdate = existingRequest.orderNo === null;
-        const requestIsHandledAfterUpdate = requestModel.orderNo === null;
-
-        if (isRequestHandledStateChanging) {
-            existingQueueById.pendingRequestCount += requestWasHandledBeforeUpdate ? 1 : -1;
-        }
-
-        if (isRequestHandledStateChanging && requestIsHandledAfterUpdate) {
-            existingQueueById.handledRequestCount += 1;
-        }
-
-        existingQueueById.updateTimestamps(true);
-
-        if (options.forefront && !requestIsHandledAfterUpdate) {
-            this.forefrontRequestIds.push(requestModel.id);
-        }
-
-        return {
-            requestId: requestModel.id,
-            wasAlreadyHandled: requestWasHandledBeforeUpdate,
-            wasAlreadyPresent: true,
-        };
     }
 
     async deleteRequest(id: string): Promise<void> {
@@ -575,21 +794,33 @@ export class RequestQueueClient extends BaseClient implements storage.RequestQue
             this.throwOnNonExisting(StorageTypes.RequestQueue);
         }
 
-        const entry = existingQueueById.requests.get(id);
+        await existingQueueById.mutex.wait();
 
-        if (entry) {
-            const request = await entry.get();
+        try {
+            const entry = existingQueueById.requests.get(id);
 
-            existingQueueById.requests.delete(id);
-            existingQueueById.updateTimestamps(true);
+            if (entry) {
+                const cachedOrderNoBeforeRead = entry.orderNo;
+                const request = await entry.get();
 
-            if (request.orderNo) {
-                existingQueueById.pendingRequestCount -= 1;
-            } else {
-                existingQueueById.handledRequestCount -= 1;
+                existingQueueById.requests.delete(id);
+                existingQueueById.forefrontRequestIds = existingQueueById.forefrontRequestIds.filter(
+                    (itemId) => itemId !== id,
+                );
+
+                const effectiveOrderNo = request ? request.orderNo : cachedOrderNoBeforeRead;
+                if (effectiveOrderNo === null) {
+                    existingQueueById.handledRequestCount = Math.max(0, existingQueueById.handledRequestCount - 1);
+                } else {
+                    existingQueueById.pendingRequestCount = Math.max(0, existingQueueById.pendingRequestCount - 1);
+                }
+
+                existingQueueById.updateTimestamps(true);
+
+                await entry.delete();
             }
-
-            await entry.delete();
+        } finally {
+            existingQueueById.mutex.shift();
         }
     }
 
