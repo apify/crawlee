@@ -1,6 +1,6 @@
 {
     "name": "@crawlee/otel",
-    "version": "4.0.1",
+    "version": "4.0.2",
     "description": "OpenTelemetry instrumentation for Crawlee",
     "engines": {
         "node": ">=22.15.0"

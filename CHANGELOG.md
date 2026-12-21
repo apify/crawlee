@@ -3,6 +3,22 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.0.2](https://github.com/apify/crawlee/compare/v4.0.1...v4.0.2) (2026-12-18)
+
+### Bug Fixes
+
+* **basic-crawler:** pause on lifecycle events replayed to late-attached listeners ([#4609](https://github.com/apify/crawlee/issues/4609)) ([e504e5f](https://github.com/apify/crawlee/commit/e504e5f814aa5f134ae9eb0d1ad5368bf646d80d)), closes [#3146](https://github.com/apify/crawlee/issues/3146) [apify/apify-sdk-js#967](https://github.com/apify/apify-sdk-js/issues/967)
+* **basic:** validate added requests against the schema of their userData.label ([#4581](https://github.com/apify/crawlee/issues/4581)) ([af79af5](https://github.com/apify/crawlee/commit/af79af5b543e992238f0bee218e4335b5583d843))
+* **browser-pool:** clean up browsers retired or timed out while launching ([#4606](https://github.com/apify/crawlee/issues/4606)) ([923a49d](https://github.com/apify/crawlee/commit/923a49d74732500311e126d6edbd7bffe5e2d7b6))
+* Check crawler instantiation order across restarts ([#4541](https://github.com/apify/crawlee/issues/4541)) ([bd42a85](https://github.com/apify/crawlee/commit/bd42a855794df4e6ccd8eceaefaaf0e7d88dfdc8)), closes [#4506](https://github.com/apify/crawlee/issues/4506)
+* **core:** require proxyUrls or newUrlFunction in ProxyConfiguration ([#4634](https://github.com/apify/crawlee/issues/4634)) ([9a80275](https://github.com/apify/crawlee/commit/9a80275c6d4f3a5e70072f0825ad03f372247ddf)), closes [#4632](https://github.com/apify/crawlee/issues/4632)
+* **core:** update the cached auto-saved value when setValue overwrites it ([#4580](https://github.com/apify/crawlee/issues/4580)) ([9841f24](https://github.com/apify/crawlee/commit/9841f249a5129ecdca2912f2193ecde6524d61b3))
+* **http-client:** drop Content-Type after redirect method rewrite ([#4601](https://github.com/apify/crawlee/issues/4601)) ([f31c7e4](https://github.com/apify/crawlee/commit/f31c7e4f5227f6859e4a6d9a060ecbccfdd8a8b4)), closes [#4599](https://github.com/apify/crawlee/issues/4599)
+* **playwright,puppeteer:** scope custom request headers to the navigation request ([#4616](https://github.com/apify/crawlee/issues/4616)) ([c8937da](https://github.com/apify/crawlee/commit/c8937da6b7faad953d9a6ae12faba86bf0b7216d))
+* **utils:** extract (19)94138-9398 and 1(262) 955-95-79 phones in full ([#4531](https://github.com/apify/crawlee/issues/4531)) ([8da9603](https://github.com/apify/crawlee/commit/8da9603bb2c4cd570c512f69357048c01ca6ee5a))
+* **utils:** keep query and fragment right after the host in extractUrls ([#4622](https://github.com/apify/crawlee/issues/4622)) ([9872760](https://github.com/apify/crawlee/commit/9872760fd55193048292e7e6eae53d9dc6d273ae)), closes [#4621](https://github.com/apify/crawlee/issues/4621)
+
+
 ## [4.0.1](https://github.com/apify/crawlee/compare/v4.0.0...v4.0.1) (2026-12-14)
 
 ### Bug Fixes
