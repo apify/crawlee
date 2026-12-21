@@ -308,6 +308,7 @@ export class RequestQueue extends RequestProvider {
             this.dequeuedRequestCount = Math.max(0, this.dequeuedRequestCount - 1);
             if (request.id) {
                 this.queueHeadLocksExpiresAt.delete(request.id);
+                this.queueHeadLocksAcquiredAt.delete(request.id);
             }
             if (this.queueHeadIds.length() === 0) {
                 this._clearProlongHeadLocksTimeout();
@@ -319,6 +320,7 @@ export class RequestQueue extends RequestProvider {
                 if (request.id) {
                     this.queueHeadIds.remove(request.id);
                     this.queueHeadLocksExpiresAt.delete(request.id);
+                    this.queueHeadLocksAcquiredAt.delete(request.id);
                 }
                 if (this.queueHeadIds.length() === 0) {
                     this._clearProlongHeadLocksTimeout();
@@ -433,6 +435,7 @@ export class RequestQueue extends RequestProvider {
                 if (request?.id) {
                     this.queueHeadIds.remove(request.id);
                     this.queueHeadLocksExpiresAt.delete(request.id);
+                    this.queueHeadLocksAcquiredAt.delete(request.id);
                     if (this.queueHeadIds.length() === 0) {
                         this._clearProlongHeadLocksTimeout();
                     }
@@ -447,6 +450,7 @@ export class RequestQueue extends RequestProvider {
             if (request.id) {
                 this.queueHeadIds.remove(request.id);
                 this.queueHeadLocksExpiresAt.delete(request.id);
+                this.queueHeadLocksAcquiredAt.delete(request.id);
                 if (this.queueHeadIds.length() === 0) {
                     this._clearProlongHeadLocksTimeout();
                 }
@@ -481,6 +485,7 @@ export class RequestQueue extends RequestProvider {
         }
         this.queueHeadIds.clear();
         this.queueHeadLocksExpiresAt.clear();
+        this.queueHeadLocksAcquiredAt.clear();
 
         await super.drop();
     }
@@ -586,7 +591,7 @@ export class RequestQueue extends RequestProvider {
                 this.queueHeadIds.remove(id);
                 this.queueHeadLocksExpiresAt.delete(id);
                 this.queueHeadLocksAcquiredAt.delete(id);
-                this.giveUpLock(id).catch(() => {});
+                await this.giveUpLock(id);
                 continue;
             }
 
@@ -629,6 +634,7 @@ export class RequestQueue extends RequestProvider {
 
                     this.queueHeadIds.remove(id);
                     this.queueHeadLocksExpiresAt.delete(id);
+                    this.queueHeadLocksAcquiredAt.delete(id);
                 }),
             );
         }
@@ -736,6 +742,7 @@ export class RequestQueue extends RequestProvider {
         while (this.queueHeadIds.length() > limit) {
             const removedId = this.queueHeadIds.removeLast()!;
             this.queueHeadLocksExpiresAt.delete(removedId);
+            this.queueHeadLocksAcquiredAt.delete(removedId);
             toUnlock.push(removedId);
         }
 

@@ -444,4 +444,44 @@ describe('RequestQueueV2 head lock prolongation and lost lock handling (#2849)',
 
         await consumer.drop();
     });
+
+    test('releases buffered lock after lease cap so another consumer can pick it up', async () => {
+        vitest.useFakeTimers();
+
+        try {
+            const localStorage = new MemoryStorage({ persistStorage: false, writeMetadata: false });
+            const queueInfo = await localStorage.requestQueues().getOrCreate('lease-cap-release-to-other-consumer');
+
+            const consumer1 = new RequestQueueV2({ id: queueInfo.id, client: localStorage });
+            const consumer2 = new RequestQueueV2({ id: queueInfo.id, client: localStorage });
+            consumer1.requestLockSecs = 10;
+            consumer2.requestLockSecs = 10;
+
+            await consumer1.addRequests([
+                { url: 'https://example.com/0', uniqueKey: '0' },
+                { url: 'https://example.com/1', uniqueKey: '1' },
+            ]);
+
+            const first = await consumer1.fetchNextRequest();
+            expect(first?.url).toBe('https://example.com/0');
+            await consumer1.markRequestHandled(first!);
+
+            // The second request remains buffered in consumer1's head. Advance past the lease cap
+            // (2 * requestLockSecs = 20s) so consumer1 releases it instead of prolonging forever.
+            await vitest.advanceTimersByTimeAsync(25_000);
+            // eslint-disable-next-line dot-notation
+            await (consumer1 as any).prolongHeadLocksPromise;
+
+            // eslint-disable-next-line dot-notation
+            expect(consumer1['queueHeadIds'].length()).toBe(0);
+
+            const pickedByOther = await consumer2.fetchNextRequest();
+            expect(pickedByOther?.url).toBe('https://example.com/1');
+
+            await consumer1.drop();
+            await consumer2.drop();
+        } finally {
+            vitest.useRealTimers();
+        }
+    });
 });
