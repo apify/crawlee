@@ -7,12 +7,12 @@
     "dependencies": {
         "@crawlee/impit-client": "^4.0.0",
         "crawlee": "^4.0.0",
-        "playwright": "1.66.0"
+        "playwright": "1.66.1"
     },
     "devDependencies": {
         "@apify/tsconfig": "^0.2.0",
         "tsx": "^4.4.0",
-        "typescript": "~7.0.2",
+        "typescript": "~7.1.0",
         "@types/node": "^26.0.0"
     },
     "scripts": {
