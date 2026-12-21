@@ -24,7 +24,6 @@ export const main = async () => {
                 // Force one page per browser to ensure multiple browsers are used
                 maxOpenPagesPerBrowser: 1,
                 stagehandOptions: {
-                    env: 'LOCAL',
                     model: 'anthropic/claude-haiku-4-5-20251001',
                     verbose: 0,
                 },

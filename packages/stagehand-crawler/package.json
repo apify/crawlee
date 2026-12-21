@@ -77,7 +77,7 @@
         }
     },
     "devDependencies": {
-        "@browserbasehq/stagehand": "3.0.7",
+        "@browserbasehq/stagehand": "3.7.5",
         "playwright": "^1.64.1"
     }
 }

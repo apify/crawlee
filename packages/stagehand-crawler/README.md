@@ -8,15 +8,13 @@ The crawler extends [BrowserCrawler](https://crawlee.dev/js/api/browser-crawler/
 
 ## API Key Configuration
 
-The `apiKey` option is interpreted based on the `env` setting:
-- `env: 'LOCAL'` (default): `apiKey` is the LLM provider key (OpenAI, Anthropic, or Google)
-- `env: 'BROWSERBASE'`: `apiKey` is the Browserbase API key
+The `apiKey` option is the LLM provider key (OpenAI, Anthropic, or Google). To run browsers on Browserbase, pass a `BrowserbaseProvider` as `remoteBrowser`; the old `env: 'BROWSERBASE'` is deprecated.
 
 ```typescript
 const crawler = new StagehandCrawler({
     stagehandOptions: {
         model: 'openai/gpt-4.1-mini',
-        apiKey: 'your-api-key', // LLM API key for LOCAL env
+        apiKey: 'your-api-key',
     },
     // ...
 });

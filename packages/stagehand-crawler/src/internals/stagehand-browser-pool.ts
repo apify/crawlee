@@ -1,4 +1,4 @@
-import type { Configuration } from '@crawlee/browser';
+import type { Configuration, CrawlerRemoteBrowserOptions } from '@crawlee/browser';
 import type { BrowserPool, BrowserPoolHooks, BrowserPoolOptions } from '@crawlee/browser-pool';
 import type { Page } from 'playwright';
 
@@ -21,7 +21,7 @@ export interface StagehandBrowserPoolOptions
     /** How to launch the browser: which Playwright browser type, proxy, user data dir, ... */
     launchContext?: StagehandLaunchContext;
 
-    /** Stagehand configuration for the AI behavior and Browserbase integration. */
+    /** Stagehand configuration for the AI behavior. */
     stagehandOptions?: StagehandOptions;
 
     /**
@@ -32,6 +32,13 @@ export interface StagehandBrowserPoolOptions
 
     /** Configuration to read the browser defaults from. Defaults to the global configuration. */
     configuration?: Configuration;
+
+    /**
+     * Attach Stagehand to a remote Chromium browser instead of launching one; see
+     * {@apilink BrowserCrawlerOptions.remoteBrowser}. A static `endpoint` cannot be combined with a proxy, and the
+     * browser behind it is left running when the pool closes.
+     */
+    remoteBrowser?: CrawlerRemoteBrowserOptions;
 }
 
 /**
@@ -49,7 +56,7 @@ export interface StagehandBrowserPoolOptions
  * const crawler = new StagehandCrawler({
  *     browserPool: stagehandBrowserPool({
  *         maxOpenPagesPerBrowser: 1,
- *         stagehandOptions: { env: 'LOCAL', model: 'openai/gpt-4.1-mini' },
+ *         stagehandOptions: { model: 'openai/gpt-4.1-mini' },
  *     }),
  *     requestHandler: async ({ page }) => { ... },
  * });

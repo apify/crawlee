@@ -82,9 +82,7 @@ describe('StagehandCrawler', () => {
 
     test('should create crawler with default options', () => {
         const crawler = new StagehandCrawler({
-            stagehandOptions: {
-                env: 'LOCAL',
-            },
+            stagehandOptions: {},
         });
 
         expect(crawler).toBeDefined();
@@ -93,7 +91,6 @@ describe('StagehandCrawler', () => {
     test('should create crawler with Stagehand options', () => {
         const crawler = new StagehandCrawler({
             stagehandOptions: {
-                env: 'LOCAL',
                 model: 'openai/gpt-4.1-mini',
                 verbose: 1,
                 selfHeal: true,
@@ -103,22 +100,10 @@ describe('StagehandCrawler', () => {
         expect(crawler).toBeDefined();
     });
 
-    test('should create crawler with Browserbase options', () => {
-        const crawler = new StagehandCrawler({
-            stagehandOptions: {
-                env: 'BROWSERBASE',
-                apiKey: 'test-key',
-                projectId: 'test-project',
-            },
-        });
-
-        expect(crawler).toBeDefined();
-    });
-
     // The launcher used to be built before `BrowserCrawler` folded `headless` into the launch context, so the
     // option never reached the plugin.
     test('forwards headless to the browser plugin', () => {
-        const crawler = new StagehandCrawler({ headless: false, stagehandOptions: { env: 'LOCAL' } });
+        const crawler = new StagehandCrawler({ headless: false });
 
         expect((crawler.browserPool as unknown as StagehandBrowserPool).browserPlugins[0].launchOptions).toMatchObject({
             headless: false,
@@ -129,7 +114,7 @@ describe('StagehandCrawler', () => {
         // The pool serves plain Playwright pages, the crawler types its own as enhanced `StagehandPage`s.
         const browserPool = stagehandBrowserPool() as unknown as IBrowserPool<StagehandPage>;
 
-        expect(() => new StagehandCrawler({ browserPool, stagehandOptions: { env: 'LOCAL' } })).toThrow(
+        expect(() => new StagehandCrawler({ browserPool, stagehandOptions: { verbose: 1 } })).toThrow(
             'StagehandCrawler: `stagehandOptions` cannot be combined with `browserPool`',
         );
         expect(() => new StagehandCrawler({ browserPool })).not.toThrow();
