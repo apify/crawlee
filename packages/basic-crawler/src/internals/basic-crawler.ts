@@ -762,14 +762,6 @@ export class BasicCrawler<Context extends CrawlingContext = BasicCrawlingContext
         this.internalTimeoutMillis =
             tryEnv(process.env.CRAWLEE_INTERNAL_TIMEOUT) ?? Math.max(this.requestHandlerTimeoutMillis * 2, 300e3);
 
-        // override the default internal timeout of request queue to respect `requestHandlerTimeoutMillis`
-        if (this.requestQueue) {
-            this.requestQueue.internalTimeoutMillis = this.internalTimeoutMillis;
-            // for request queue v2, we want to lock requests for slightly longer than the request handler timeout so that there is some padding for locking-related overhead,
-            // but never for less than a minute
-            this.requestQueue.requestLockSecs = Math.max(this.requestHandlerTimeoutMillis / 1000 + 5, 60);
-        }
-
         this.maxRequestRetries = maxRequestRetries;
         this.maxCrawlDepth = maxCrawlDepth;
         this.sameDomainDelayMillis = sameDomainDelaySecs * 1000;
@@ -806,6 +798,21 @@ export class BasicCrawler<Context extends CrawlingContext = BasicCrawlingContext
         }
 
         this.internalTimeoutMillis = Math.min(this.internalTimeoutMillis, maxSignedInteger);
+
+        if (options.requestQueue) {
+            this._configureRequestQueue(options.requestQueue);
+        } else {
+            // Handle both RequestManagerTandem and direct RequestQueue passed as requestManager
+            const queue =
+                this.requestManager instanceof RequestManagerTandem
+                    ? // eslint-disable-next-line dot-notation
+                      this.requestManager['requestQueue']
+                    : this.requestManager;
+
+            if (queue instanceof RequestProvider) {
+                this._configureRequestQueue(queue);
+            }
+        }
 
         this.maxRequestsPerCrawl = maxRequestsPerCrawl;
 
@@ -1589,7 +1596,9 @@ export class BasicCrawler<Context extends CrawlingContext = BasicCrawlingContext
                 source['inProgress'].add(request.id!);
             }
 
-            await source.reclaimRequest(request, { forefront: request.userData?.__crawlee?.forefront });
+            await source.reclaimRequest(request, { forefront: request.userData?.__crawlee?.forefront }).catch((err) => {
+                this.log.debug('Failed to reclaim delayed request', { id: request.id, err });
+            });
         }, delay);
 
         return true;
@@ -2108,6 +2117,19 @@ export class BasicCrawler<Context extends CrawlingContext = BasicCrawlingContext
         return request.headers?.Cookie || request.headers?.cookie || '';
     }
 
+    private _configureRequestQueue<T extends RequestProvider>(requestQueue: T): T {
+        const maxSignedInteger = 2 ** 31 - 1;
+        // override the default internal timeout of request queue to respect `requestHandlerTimeoutMillis`
+        requestQueue.internalTimeoutMillis = this.internalTimeoutMillis;
+        // for request queue v2, we want to lock requests for slightly longer than the request handler timeout so that there is some padding for locking-related overhead,
+        // but never for less than a minute or above a signed 32-bit millisecond timer
+        requestQueue.requestLockSecs = Math.min(
+            Math.ceil(Math.max(this.requestHandlerTimeoutMillis / 1000 + 5, 60)),
+            Math.floor(maxSignedInteger / 1000),
+        );
+        return requestQueue;
+    }
+
     private async _getRequestQueue() {
         // Check if it's explicitly disabled
         if (this.experiments.requestLocking === false) {
@@ -2116,10 +2138,10 @@ export class BasicCrawler<Context extends CrawlingContext = BasicCrawlingContext
                 this._experimentWarnings.requestLocking = true;
             }
 
-            return RequestQueueV1.open(null, { config: this.config });
+            return this._configureRequestQueue(await RequestQueueV1.open(null, { config: this.config }));
         }
 
-        return RequestQueue.open(null, { config: this.config });
+        return this._configureRequestQueue(await RequestQueue.open(null, { config: this.config }));
     }
 
     protected requestMatchesEnqueueStrategy(request: Request) {
