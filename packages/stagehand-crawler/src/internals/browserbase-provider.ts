@@ -76,11 +76,14 @@ export class BrowserbaseProvider extends RemoteBrowserProvider<{ id: string }> {
     }
 
     override async release({ id }: { id: string }) {
-        await fetch(`${API_URL}/${id}`, {
+        const response = await fetch(`${API_URL}/${id}`, {
             method: 'POST',
             headers: this.#headers(),
             body: JSON.stringify({ projectId: this.#projectId, status: 'REQUEST_RELEASE' }),
         });
+        if (!response.ok) {
+            throw new Error(`Failed to release Browserbase session ${id}: ${response.status} ${response.statusText}`);
+        }
     }
 
     /**

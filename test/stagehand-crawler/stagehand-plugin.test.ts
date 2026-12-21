@@ -186,6 +186,16 @@ describe('StagehandPlugin', () => {
             fetchSpy.mockRestore();
         });
 
+        test('reports a failed Browserbase release', async () => {
+            const fetchSpy = vi
+                .spyOn(globalThis, 'fetch')
+                .mockResolvedValue(new Response(null, { status: 500, statusText: 'Internal Server Error' }));
+            const provider = new BrowserbaseProvider({ apiKey: 'bb-key', projectId: 'bb-project' });
+
+            await expect(provider.release({ id: 'bb-session' })).rejects.toThrow(/bb-session: 500/);
+            fetchSpy.mockRestore();
+        });
+
         test('attaches locally to the session and forwards the proxy without hosted inference', async () => {
             const fetchSpy = vi
                 .spyOn(globalThis, 'fetch')
