@@ -730,33 +730,39 @@ describe('AutoscaledPool', () => {
     test.each(['pause', 'abort'] as const)(
         'should not start a task when %s() is called during the readiness check',
         async (method) => {
-            const checking = Promise.withResolvers<void>();
-            const ready = Promise.withResolvers<boolean>();
-            let started = 0;
+            const readinessCheckStarted = Promise.withResolvers<void>();
+            const readinessCheckResult = Promise.withResolvers<boolean>();
+            const runTaskFunction = vitest.fn(async () => {});
 
+            // An autoscaled pool that provides control over how `isTaskReadyFunction` calls interleave
             const pool = await makePool({
                 maybeRunIntervalSecs: 0.01,
-                runTaskFunction: async () => {
-                    started++;
-                },
+                runTaskFunction,
                 isTaskReadyFunction: async () => {
-                    checking.resolve();
-                    return ready.promise;
+                    readinessCheckStarted.resolve();
+                    return readinessCheckResult.promise;
                 },
                 isFinishedFunction: async () => false,
             });
 
             const runPromise = pool.run();
-            await checking.promise;
-            const stopping = pool[method]();
-            ready.resolve(true);
-            await stopping;
-            await sleep(50);
-            expect(started).toBe(0);
 
+            // Wait until we're inside `isTaskReadyFunction` and call the method
+            await readinessCheckStarted.promise;
+            const stopping = pool[method]();
+
+            // Let readiness check finish
+            readinessCheckResult.resolve(true);
+            await stopping;
+
+            // Give a wrongly started task time to show up.
+            await sleep(50);
+            expect(runTaskFunction).not.toHaveBeenCalled();
+
+            // Pausing must not wedge the pool.
             if (method === 'pause') {
                 pool.resume();
-                await vitest.waitFor(() => expect(started).toBeGreaterThan(0));
+                await vitest.waitFor(() => expect(runTaskFunction).toHaveBeenCalled());
                 await pool.abort();
             }
 
