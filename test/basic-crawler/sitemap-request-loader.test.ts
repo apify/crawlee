@@ -179,6 +179,29 @@ beforeAll(async () => {
         res.end();
     });
 
+    // Delivers three URLs one at a time, pausing before each of the last two.
+    app.get('/sitemap-stream-one-by-one.xml', async (req, res) => {
+        async function* stream() {
+            yield [
+                '<?xml version="1.0" encoding="UTF-8"?>',
+                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+                '<url><loc>http://not-exists.com/1</loc></url>',
+            ].join('\n');
+
+            await sleep(200);
+            yield '<url><loc>http://not-exists.com/2</loc></url>';
+
+            await sleep(200);
+            yield '<url><loc>http://not-exists.com/3</loc></url></urlset>';
+        }
+
+        res.setHeader('content-type', 'text/xml');
+
+        await finished(Readable.from(stream()).pipe(res));
+
+        res.end();
+    });
+
     // Index over the lingering sub-sitemap (2 URLs) followed by a plain one (5 URLs).
     app.get('/sitemap-index.xml', async (req, res) => {
         const linger = req.query.linger === undefined ? '' : `?linger=${Number(req.query.linger)}`;
@@ -836,6 +859,23 @@ describe('SitemapRequestLoader', () => {
         await list.persistState();
 
         await expect(pendingRequest).resolves.toMatchObject({ url: 'http://not-exists.com/' });
+        await list.teardown();
+    }, 10_000);
+
+    test('concurrent pending fetchNextRequest() calls each get a URL', async () => {
+        const list = await SitemapRequestLoader.open({
+            sitemapUrls: [`${url}/sitemap-stream-one-by-one.xml`],
+            enqueueStrategy: 'all',
+        });
+
+        await list.fetchNextRequest();
+
+        const requests = await Promise.all([list.fetchNextRequest(), list.fetchNextRequest()]);
+
+        expect(requests.map((request) => request?.url).sort()).toEqual([
+            'http://not-exists.com/2',
+            'http://not-exists.com/3',
+        ]);
         await list.teardown();
     }, 10_000);
 
