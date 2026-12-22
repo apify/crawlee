@@ -821,6 +821,39 @@ describe('SitemapRequestLoader', () => {
         );
     }, 10_000);
 
+    test('persistState does not strand a pending fetchNextRequest() call', async () => {
+        const list = await SitemapRequestLoader.open({
+            sitemapUrls: [`${url}/sitemap-index.xml?linger=500`],
+            persistStateKey: 'pending-fetch-persist',
+            concurrency: 1,
+            enqueueStrategy: 'all',
+        });
+
+        await list.fetchNextRequest();
+        await list.fetchNextRequest();
+
+        const pendingRequest = list.fetchNextRequest();
+        await list.persistState();
+
+        await expect(pendingRequest).resolves.toMatchObject({ url: 'http://not-exists.com/' });
+        await list.teardown();
+    }, 10_000);
+
+    test('teardown() resolves a pending fetchNextRequest() call', async () => {
+        const list = await SitemapRequestLoader.open({
+            sitemapUrls: [`${url}/sitemap-stream-linger.xml?linger=500`],
+            enqueueStrategy: 'all',
+        });
+
+        await list.fetchNextRequest();
+        await list.fetchNextRequest();
+
+        const pendingRequest = list.fetchNextRequest();
+        await list.teardown();
+
+        await expect(pendingRequest).resolves.toBe(null);
+    }, 10_000);
+
     describe('concurrency', () => {
         const slowIndexOptions = { enqueueStrategy: 'all' as const };
 
