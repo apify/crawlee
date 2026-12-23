@@ -702,7 +702,7 @@ export async function parseHandlesFromHtml(
 
     if ((typeof html as unknown) !== 'string') return result;
 
-    const $ = cheerio.load(html, { xml: { decodeEntities: true } });
+    const $ = cheerio.load(html, { xml: { decodeEntities: true, xmlMode: false } });
     if (data) data.$ = $;
 
     const text = await htmlToText($);

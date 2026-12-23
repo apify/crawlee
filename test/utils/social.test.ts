@@ -594,6 +594,27 @@ describe('utils.social', () => {
             });
         });
 
+        test('parses the document as HTML', async () => {
+            const data = {} as any;
+            const result = await parseHandlesFromHtml(
+                `
+                <html>
+                    <body>
+                        <p>Prague office<br>Vodickova 1<br>+420 775 123 456</p>
+                        <A HREF="tel:+15551234567">Call us</A>
+                        <A HREF="mailto:info@example.com">Write to us</A>
+                    </body>
+                </html>
+            `,
+                data,
+            );
+
+            expect(data.text).toContain('Prague office\nVodickova 1\n+420 775 123 456');
+            expect(result.phonesUncertain).toEqual(['+420 775 123 456']);
+            expect(result.phones).toEqual(['+15551234567']);
+            expect(result.emails).toEqual(['info@example.com']);
+        });
+
         test('data is set correctly', async () => {
             const data = {} as any;
             await parseHandlesFromHtml(
