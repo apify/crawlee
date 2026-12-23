@@ -1238,5 +1238,25 @@ describe('BrowserPool - fingerprints', () => {
 
             expect(userAgent).toContain('Chrome/');
         });
+
+        test('should prefer fingerprint generator options over session fingerprint hints', async () => {
+            browserPoolConfig = new BrowserPool({
+                ...commonOptions,
+                useFingerprints: true,
+                fingerprintOptions: {
+                    fingerprintGeneratorOptions: {
+                        browsers: [BrowserName.firefox],
+                    },
+                },
+            });
+            const session = new Session({ fingerprint: { browser: 'chrome', platform: 'android', device: 'mobile' } });
+            const page: Page = await browserPoolConfig.newPage({ session });
+            await page.goto(`file://${import.meta.dirname}/test.html`);
+            const userAgent = await page.evaluate(() => navigator.userAgent);
+            await page.close();
+
+            expect(userAgent).toContain('Firefox/');
+            expect(userAgent).not.toContain('Mobile');
+        });
     });
 });

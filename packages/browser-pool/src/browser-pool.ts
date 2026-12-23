@@ -62,6 +62,9 @@ export interface BrowserPoolEvents<BC extends BrowserController, Page> {
 export interface FingerprintOptions {
     /**
      * Customizes the fingerprint generation by setting e.g. the device type, operating system or screen size.
+     *
+     * When `browsers`, `browserListQuery`, `operatingSystems`, `devices` or `screen` is set, the session's
+     * fingerprint hints are not applied.
      */
     fingerprintGeneratorOptions?: FingerprintGeneratorOptions;
     /**
