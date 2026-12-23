@@ -1154,10 +1154,6 @@ export class BasicCrawler<
                 this.#requestManager = new RequestManagerTandem(
                     requestList,
                     writableManager ?? (() => this.#openOwnedRequestQueue()),
-                    {
-                        // The tandem drops a request it cannot transfer, so this is the only place to hear about it.
-                        onTransferError: (error) => this.#stopIfOverThrottledDomainLimit(error),
-                    },
                 );
             } else if (writableManager !== undefined) {
                 // A RequestQueue is itself a request manager.
@@ -1278,7 +1274,18 @@ export class BasicCrawler<
                     const source = this.requestManager;
                     if (!source) throw new Error('Request provider is not initialized!');
 
-                    const request = await this.#resolveRequest();
+                    let request: CrawlingRequest | null;
+                    try {
+                        request = await this.#resolveRequest();
+                    } catch (error) {
+                        // A tandem hit the limit while transferring a request from its loader.
+                        if (error instanceof ThrottledDomainLimitError) {
+                            this.#stopIfOverThrottledDomainLimit(error);
+                            return;
+                        }
+                        throw error;
+                    }
+
                     if (!request) {
                         return;
                     }
@@ -1932,7 +1939,8 @@ export class BasicCrawler<
             return;
         }
 
-        this.log.error(`${error.message} The crawl will stop once the requests in progress finish.`);
+        // The error itself is logged where the request is dropped or failed.
+        this.log.error('Went over `maxThrottledDomains`. The crawl will stop once the requests in progress finish.');
         run.stop('The crawler is stopping because it went over `maxThrottledDomains`.');
     }
 

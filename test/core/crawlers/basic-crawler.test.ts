@@ -4183,6 +4183,33 @@ describe('BasicCrawler', () => {
                 // The list is not drained, dropping one request after another.
                 expect(await requestList.getPendingCount()).toBeGreaterThan(0);
             });
+
+            test.each([
+                [
+                    'new RequestManagerTandem()',
+                    (list: RequestList, throttler: ThrottlingRequestManager) =>
+                        new RequestManagerTandem(list, throttler),
+                ],
+                ['toTandem()', (list: RequestList, throttler: ThrottlingRequestManager) => list.toTandem(throttler)],
+            ])('stops the crawl when a tandem from %s goes over the limit', async (_, createTandem) => {
+                const urls = Array.from({ length: 10 }, (__, i) => `http://domain${i}.com/`);
+                const requestList = await RequestList.open(null, urls);
+                const visited: string[] = [];
+
+                const crawler = new BasicCrawler({
+                    requestManager: await createTandem(requestList, await throttlerFor(2)),
+                    maxConcurrency: 1,
+                    requestHandler: async ({ request }) => {
+                        visited.push(request.url);
+                    },
+                });
+
+                await crawler.run();
+
+                expect(visited.sort()).toEqual(urls.slice(0, 2));
+                // Only the refused request is dropped, the rest of the list is left alone.
+                expect(await requestList.getPendingCount()).toBe(7);
+            });
         });
 
         test('enqueueLinks should respect custom user-agent robots.txt rules', async () => {
