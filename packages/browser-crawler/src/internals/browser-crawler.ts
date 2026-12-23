@@ -153,7 +153,7 @@ export interface BrowserCrawlerOptions<
      *
      * Cannot be combined with `browserPool`. To tune the pool, or to share it across crawlers, pass the same
      * `remoteBrowser` to the pool factory for your crawler ({@apilink playwrightBrowserPool},
-     * {@apilink puppeteerBrowserPool}) and pass the result as `browserPool`.
+     * {@apilink puppeteerBrowserPool}, {@apilink stagehandBrowserPool}) and pass the result as `browserPool`.
      */
     remoteBrowser?: CrawlerRemoteBrowserOptions;
 

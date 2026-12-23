@@ -1138,7 +1138,7 @@ describe('BasicCrawler', () => {
         expect(state1).not.toBe(state2);
         expect(state1.urls).toEqual([`http://${HOSTNAME}:${port}/`]);
         expect(state2.urls).toEqual([`http://${HOSTNAME}:${port}/?page=2`]);
-        expect(loggerSpy).toBeCalledWith(expect.stringContaining('Multiple crawler instances are calling useState()'));
+        expect(loggerSpy).toBeCalledWith(expect.stringContaining('more than one BasicCrawler without an id'));
     });
 
     test('the useState() warning is emitted only once regardless of crawler count', async () => {
@@ -1174,7 +1174,7 @@ describe('BasicCrawler', () => {
         await crawlers[2].run([`http://${HOSTNAME}:${port}/?page=3`]);
 
         const sharedStateWarnings = warningSpy.mock.calls.filter(
-            ([msg]) => typeof msg === 'string' && msg.includes('Multiple crawler instances are calling useState()'),
+            ([msg]) => typeof msg === 'string' && msg.includes('more than one BasicCrawler without an id'),
         );
         expect(sharedStateWarnings).toHaveLength(1);
     });
@@ -1285,6 +1285,49 @@ describe('BasicCrawler', () => {
 
             // clean up
             await basicCrawler.teardown();
+        },
+    );
+
+    test.each([EventType.MIGRATING, EventType.ABORTING])(
+        'should not start dispatching when %s is replayed on subscribing',
+        async (event) => {
+            // Models an event manager that replays an event received before the crawler subscribed.
+            const eventManager = serviceLocator.getEventManager();
+            const on = eventManager.on.bind(eventManager);
+            vitest.spyOn(eventManager, 'on').mockImplementation((name, listener) => {
+                on(name, listener);
+                if (name === event) void listener();
+            });
+
+            const requestList = await RequestList.open(null, ['https://example.com/1', 'https://example.com/2']);
+            const processed: string[] = [];
+            const basicCrawler = new BasicCrawler({
+                requestList,
+                requestHandler: async ({ request }) => {
+                    processed.push(request.url);
+                },
+            });
+
+            // `#pauseOnMigration` persists the statistics last.
+            const paused = Promise.withResolvers<void>();
+            basicCrawler.statistics.persistState = async () => paused.resolve();
+
+            let finished = false;
+            const runPromise = basicCrawler.run().then(() => {
+                finished = true;
+            });
+
+            try {
+                await Promise.race([paused.promise, runPromise]);
+                // Gives an unpaused pool time to dispatch.
+                await sleep(100);
+
+                expect(finished).toBe(false);
+                expect(processed).toHaveLength(0);
+            } finally {
+                await basicCrawler.teardown();
+                await runPromise;
+            }
         },
     );
 

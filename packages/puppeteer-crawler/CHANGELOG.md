@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.0.2](https://github.com/apify/crawlee/compare/v4.0.1...v4.0.2) (2026-12-18)
+
+### Bug Fixes
+
+* **playwright,puppeteer:** scope custom request headers to the navigation request ([#4616](https://github.com/apify/crawlee/issues/4616)) ([c8937da](https://github.com/apify/crawlee/commit/c8937da6b7faad953d9a6ae12faba86bf0b7216d))
+
+
 ## [4.0.1](https://github.com/apify/crawlee/compare/v4.0.0...v4.0.1) (2026-12-14)
 
 **Note:** Version bump only for package @crawlee/puppeteer

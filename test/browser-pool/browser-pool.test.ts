@@ -8,7 +8,7 @@ import type { Server as ProxyChainServer } from 'proxy-chain';
 import type { Page } from 'puppeteer';
 import puppeteer from 'puppeteer';
 
-import { addTimeoutToPromise, tryCancel } from '@apify/timeout';
+import { addTimeoutToPromise, storage, tryCancel } from '@apify/timeout';
 
 import type { BrowserController } from '../../packages/browser-pool/src/abstract-classes/browser-controller.js';
 import { BrowserPool } from '../../packages/browser-pool/src/browser-pool.js';
@@ -143,6 +143,121 @@ describe.each([
             expect(browserPool['activeBrowserControllers'].size).toBe(0);
             expect(browserPool['retiredBrowserControllers'].size).toBe(0);
             expect(browserPool['browserKillerInterval']).toBeUndefined();
+        });
+
+        test('should keep a browser retired while it was launching out of the active browsers', async () => {
+            await browserPool.destroy();
+            browserPool = new BrowserPool({
+                browserPlugins: [plugin],
+                closeInactiveBrowserAfterSecs: 2,
+                retireInactiveBrowserAfterSecs: 2,
+                postLaunchHooks: [async () => browserPool.retireAllBrowsers()],
+            });
+
+            const page = await browserPool.newPage();
+            const controller = browserPool.getBrowserControllerByPage(page)!;
+
+            expect(browserPool['activeBrowserControllers'].has(controller)).toBe(false);
+            expect(browserPool['retiredBrowserControllers'].has(controller)).toBe(true);
+        });
+
+        test('should free the slot of a browser retired while its launch failed', async () => {
+            await browserPool.destroy();
+            browserPool = new BrowserPool({
+                browserPlugins: [plugin],
+                maxOpenBrowsers: 1,
+                closeInactiveBrowserAfterSecs: 2,
+                retireInactiveBrowserAfterSecs: 2,
+                preLaunchHooks: [
+                    async () => {
+                        browserPool.retireAllBrowsers();
+                        throw new Error('pre-launch failed');
+                    },
+                ],
+            });
+
+            await expect(browserPool.newPage()).rejects.toThrow('pre-launch failed');
+
+            expect(browserPool['retiredBrowserControllers'].size).toBe(0);
+            expect(browserPool.hasFreeBrowserSlot()).toBe(true);
+        });
+
+        test('should not hang a sweep that reached a browser whose launch then failed', async () => {
+            let sweep: Promise<void> | undefined;
+            await browserPool.destroy();
+            browserPool = new BrowserPool({
+                browserPlugins: [plugin],
+                closeInactiveBrowserAfterSecs: 2,
+                retireInactiveBrowserAfterSecs: 2,
+                preLaunchHooks: [
+                    async () => {
+                        browserPool.retireAllBrowsers();
+                        sweep = browserPool['closeInactiveRetiredBrowsers']();
+                        throw new Error('pre-launch failed');
+                    },
+                ],
+            });
+
+            await expect(browserPool.newPage()).rejects.toThrow('pre-launch failed');
+
+            const settled = await Promise.race([sweep!.then(() => true), sleep(1000).then(() => false)]);
+            expect(settled).toBe(true);
+        });
+
+        test('should close a browser that finished launching after the timeout', async () => {
+            await browserPool.destroy();
+            browserPool = new BrowserPool({
+                browserPlugins: [plugin],
+                maxOpenBrowsers: 1,
+                closeInactiveBrowserAfterSecs: 2,
+                retireInactiveBrowserAfterSecs: 2,
+            });
+
+            const createController = plugin.createController.bind(plugin);
+            let controller: BrowserController | undefined;
+            vitest.spyOn(plugin, 'createController').mockImplementationOnce(() => {
+                controller = createController();
+                vitest.spyOn(controller, 'close');
+                return controller as never;
+            });
+
+            // the timeout fires right after the browser is launched
+            const launcher = plugin as unknown as { launch: (launchContext: never) => Promise<unknown> };
+            const launch = launcher.launch.bind(plugin);
+            vitest.spyOn(launcher, 'launch').mockImplementationOnce(async (launchContext) => {
+                const browser = await launch(launchContext);
+                storage.getStore()?.cancelTask.abort();
+                return browser;
+            });
+
+            await addTimeoutToPromise(async () => browserPool.newPage(), 60_000, 'opening new page timed out');
+
+            expect(controller!.close).toHaveBeenCalled();
+            expect(browserPool.hasFreeBrowserSlot()).toBe(true);
+        });
+
+        test('should close a browser whose post-launch hooks outlived the timeout', async () => {
+            let controller: BrowserController | undefined;
+            await browserPool.destroy();
+            browserPool = new BrowserPool({
+                browserPlugins: [plugin],
+                maxOpenBrowsers: 1,
+                closeInactiveBrowserAfterSecs: 2,
+                retireInactiveBrowserAfterSecs: 2,
+                // the timeout fires while the hook runs
+                postLaunchHooks: [
+                    async (_pageId, browserController) => {
+                        controller = browserController;
+                        vitest.spyOn(controller, 'close');
+                        storage.getStore()?.cancelTask.abort();
+                    },
+                ],
+            });
+
+            await addTimeoutToPromise(async () => browserPool.newPage(), 60_000, 'opening new page timed out');
+
+            expect(controller!.close).toHaveBeenCalled();
+            expect(browserPool.hasFreeBrowserSlot()).toBe(true);
         });
     });
 

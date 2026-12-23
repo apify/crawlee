@@ -22,6 +22,8 @@ import type { BrowserPoolHooks } from '@crawlee/browser-pool';
 import type { BrowserPoolOptions } from '@crawlee/browser-pool';
 import type { BrowserType } from 'playwright';
 import { Configuration } from '@crawlee/browser';
+import type { CrawlerRemoteBrowserOptions } from '@crawlee/browser';
+import type { CreateLaunchContextOptions } from '@crawlee/browser-pool';
 import type { Dictionary } from '@crawlee/types';
 import { ExtractOptions } from '@browserbasehq/stagehand';
 import type { GetUserDataFromRequest } from '@crawlee/browser';
@@ -32,6 +34,8 @@ import { ModelConfiguration } from '@browserbasehq/stagehand';
 import type { NonStreamingAgentInstance } from '@browserbasehq/stagehand';
 import { ObserveOptions } from '@browserbasehq/stagehand';
 import type { Page } from 'playwright';
+import type { RemoteBrowserOptions } from '@crawlee/browser-pool';
+import { RemoteBrowserProvider } from '@crawlee/browser-pool';
 import type { RequestHandler } from '@crawlee/browser';
 import type { Response as Response_2 } from 'playwright';
 import type { RouterHandler } from '@crawlee/browser';
@@ -49,6 +53,34 @@ export { ActOptions }
 export { ActResult }
 
 export { AgentConfig }
+
+// @public
+export class BrowserbaseProvider extends RemoteBrowserProvider<{
+    id: string;
+}> {
+    constructor(options?: BrowserbaseProviderOptions);
+    // (undocumented)
+    connect(input?: {
+        proxyUrl?: string;
+    }): Promise<{
+        url: string;
+        context: {
+            id: string;
+        };
+    }>;
+    // (undocumented)
+    release(input: {
+        id: string;
+    }): Promise<void>;
+}
+
+// @public
+export interface BrowserbaseProviderOptions {
+    apiKey?: string;
+    hostedInference?: boolean;
+    maxOpenBrowsers?: number;
+    projectId?: string;
+}
 
 // @public
 export function createStagehandRouter<Context extends StagehandCrawlingContext = StagehandCrawlingContext, Routes extends Record<keyof Routes, Dictionary> = Record<string, GetUserDataFromRequest<Context['request']>>>(routes?: RouterRoutes<Context, Routes>): RouterHandler<Context, Routes>;
@@ -80,6 +112,7 @@ export interface StagehandBrowserPoolOptions extends Omit<BrowserPoolOptions, 'b
     configuration?: Configuration;
     headless?: boolean;
     launchContext?: StagehandLaunchContext;
+    remoteBrowser?: CrawlerRemoteBrowserOptions;
     stagehandOptions?: StagehandOptions;
 }
 
@@ -123,10 +156,12 @@ export interface StagehandOptions {
     apiKey?: string;
     cacheDir?: string;
     domSettleTimeout?: number;
+    // @deprecated
     env?: 'LOCAL' | 'BROWSERBASE';
     llmClient?: LLMClient;
     logInferenceToFile?: boolean;
     model?: ModelConfiguration;
+    // @deprecated
     projectId?: string;
     selfHeal?: boolean;
     systemPrompt?: string;
@@ -153,6 +188,7 @@ class StagehandPlugin extends BrowserPlugin<BrowserType, LaunchOptions, Browser>
     constructor(library: BrowserType, options?: StagehandPluginOptions);
     protected addProxyToLaunchOptions(launchContext: LaunchContext<BrowserType>): Promise<void>;
     createController(): BrowserController<BrowserType, LaunchOptions, Browser>;
+    createLaunchContext(options?: CreateLaunchContextOptions<BrowserType, LaunchOptions, Browser>): LaunchContext<BrowserType, LaunchOptions, Browser>;
     protected isChromiumBasedBrowser(): boolean;
     protected _launch(launchContext: LaunchContext<BrowserType>): Promise<Browser>;
 }
@@ -160,6 +196,7 @@ class StagehandPlugin extends BrowserPlugin<BrowserType, LaunchOptions, Browser>
 // Not exported by the entry point; reachable only as a referenced type.
 // @public
 interface StagehandPluginOptions extends BrowserPluginOptions<LaunchOptions> {
+    remoteBrowser?: RemoteBrowserOptions;
     stagehandOptions?: StagehandOptions;
 }
 

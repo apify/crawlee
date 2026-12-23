@@ -1,4 +1,6 @@
-import type { Server } from 'node:http';
+import type { IncomingHttpHeaders, Server } from 'node:http';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 
 import { MemoryStorageBackend, serviceLocator } from '@crawlee/core';
@@ -360,6 +362,139 @@ describe('playwrightUtils', () => {
             expect(headers['user-agent']).toBe('Demo UA');
             expect(routeSpy).not.toHaveBeenCalled();
             expect(deprecatedSpy).not.toHaveBeenCalled();
+        } finally {
+            await browser.close();
+        }
+    }, 60_000);
+
+    test('gotoExtended() scopes GET headers to the navigation request', async () => {
+        const received: Record<string, IncomingHttpHeaders> = {};
+        const echoServer = createServer((req, res) => {
+            received[req.url!] = req.headers;
+            if (req.url === '/redirect') {
+                res.writeHead(302, { location: '/page' }).end();
+                return;
+            }
+            res.setHeader('content-type', 'text/html');
+            res.end(req.url === '/page' ? '<img src="/image"><script>fetch("/fetch")</script>' : '');
+        });
+        await new Promise<void>((resolve) => echoServer.listen(0, resolve));
+        const browser = await chromium.launch({ headless: true });
+
+        try {
+            const page = await browser.newPage();
+            const routed: string[] = [];
+            await page.route('**/*', async (route) => {
+                routed.push(route.request().headers()['x-custom']);
+                await route.continue();
+            });
+            const request = new Request({
+                url: `http://localhost:${(echoServer.address() as AddressInfo).port}/redirect`,
+                headers: {
+                    'X-Custom': 'foo',
+                    'User-Agent': 'Demo UA',
+                    'Sec-CH-UA-Platform': '"Demo"',
+                    'Accept-Language': 'cs',
+                    Referer: 'http://referer.example/',
+                },
+            });
+
+            await playwrightUtils.gotoExtended(page, request, { waitUntil: 'networkidle' });
+
+            // The existing page routes still work and see the custom headers.
+            expect(routed[0]).toBe('foo');
+
+            for (const path of ['/redirect', '/page']) {
+                expect(received[path]).toMatchObject({
+                    'x-custom': 'foo',
+                    'user-agent': 'Demo UA',
+                    referer: 'http://referer.example/',
+                });
+                // The custom headers extend those sent by the browser.
+                expect(received[path].accept).toContain('text/html');
+            }
+
+            for (const path of ['/image', '/fetch']) {
+                expect(received[path]['x-custom']).toBeUndefined();
+                expect(received[path].referer).not.toBe('http://referer.example/');
+                expect(received[path]['user-agent']).toBe('Demo UA');
+                expect(received[path]['sec-ch-ua-platform']).toBe('"Demo"');
+                expect(received[path]['accept-language']).toBe('cs');
+            }
+        } finally {
+            await browser.close();
+            echoServer.close();
+        }
+    }, 60_000);
+
+    test('gotoExtended() with headers does not hang on stalled navigations', async () => {
+        const received: Record<string, IncomingHttpHeaders> = {};
+        const stallingServer = createServer((req, res) => {
+            received[req.url!] = req.headers;
+            if (req.url === '/stall') return;
+            res.setHeader('content-type', 'text/html');
+            res.end(req.url === '/interstitial' ? '<script>onload = () => { location.href = "/stall"; }</script>' : '');
+        });
+        await new Promise<void>((resolve) => stallingServer.listen(0, resolve));
+        const origin = `http://localhost:${(stallingServer.address() as AddressInfo).port}`;
+        const browser = await chromium.launch({ headless: true });
+
+        try {
+            const page = await browser.newPage();
+            const stalled = new Request({ url: `${origin}/stall`, headers: { 'X-Custom': 'foo' } });
+            await expect(playwrightUtils.gotoExtended(page, stalled, { timeout: 500 })).rejects.toThrow(
+                /Timeout 500ms/,
+            );
+
+            // The page stays usable, and the headers of the failed request are not sent again.
+            const next = new Request({ url: `${origin}/next`, headers: { 'X-Other': 'bar' } });
+            await playwrightUtils.gotoExtended(page, next);
+            expect(received['/next']).toMatchObject({ 'x-other': 'bar' });
+            expect(received['/next']['x-custom']).toBeUndefined();
+
+            // The page starts another navigation on its own, which never finishes.
+            const interstitial = new Request({ url: `${origin}/interstitial`, headers: { 'X-Custom': 'foo' } });
+            const response = await playwrightUtils.gotoExtended(await browser.newPage(), interstitial);
+            expect(response!.status()).toBe(200);
+            expect(received['/interstitial']).toMatchObject({ 'x-custom': 'foo' });
+        } finally {
+            stallingServer.closeAllConnections?.();
+            stallingServer.close();
+            await browser.close();
+        }
+    }, 20_000);
+
+    test('gotoExtended() does not intercept requests when only the Referer header is set', async () => {
+        const browser = await launchPlaywright(launchContext);
+
+        try {
+            const page = await browser.newPage();
+            const routeSpy = vitest.spyOn(page, 'route');
+            const request = new Request({
+                url: `${serverAddress}/special/getDebug`,
+                headers: { Referer: 'http://referer.example/' },
+            });
+
+            const response = await playwrightUtils.gotoExtended(page, request);
+            const { headers } = JSON.parse(await response!.text());
+            expect(headers.referer).toBe('http://referer.example/');
+            expect(routeSpy).not.toBeCalled();
+        } finally {
+            await browser.close();
+        }
+    }, 60_000);
+
+    test('gotoExtended() rejects invalid headers instead of hanging', async () => {
+        const browser = await chromium.launch({ headless: true });
+
+        try {
+            const page = await browser.newPage();
+            const request = new Request({
+                url: `${serverAddress}/special/getDebug`,
+                headers: { 'X-Custom': 'foo\nbar' },
+            });
+
+            await expect(playwrightUtils.gotoExtended(page, request)).rejects.toThrow(/invalid header value/i);
         } finally {
             await browser.close();
         }

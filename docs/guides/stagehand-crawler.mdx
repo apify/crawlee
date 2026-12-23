@@ -103,7 +103,7 @@ for (const action of actions) {
 Create an autonomous agent for complex multi-step workflows. Unlike `act()` which executes a single action, `agent()` can plan and execute multiple steps autonomously to achieve a goal. See [Stagehand agent() documentation](https://docs.stagehand.dev/reference/agent) for more details.
 
 ```ts
-const agent = page.agent({ model: 'gpt-4.1-mini' });
+const agent = page.agent({ model: 'openai/gpt-5' });
 const result = await agent.execute('Find the cheapest laptop and add it to cart');
 ```
 
@@ -120,7 +120,7 @@ StagehandCrawler requires an API key for the AI model provider. The recommended 
 ```ts
 const crawler = new StagehandCrawler({
     stagehandOptions: {
-        model: 'openai/gpt-4.1-mini',
+        model: 'openai/gpt-5',
         apiKey: 'your-api-key', // Your OpenAI API key
     },
 });
@@ -185,11 +185,8 @@ Configure the AI behavior through `stagehandOptions`:
 ```ts
 const crawler = new StagehandCrawler({
     stagehandOptions: {
-        // Environment: 'LOCAL' or 'BROWSERBASE'
-        env: 'LOCAL',
-
-        // AI model to use (e.g., 'openai/gpt-4.1-mini', 'anthropic/claude-sonnet-4-20250514')
-        model: 'openai/gpt-4.1-mini',
+        // AI model to use (e.g., 'openai/gpt-5', 'anthropic/claude-sonnet-4-6', 'google/gemini-2.5-flash')
+        model: 'openai/gpt-5',
 
         // API key for the LLM provider (can be overridden by environment variables)
         apiKey: process.env.OPENAI_API_KEY,
@@ -215,26 +212,24 @@ Stagehand options can alternatively be set via environment variables. Programmat
 | `OPENAI_API_KEY` | `apiKey` | Fallback for OpenAI models |
 | `ANTHROPIC_API_KEY` | `apiKey` | Fallback for Anthropic models |
 | `GOOGLE_API_KEY` | `apiKey` | Fallback for Google models |
-| `STAGEHAND_ENV` | `env` | |
 | `STAGEHAND_MODEL` | `model` | |
 | `STAGEHAND_VERBOSE` | `verbose` | |
-| `STAGEHAND_API_KEY` | `apiKey` | Browserbase API key |
-| `STAGEHAND_PROJECT_ID` | `projectId` | Browserbase project ID |
 
 ## Using with Browserbase
 
-For cloud browser infrastructure, you can use [Browserbase](https://browserbase.com/):
+Pass a <ApiLink to="stagehand-crawler/class/BrowserbaseProvider">`BrowserbaseProvider`</ApiLink> as `remoteBrowser` to run the browsers on [Browserbase](https://browserbase.com/). It creates one session per browser and releases it when the browser closes. By default, `act()`, `extract()` and `observe()` then run on Browserbase's hosted Stagehand API, next to the browser; set `hostedInference: false` to run them in your process instead.
 
 ```ts
+import { BrowserbaseProvider, StagehandCrawler } from '@crawlee/stagehand';
+
 const crawler = new StagehandCrawler({
-    stagehandOptions: {
-        env: 'BROWSERBASE',
-        apiKey: process.env.BROWSERBASE_API_KEY,
-        projectId: process.env.BROWSERBASE_PROJECT_ID,
-        model: 'openai/gpt-4.1-mini',
-    },
+    // Reads BROWSERBASE_API_KEY and BROWSERBASE_PROJECT_ID unless `apiKey` and `projectId` are given.
+    remoteBrowser: { endpoint: new BrowserbaseProvider({ maxOpenBrowsers: 5 }) },
+    stagehandOptions: { model: 'openai/gpt-5' },
 });
 ```
+
+Any other remote browser service works through `remoteBrowser` as well; see the [remote browser guide](./remote-browser).
 
 ## Combining AI and standard methods
 

@@ -727,6 +727,49 @@ describe('AutoscaledPool', () => {
         results.forEach((r, i) => expect(r).toEqual(i));
     });
 
+    test.each(['pause', 'abort'] as const)(
+        'should not start a task when %s() is called during the readiness check',
+        async (method) => {
+            const readinessCheckStarted = Promise.withResolvers<void>();
+            const readinessCheckResult = Promise.withResolvers<boolean>();
+            const runTaskFunction = vitest.fn(async () => {});
+
+            // An autoscaled pool that provides control over how `isTaskReadyFunction` calls interleave
+            const pool = await makePool({
+                maybeRunIntervalSecs: 0.01,
+                runTaskFunction,
+                isTaskReadyFunction: async () => {
+                    readinessCheckStarted.resolve();
+                    return readinessCheckResult.promise;
+                },
+                isFinishedFunction: async () => false,
+            });
+
+            const runPromise = pool.run();
+
+            // Wait until we're inside `isTaskReadyFunction` and call the method
+            await readinessCheckStarted.promise;
+            const stopping = pool[method]();
+
+            // Let readiness check finish
+            readinessCheckResult.resolve(true);
+            await stopping;
+
+            // Give a wrongly started task time to show up.
+            await sleep(50);
+            expect(runTaskFunction).not.toHaveBeenCalled();
+
+            // Pausing must not wedge the pool.
+            if (method === 'pause') {
+                pool.resume();
+                await vitest.waitFor(() => expect(runTaskFunction).toHaveBeenCalled());
+                await pool.abort();
+            }
+
+            await runPromise;
+        },
+    );
+
     test('should timeout after taskTimeoutSecs', async () => {
         const runTaskFunction = async () => {
             await sleep(1e3);

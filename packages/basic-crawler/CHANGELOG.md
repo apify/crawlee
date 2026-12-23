@@ -3,6 +3,15 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [4.0.2](https://github.com/apify/crawlee/compare/v4.0.1...v4.0.2) (2026-12-18)
+
+### Bug Fixes
+
+* **basic-crawler:** pause on lifecycle events replayed to late-attached listeners ([#4609](https://github.com/apify/crawlee/issues/4609)) ([e504e5f](https://github.com/apify/crawlee/commit/e504e5f814aa5f134ae9eb0d1ad5368bf646d80d)), closes [#3146](https://github.com/apify/crawlee/issues/3146) [apify/apify-sdk-js#967](https://github.com/apify/apify-sdk-js/issues/967)
+* **basic:** validate added requests against the schema of their userData.label ([#4581](https://github.com/apify/crawlee/issues/4581)) ([af79af5](https://github.com/apify/crawlee/commit/af79af5b543e992238f0bee218e4335b5583d843))
+* Check crawler instantiation order across restarts ([#4541](https://github.com/apify/crawlee/issues/4541)) ([bd42a85](https://github.com/apify/crawlee/commit/bd42a855794df4e6ccd8eceaefaaf0e7d88dfdc8)), closes [#4506](https://github.com/apify/crawlee/issues/4506)
+
+
 ## [4.0.1](https://github.com/apify/crawlee/compare/v4.0.0...v4.0.1) (2026-12-14)
 
 ### Bug Fixes

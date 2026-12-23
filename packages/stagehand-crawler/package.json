@@ -1,6 +1,6 @@
 {
     "name": "@crawlee/stagehand",
-    "version": "4.0.1",
+    "version": "4.0.2",
     "description": "AI-powered web crawling with Stagehand integration for Crawlee - enables natural language browser automation with act(), extract(), and observe() methods.",
     "engines": {
         "node": ">=22.15.0"
@@ -56,11 +56,11 @@
         "access": "public"
     },
     "dependencies": {
-        "@crawlee/browser": "^4.0.1",
-        "@crawlee/browser-pool": "^4.0.1",
-        "@crawlee/core": "^4.0.1",
-        "@crawlee/types": "^4.0.1",
-        "@crawlee/utils": "^4.0.1",
+        "@crawlee/browser": "4.0.2",
+        "@crawlee/browser-pool": "4.0.2",
+        "@crawlee/core": "4.0.2",
+        "@crawlee/types": "4.0.2",
+        "@crawlee/utils": "4.0.2",
         "tslib": "^2.9.1",
         "zod": "catalog:"
     },
@@ -77,7 +77,7 @@
         }
     },
     "devDependencies": {
-        "@browserbasehq/stagehand": "3.0.7",
+        "@browserbasehq/stagehand": "3.7.5",
         "playwright": "^1.64.1"
     }
 }

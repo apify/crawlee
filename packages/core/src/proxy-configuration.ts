@@ -32,9 +32,9 @@ export interface ProxyConfigurationOptions {
     newUrlFunction?: ProxyConfigurationFunction;
 
     /**
-     * When truthy, the constructor throws unless one of `proxyUrls` / `newUrlFunction` was given. Falsy by
-     * default, so a bare `ProxyConfiguration` can be constructed. Set by the Apify SDK, which builds the options
-     * object itself; declared here only so that it stays type-checkable.
+     * When truthy, the constructor throws unless one of `proxyUrls` / `newUrlFunction` was given. On by default:
+     * without either, there is no proxy to return and the first request would fail. The Apify SDK turns it off, as
+     * it falls back to Apify Proxy; declared here only so that it stays type-checkable.
      * @internal
      */
     validateRequired?: boolean;
@@ -120,7 +120,7 @@ export class ProxyConfiguration implements IProxyConfiguration {
         // `validateRequired` is destructured off before the strict-object parse on purpose: the Apify SDK passes it
         // through a computed key (`['validateRequired' as string]: false`), and leaving it in `rest` would make
         // `Actor.createProxyConfiguration()` fail the `z.strictObject` check with a `ZodError`.
-        const { validateRequired, ...rest } = options as Dictionary;
+        const { validateRequired = true, ...rest } = options as Dictionary;
 
         if ('tieredProxyUrls' in rest) {
             throw new Error(

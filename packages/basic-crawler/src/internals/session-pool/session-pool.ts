@@ -1,5 +1,5 @@
 import type { CrawleeLogger } from '@crawlee/core';
-import { KeyValueStore, RecoverableState, serviceLocator, validators } from '@crawlee/core';
+import { describeComponent, KeyValueStore, RecoverableState, serviceLocator, validators } from '@crawlee/core';
 import type { Dictionary, ISessionPool, SessionState } from '@crawlee/types';
 import { parseArgument, schemas } from '@crawlee/utils/internal';
 import { AsyncQueue } from '@sapphire/async-queue';
@@ -291,6 +291,7 @@ export class SessionPool implements ISessionPool {
         this.#state = new RecoverableState({
             defaultState: () => ({ sessions: [] as Session[] }),
             persistStateKey: this.#persistStateKey,
+            orderedKeyOwner: id == null && persistStateKey === undefined ? () => describeComponent(this) : undefined,
             persistenceEnabled: !!this.#persistenceOptions.enable,
             logger: this.#log,
             keyValueStore:

@@ -394,6 +394,7 @@ describe('BaseHttpClient redirects that keep the request body', () => {
 
             res.setHeader('content-type', 'application/json');
             res.setHeader('x-method', req.method!);
+            res.setHeader('x-received-content-type', req.headers['content-type'] ?? '');
             res.end(JSON.stringify({ method: req.method, body }));
         });
 
@@ -447,6 +448,48 @@ describe('BaseHttpClient redirects that keep the request body', () => {
 
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual({ method: 'POST', body: 'hello' });
+    });
+
+    test('drops Content-Type after a redirect switches POST to GET', async () => {
+        const response = await httpClient.sendRequest(
+            new Request(`${redirectUrl}/redirect?status=302`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/x-crawlee-test' },
+                body: 'hello',
+            }),
+        );
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ method: 'GET', body: '' });
+        expect(response.headers.get('x-received-content-type')).toBe('');
+    });
+
+    test('preserves Content-Type after a method-preserving redirect', async () => {
+        const response = await httpClient.sendRequest(
+            new Request(`${redirectUrl}/redirect?status=307`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/x-crawlee-test' },
+                body: 'hello',
+            }),
+        );
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ method: 'POST', body: 'hello' });
+        expect(response.headers.get('x-received-content-type')).toBe('application/x-crawlee-test');
+    });
+
+    test('keeps Content-Type dropped through a subsequent bodyless redirect', async () => {
+        const response = await httpClient.sendRequest(
+            new Request(`${redirectUrl}/redirect?status=302&then=307`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/x-crawlee-test' },
+                body: 'hello',
+            }),
+        );
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ method: 'GET', body: '' });
+        expect(response.headers.get('x-received-content-type')).toBe('');
     });
 
     test.each([
