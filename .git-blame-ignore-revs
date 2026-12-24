@@ -1,0 +1,7 @@
+# Mass-formatting commits to skip in git blame.
+# GitHub uses this file automatically; locally run:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# chore: use biome for code formatting (#2301)
+5db533afdb70eec98b077262ecfcb8efea89978b
+# chore: migrate from eslint/biome to oxlint/oxfmt (#3569)
+1640c401c1eef696e9625811656accfdb3228b76
