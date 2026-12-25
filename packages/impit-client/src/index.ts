@@ -1,3 +1,5 @@
+import { addAbortListener } from 'node:events';
+
 import { serviceLocator } from '@crawlee/core';
 import type { CustomFetchOptions } from '@crawlee/http-client';
 import { BaseHttpClient, ResponseWithUrl } from '@crawlee/http-client';
@@ -113,20 +115,37 @@ export class ImpitHttpClient extends BaseHttpClient {
             followRedirects: redirect === 'follow',
         });
 
-        // The caller's signal carries the deadline (for crawlers, the navigation window that `extendTimeout()` can
-        // push out), so impit's 30 s default must not cut the request short. Without a signal, the default stays.
-        const response = await impit.fetch(request, {
-            signal: signal ?? undefined,
-            ...(signal ? { timeout: null } : {}),
-        });
+        // Impit retains its abort listener when the body is streamed. A combined caller signal with that listener
+        // can keep the entire crawling context alive on Node.js 22, so use a separate, non-combined signal for impit.
+        signal?.throwIfAborted();
+        const controller = new AbortController();
+        const abortListener = signal && addAbortListener(signal, () => controller.abort(signal.reason));
 
-        // Once the headers are in, an aborted signal only stops impit's body reads, while the download itself keeps
-        // going. Piping the body through the signal cancels the download too.
-        const body =
-            signal && response.body ? response.body.pipeThrough(new TransformStream(), { signal }) : response.body;
+        try {
+            // The caller's signal carries the deadline (for crawlers, the navigation window that `extendTimeout()` can
+            // push out), so impit's 30 s default must not cut the request short. Without a signal, the default stays.
+            const response = await impit.fetch(request, {
+                signal: signal ? controller.signal : undefined,
+                ...(signal ? { timeout: null } : {}),
+            });
 
-        // todo - cast shouldn't be needed here, impit returns `Uint8Array`
-        return new ResponseWithUrl(body, response);
+            if (signal && response.body) {
+                // Once the headers are in, an aborted signal only stops impit's body reads, while the download itself
+                // keeps going. Piping the body through the signal cancels the download too.
+                const { readable, writable } = new TransformStream();
+                void response.body
+                    .pipeTo(writable, { signal: controller.signal })
+                    .finally(() => abortListener?.[Symbol.dispose]())
+                    .catch(() => {}); // The pipe error is propagated through the readable side.
+                return new ResponseWithUrl(readable, response);
+            }
+
+            abortListener?.[Symbol.dispose]();
+            return new ResponseWithUrl(response.body, response);
+        } catch (error) {
+            abortListener?.[Symbol.dispose]();
+            throw error;
+        }
     }
 
     #resolveImpitBrowser(fingerprint?: SessionFingerprint): ImpitBrowser | undefined {
