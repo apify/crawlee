@@ -4123,6 +4123,95 @@ describe('BasicCrawler', () => {
             });
         });
 
+        describe('going over maxThrottledDomains', () => {
+            const throttlerFor = async (maxThrottledDomains: number) =>
+                new ThrottlingRequestManager({
+                    inner: await RequestQueue.open(),
+                    domains: 'all',
+                    maxThrottledDomains,
+                });
+
+            test('stops the crawl instead of failing every page that discovers a new domain', async () => {
+                const visited: string[] = [];
+                const failed: Request[] = [];
+
+                const crawler = new BasicCrawler({
+                    requestManager: await throttlerFor(2),
+                    maxConcurrency: 1,
+                    maxRequestRetries: 3,
+                    requestHandler: async ({ request }) => {
+                        visited.push(request.url);
+                        const { hostname, pathname } = new URL(request.url);
+                        if (hostname === 'a.com') {
+                            // Each page discovers a domain of its own; only the first one fits under the cap.
+                            await crawler.addRequests([`http://new${pathname.slice(1)}.com/`]);
+                        }
+                    },
+                    failedRequestHandler: async ({ request }) => {
+                        failed.push(request);
+                    },
+                });
+
+                await crawler.run(['http://a.com/1', 'http://a.com/2', 'http://a.com/3', 'http://a.com/4']);
+
+                // The first refusal fails its page, without retries that could not help...
+                expect(failed).toHaveLength(1);
+                expect(failed[0].retryCount).toBe(0);
+                expect(failed[0].errorMessages.join('\n')).toMatch(/maxThrottledDomains/);
+                // ...and the crawl stops rather than failing the remaining pages the same way.
+                expect(visited.filter((url) => url.startsWith('http://a.com/'))).toHaveLength(2);
+            });
+
+            test('stops the crawl when a request from a `requestList` goes over the limit', async () => {
+                // `sameDomainDelaySecs` throttles every domain, up to the default cap of 100.
+                const urls = Array.from({ length: 105 }, (_, i) => `http://domain${i}.com/`);
+                const requestList = await RequestList.open(null, urls);
+                const visited: string[] = [];
+
+                const crawler = new BasicCrawler({
+                    requestList,
+                    sameDomainDelaySecs: 0.001,
+                    maxConcurrency: 1,
+                    requestHandler: async ({ request }) => {
+                        visited.push(request.url);
+                    },
+                });
+
+                await crawler.run();
+
+                expect(visited.sort()).toEqual(urls.slice(0, 100).sort());
+                // The list is not drained, dropping one request after another.
+                expect(await requestList.getPendingCount()).toBeGreaterThan(0);
+            });
+
+            test.each([
+                [
+                    'new RequestManagerTandem()',
+                    (list: RequestList, throttler: ThrottlingRequestManager) =>
+                        new RequestManagerTandem(list, throttler),
+                ],
+                ['toTandem()', (list: RequestList, throttler: ThrottlingRequestManager) => list.toTandem(throttler)],
+            ])('stops the crawl when a tandem from %s goes over the limit', async (_, createTandem) => {
+                const urls = Array.from({ length: 10 }, (__, i) => `http://domain${i}.com/`);
+                const requestList = await RequestList.open(null, urls);
+                const visited: string[] = [];
+
+                const crawler = new BasicCrawler({
+                    requestManager: await createTandem(requestList, await throttlerFor(2)),
+                    maxConcurrency: 1,
+                    requestHandler: async ({ request }) => {
+                        visited.push(request.url);
+                    },
+                });
+
+                await crawler.run();
+
+                expect(visited.sort()).toEqual(urls.slice(0, 2));
+                // Only the refused request is dropped, the rest of the list is left alone.
+                expect(await requestList.getPendingCount()).toBe(7);
+            });
+        });
+
         test('enqueueLinks should respect custom user-agent robots.txt rules', async () => {
             const requestQueue = await RequestQueue.open();
             const visitedUrls: string[] = [];
