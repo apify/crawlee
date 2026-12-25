@@ -88,6 +88,9 @@ jobs:
             -   name: Test TS
                 run: pnpm tsc-check-tests
 
+            -   name: Check .d.ts files under minimum TypeScript version
+                run: pnpm tsc-check-dts
+
             -   name: Typecheck documentation examples
                 working-directory: ./docs
                 run: pnpm typecheck
