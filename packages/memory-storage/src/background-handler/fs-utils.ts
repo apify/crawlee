@@ -66,27 +66,46 @@ export async function lockAndWrite(
     );
 }
 
+const RETRYABLE_LOCK_SYSCALLS = new Set(['stat', 'mkdir', 'rmdir']);
+
+function isRetryableLockError(error: unknown): boolean {
+    if (!error || typeof error !== 'object') {
+        return false;
+    }
+
+    const { code, syscall } = error as NodeJS.ErrnoException;
+    if (code === 'ELOCKED') {
+        return true;
+    }
+
+    // On Windows, NTFS can return EPERM/EBUSY when stat/mkdir/rmdir races with
+    // lock directory removal or an external file scanner (e.g. antivirus or Explorer).
+    return (code === 'EPERM' || code === 'EBUSY') && syscall !== undefined && RETRYABLE_LOCK_SYSCALLS.has(syscall);
+}
+
+async function acquireLock(filePath: string, retry: number, timeout: number): Promise<() => Promise<void>> {
+    try {
+        return await lock(filePath, { realpath: false });
+    } catch (e) {
+        if (isRetryableLockError(e) && retry > 0) {
+            await setTimeout(timeout);
+            return acquireLock(filePath, retry - 1, timeout * 2);
+        }
+
+        throw e;
+    }
+}
+
 export async function lockAndCallback<Callback extends () => Promise<any>>(
     filePath: string,
     callback: Callback,
     retry = 10,
     timeout = 10,
 ): Promise<Awaited<ReturnType<Callback>>> {
-    let release: (() => Promise<void>) | null = null;
+    const release = await acquireLock(filePath, retry, timeout);
     try {
-        release = await lock(filePath, { realpath: false });
-
         return await callback();
-    } catch (e: any) {
-        if (e.code === 'ELOCKED' && retry > 0) {
-            await setTimeout(timeout);
-            return lockAndCallback(filePath, callback, retry - 1, timeout * 2);
-        }
-
-        throw e;
     } finally {
-        if (release) {
-            await release();
-        }
+        await release();
     }
 }
