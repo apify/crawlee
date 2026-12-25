@@ -1294,11 +1294,14 @@ export class BasicCrawler<
                                 // Navigation, the navigation hooks and the request handler are timed individually, but the
                                 // phases between them are not, so a request could still get stuck indefinitely. This is the
                                 // catch-all for that.
-                                await this.#withRequestTimeout(crawlingContext, async () =>
+                                await this.#withRequestTimeout(crawlingContext, async (finish) =>
                                     this.#basicPipeline.chain(this.contextPipeline).call(
                                         crawlingContext,
-                                        (ctx) => this.handleRequest(ctx, source),
-                                        (error) => this.#handleRequestFailure(error, crawlingContext, source),
+                                        (ctx) => this.handleRequest(ctx, source, finish),
+                                        (error) => {
+                                            finish();
+                                            return this.#handleRequestFailure(error, crawlingContext, source);
+                                        },
                                     ),
                                 ),
                         );
@@ -1500,11 +1503,7 @@ export class BasicCrawler<
         return {
             id: cryptoRandomObjectId(10),
             log: this.log,
-            // Resolve at access time: navigation hooks, navigation and the request handler each run in their own
-            // nested timeout frame, whose signal also aborts when the enclosing whole-request timeout fires.
-            get signal() {
-                return timeoutStorage.getStore()!.cancelTask.signal;
-            },
+            signal: context.signal ?? new AbortController().signal,
             pushData: this.pushData.bind(this),
             useState: this.useState.bind(this),
             getKeyValueStore: async (identifier?: string | StorageIdentifier) => KeyValueStore.open(identifier),
@@ -1595,7 +1594,8 @@ export class BasicCrawler<
         return { session, proxyInfo: session?.proxyInfo };
     }
 
-    async #createContextHelpers({ request, session }: { request: CrawlingRequest; session: ISession }) {
+    async #createContextHelpers(context: { request: CrawlingRequest; session: ISession; signal: AbortSignal }) {
+        const { request, session } = context;
         const addRequests: CrawlingContext['addRequests'] = async (requests, options = {}) => {
             const newCrawlDepth = request!.crawlDepth + 1;
             const requestsGenerator = this.addCrawlDepthRequestGenerator(requests, newCrawlDepth);
@@ -1603,7 +1603,7 @@ export class BasicCrawler<
             return await this.addRequests(requestsGenerator, options);
         };
 
-        const sendRequest = createSendRequest(this.httpClient, request!, session);
+        const sendRequest = createSendRequest(this.httpClient, request!, session, () => context.signal);
 
         return { addRequests, sendRequest };
     }
@@ -2489,21 +2489,60 @@ export class BasicCrawler<
      * low `CRAWLEE_INTERNAL_TIMEOUT` is not cut short mid-phase. It takes whichever is larger: the configured
      * internal timeout, or this request's combined phase budget.
      */
-    async #withRequestTimeout(crawlingContext: PendingCrawlingContext, work: () => Promise<void>): Promise<void> {
+    async #withRequestTimeout(
+        crawlingContext: PendingCrawlingContext,
+        work: (finish: () => void) => Promise<void>,
+    ): Promise<void> {
         const { request } = crawlingContext;
         const phasesMillis =
             this.getNavigationTimeoutMillis() + this.#resolveRequestHandlerTimeoutMillis(request.label);
         const timeoutMillis = Math.max(this.internalTimeoutMillis, phasesMillis);
 
-        await addTimeoutToPromise(
-            async () => {
-                const { signal } = timeoutStorage.getStore()!.cancelTask;
-                crawlingContext[timeoutExpiredKey] = () => signal.aborted;
-                await work();
-            },
-            timeoutMillis,
-            `Request timed out after ${timeoutMillis / 1e3} seconds (${request.id}).`,
-        );
+        let finish: (() => void) | undefined;
+        try {
+            await addTimeoutToPromise(
+                async () => {
+                    const { signal } = timeoutStorage.getStore()!.cancelTask;
+                    crawlingContext[timeoutExpiredKey] = () => signal.aborted;
+                    finish = this.beginRequestSignal(crawlingContext, signal);
+                    await work(finish);
+                },
+                timeoutMillis,
+                `Request timed out after ${timeoutMillis / 1e3} seconds (${request.id}).`,
+            );
+        } finally {
+            finish?.();
+        }
+    }
+
+    /**
+     * Keep cancellation tied to this request even when a browser callback runs in another async context.
+     * @internal
+     */
+    protected beginRequestSignal(
+        context: { request: CrawlingRequest } & Partial<CrawlingContext>,
+        parent: AbortSignal,
+    ): () => void {
+        const controller = new AbortController();
+        const signal = AbortSignal.any([parent, controller.signal]);
+        const bound = Object.assign(context, { signal });
+
+        // Adaptive attempts copy the outer helpers. Bind their HTTP requests to the attempt instead.
+        if (context.sendRequest && context.session) {
+            context.sendRequest = createSendRequest(
+                this.httpClient,
+                context.request,
+                context.session,
+                () => bound.signal,
+            );
+        }
+
+        return () => {
+            if (controller.signal.aborted) return;
+            controller.abort();
+            // Error handlers and deferred cleanup may still need to send requests.
+            Object.assign(context, { signal: new AbortController().signal });
+        };
     }
 
     /**
@@ -2737,7 +2776,7 @@ export class BasicCrawler<
 
     /** Runs the request handler and marks the request as handled. Failures are left to `handleRequestFailure`. */
     // oxlint-disable-next-line crawlee/prefer-private-fields -- patched by @crawlee/otel
-    private async handleRequest(crawlingContext: ExtendedContext, requestSource: IRequestManager) {
+    private async handleRequest(crawlingContext: ExtendedContext, requestSource: IRequestManager, finish: () => void) {
         // An earlier phase we cannot cancel (e.g. a slow `extendContext`) may have run past the internal timeout,
         // which already failed the request in `runTaskFunction`. Bail before running the handler so it does not
         // execute (and re-report) on top of a request the crawler has already moved past.
@@ -2748,7 +2787,11 @@ export class BasicCrawler<
         const { request } = crawlingContext;
 
         request.state = RequestState.REQUEST_HANDLER;
-        await this.runRequestHandler(crawlingContext);
+        try {
+            await this.runRequestHandler(crawlingContext);
+        } finally {
+            finish();
+        }
 
         // A handler cancelled by the internal timeout returns normally (its frame swallows the cancellation).
         if ((crawlingContext as PendingCrawlingContext)[timeoutExpiredKey]?.()) {

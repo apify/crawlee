@@ -52,7 +52,7 @@ Three timeouts apply:
 
 `navigationTimeoutSecs` is a single budget shared by the whole navigation phase, so a slow hook eats into the window the navigation itself uses. A single route can override `requestHandlerTimeoutSecs` through its `router.addHandler()` options, and `context.extendTimeout(secs)` extends the current window from inside a hook or the handler.
 
-`context.signal` is the `AbortSignal` of the phase currently running. In the request handler it fires when `requestHandlerTimeoutSecs` expires, and it also fires when the internal whole-request timeout aborts the phase. Pass it to asynchronous APIs that accept an `AbortSignal` (HTTP requests, database clients, and similar) so they do not keep running after the request times out. `context.sendRequest()` uses it automatically.
+`context.signal` belongs to the request, including when a browser event invokes a callback from a different async context. It aborts when the handler settles or the request times out. A request started in a navigation hook can still be awaited in the handler. Error handlers and deferred cleanup get a fresh signal.
 
 ## Failures and retries
 

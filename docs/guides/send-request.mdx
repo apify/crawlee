@@ -64,7 +64,7 @@ The second argument (<ApiLink to="types/interface/SendRequestOptions">`SendReque
 
 - `proxyUrl` sends the request through the given proxy instead of the session's proxy.
 - `cookieJar` replaces the session's cookie jar.
-- `timeoutMillis` aborts the request after the given number of milliseconds, and `signal` aborts it when the `AbortSignal` fires. The request always listens to `context.signal` too, so it stops when the current crawler timeout fires even while a caller-provided signal stays unaborted.
+- `timeoutMillis` limits the HTTP request in milliseconds. A caller-provided `signal` and the crawler's signal can each cancel the request. The crawler aborts outstanding requests when the handler finishes, throws, or times out. Pass `{ signal: null }` to let the HTTP request continue independently.
 - `ignoreTlsErrors` skips TLS certificate checks, if the HTTP client supports it.
 
 The request overrides accept `proxyUrl`, `cookieJar`, `timeout` and `signal` too. When an option is set in both arguments, the one from the second argument is used.

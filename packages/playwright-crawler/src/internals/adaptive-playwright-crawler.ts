@@ -43,7 +43,7 @@ import type { AnyNode } from 'domhandler';
 import type { Page } from 'playwright';
 import { z } from 'zod';
 
-import { addTimeoutToPromise } from '@apify/timeout';
+import { addTimeoutToPromise, storage as timeoutStorage } from '@apify/timeout';
 
 import type {
     PlaywrightCrawlerOptions,
@@ -861,16 +861,20 @@ export class AdaptivePlaywrightCrawler<
             Object.defineProperty(subCrawlerContext, key, { ...descriptor, configurable: false });
         }
 
+        let finish: (() => void) | undefined;
         try {
+            const handler = async (ctx: ExtendedContext) => {
+                try {
+                    await this.requestHandler(ctx);
+                } finally {
+                    finish?.();
+                }
+            };
             const callAdaptiveRequestHandler = async () => {
                 if (renderingType === 'static') {
-                    await attempt.run(this.#staticContextPipeline, subCrawlerContext, this.requestHandler.bind(this));
+                    await attempt.run(this.#staticContextPipeline, subCrawlerContext, handler);
                 } else if (renderingType === 'clientOnly') {
-                    await attempt.run(
-                        this.#browserContextPipeline,
-                        subCrawlerContext,
-                        attempt.abandonable(this.requestHandler.bind(this)),
-                    );
+                    await attempt.run(this.#browserContextPipeline, subCrawlerContext, attempt.abandonable(handler));
                 }
             };
 
@@ -883,7 +887,10 @@ export class AdaptivePlaywrightCrawler<
                 routeTimeoutSecs === undefined ? this.#individualRequestHandlerTimeoutMillis : routeTimeoutSecs * 1000;
 
             await addTimeoutToPromise(
-                async () => transaction.run(callAdaptiveRequestHandler),
+                async () => {
+                    finish = this.beginRequestSignal(subCrawlerContext, timeoutStorage.getStore()!.cancelTask.signal);
+                    return transaction.run(callAdaptiveRequestHandler);
+                },
                 timeoutMillis,
                 'Request handler timed out',
             );
@@ -892,6 +899,8 @@ export class AdaptivePlaywrightCrawler<
         } catch (error) {
             attempt.fail(error);
             return { ok: false, error, transaction, contextModifications, logs };
+        } finally {
+            finish?.();
         }
     }
 

@@ -277,7 +277,9 @@ export interface CrawlingContext<UserData extends Dictionary = Dictionary> exten
     afterStorageCommit(callback: (error?: Error) => Awaitable<void>): void;
     extendTimeout(secs: number): void;
     registerDeferredCleanup(cleanup: () => Promise<unknown>): void;
-    sendRequest: (requestOverrides?: SendRequestOverrides, optionsOverrides?: SendRequestOptions) => Promise<Response>;
+    sendRequest: (requestOverrides?: SendRequestOverrides, optionsOverrides?: Omit<SendRequestOptions, 'signal'> & {
+        signal?: AbortSignal | null;
+    }) => Promise<Response>;
     readonly signal: AbortSignal;
 }
 
