@@ -110,26 +110,24 @@ export async function psTree(pid: number | string, includeRoot = false): Promise
         });
 
         rl.on('close', () => {
-            const parents: { [key: string]: boolean } = {};
-            const children: ProcessInfo[] = [];
+            const rootPid = pid.toString();
+            const childPids = new Map<string, string[]>();
+            // Skip the 'ps' or 'powershell' commands used by psTree to query the processes
+            const processes = rows.filter((proc) => proc.COMMAND !== 'ps' && proc.COMMAND !== 'powershell.exe');
 
-            // Seed with the provided PID.
-            parents[pid] = true;
+            for (const { PPID, PID } of processes) {
+                if (!childPids.has(PPID)) childPids.set(PPID, []);
+                childPids.get(PPID)!.push(PID);
+            }
 
-            // Build the list of child processes.
-            rows.forEach((proc) => {
-                // Skip the 'ps' or 'powershell' commands used by psTree to query the processes
-                if (proc.COMMAND === 'ps' || proc.COMMAND === 'powershell.exe') {
-                    return;
-                }
-                if (parents[proc.PPID]) {
-                    parents[proc.PID] = true;
-                    children.push(proc);
-                } else if (includeRoot && pid === proc.PID) {
-                    children.push(proc);
-                }
-            });
-            resolve(children);
+            // Walk down from the root rather than rely on the order of the rows. They are usually sorted by PID,
+            // so once the PIDs wrap around, a process can be listed before its parent.
+            const tree = new Set([rootPid]);
+            for (const parentPid of tree) {
+                childPids.get(parentPid)?.forEach((childPid) => tree.add(childPid));
+            }
+
+            resolve(processes.filter((proc) => tree.has(proc.PID) && (includeRoot || proc.PID !== rootPid)));
         });
 
         // Also listen for errors on the stdout stream.
