@@ -1818,7 +1818,19 @@ export class BasicCrawler<
                 const periodicLogger = this.#getPeriodicLogger();
                 this.setStatusMessage('Starting the crawler.', { level: 'INFO' });
 
+                // `npm start` forwards the terminal's SIGINT to the child on top of
+                // the group SIGINT the terminal already delivers, so one keypress
+                // can arrive as two signals a few milliseconds apart. Debounce
+                // that pair: a real second press is what force-exits, and the
+                // copy must not fall through to the default terminate-once-removed
+                // behavior of a `once` listener.
+                let lastSigintHandledAt = -Infinity;
                 const sigintHandler = async () => {
+                    const now = Date.now();
+                    if (now - lastSigintHandledAt < 100) {
+                        return;
+                    }
+                    lastSigintHandledAt = now;
                     this.log.warning(
                         'Pausing... Press CTRL+C again to force exit. To resume, do: CRAWLEE_PURGE_ON_START=0 npm start',
                     );
@@ -1828,7 +1840,7 @@ export class BasicCrawler<
 
                 // Attach a listener to handle migration and aborting events gracefully.
                 const boundPauseOnMigration = this.#pauseOnMigration.bind(this);
-                process.once('SIGINT', sigintHandler);
+                process.on('SIGINT', sigintHandler);
                 const eventManager = serviceLocator.getEventManager();
                 eventManager.on(EventType.MIGRATING, boundPauseOnMigration);
                 eventManager.on(EventType.ABORTING, boundPauseOnMigration);
@@ -1841,7 +1853,12 @@ export class BasicCrawler<
                     await this.statistics.stopCapturing();
                     await this.teardown();
 
-                    process.off('SIGINT', sigintHandler);
+                    // npm forwards the terminal's SIGINT to the child a few
+                    // milliseconds after the group signal. Pausing can finish
+                    // inside that window; unbinding here would leave the
+                    // forwarded copy to the default terminate behavior. Keep
+                    // the handler bound briefly past shutdown to swallow it.
+                    setTimeout(() => process.off('SIGINT', sigintHandler), 200);
                     eventManager.off(EventType.MIGRATING, boundPauseOnMigration);
                     eventManager.off(EventType.ABORTING, boundPauseOnMigration);
 
