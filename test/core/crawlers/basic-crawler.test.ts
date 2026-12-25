@@ -151,6 +151,27 @@ describe('BasicCrawler', () => {
         expect(process.listenerCount('SIGINT')).toBe(count - 1);
     });
 
+    test('a SIGINT repeated within milliseconds does not reach the default handler, a later one does', async () => {
+        const before = process.listenerCount('SIGINT');
+        let rightAfterFirst = 0;
+        let afterWindow = 0;
+
+        const crawler = new BasicCrawler({
+            requestHandler: async () => {
+                process.emit('SIGINT');
+                rightAfterFirst = process.listenerCount('SIGINT');
+                await sleep(200);
+                afterWindow = process.listenerCount('SIGINT');
+            },
+        });
+
+        await crawler.run(['https://example.com']);
+
+        expect(rightAfterFirst).toBeGreaterThan(before);
+        expect(afterWindow).toBe(before);
+        expect(process.listenerCount('SIGINT')).toBe(before);
+    });
+
     test('setStatusMessage emits a STATUS_MESSAGE event', async () => {
         const events = serviceLocator.getEventManager();
         const received: any[] = [];
