@@ -27,7 +27,7 @@
         "eslint-plugin-react": "7.37.5",
         "eslint-plugin-react-hooks": "7.0.1",
         "prettier": "^3.10.3",
-        "rimraf": "^6.1.5",
+        "rimraf": "^6.1.6",
         "typescript": "^6.0.3"
     },
     "dependencies": {
