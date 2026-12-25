@@ -844,6 +844,8 @@ export class HttpCrawler<
         }
 
         if (/PATCH|POST|PUT/.test(request.method)) requestOptions.body = request.payload ?? '';
+        // Other methods (e.g. `DELETE`) send their payload too, but `GET` and `HEAD` requests cannot have a body.
+        else if (!['GET', 'HEAD'].includes(request.method)) requestOptions.body = request.payload;
 
         return requestOptions;
     }

@@ -604,6 +604,20 @@ test('POST with undefined (empty) payload', async () => {
     expect(results).toStrictEqual(['']);
 });
 
+test.each(['DELETE', 'OPTIONS'] as const)('sends the payload of a %s request', async (method) => {
+    const results: string[] = [];
+
+    const crawler = new HttpCrawler({
+        requestHandler: async ({ body }) => {
+            results.push(body.toString());
+        },
+    });
+
+    await crawler.run([{ url: `${url}/echo`, method, payload: '{"id":1}' }]);
+
+    expect(results).toStrictEqual(['{"id":1}']);
+});
+
 test('should ignore http error status codes set by user', async () => {
     const failed: any[] = [];
 
