@@ -7,6 +7,7 @@ import { MemoryStorageBackend, serviceLocator } from '@crawlee/core';
 import {
     ConcurrencySystem,
     HttpCrawler,
+    HttpStatusCodeError,
     NavigationSkippedError,
     PersistentRateLimitError,
     RequestList,
@@ -129,6 +130,24 @@ router.set('/500-utf16le', (req, res) => {
     res.statusCode = 500;
     res.setHeader('content-type', 'text/html; charset=utf-16le');
     res.end(Buffer.from('café', 'utf16le'));
+});
+
+router.set('/500-json-empty', (req, res) => {
+    res.statusCode = 500;
+    res.setHeader('content-type', 'application/json');
+    res.end();
+});
+
+router.set('/500-json-malformed', (req, res) => {
+    res.statusCode = 500;
+    res.setHeader('content-type', 'application/json');
+    res.end('{invalid');
+});
+
+router.set('/500-json-null', (req, res) => {
+    res.statusCode = 500;
+    res.setHeader('content-type', 'application/json');
+    res.end('null');
 });
 
 // the AWS WAF challenge interstitial, as served in October 2026: a `202` with an empty title and no content
@@ -503,6 +522,29 @@ test('decodes error responses using the charset in the header', async () => {
     await crawler.run([`${url}/500-utf16le`]);
 
     expect(errors).toEqual(['500 - Internal Server Error: café']);
+});
+
+test.each([
+    ['/500-json-empty', '500 - Internal Server Error: '],
+    ['/500-json-malformed', '500 - Internal Server Error: {invalid'],
+    ['/500-json-null', '500 - null'],
+])('throws HttpStatusCodeError for non-object or invalid JSON error responses: %s', async (path, expectedMessage) => {
+    const errors: Error[] = [];
+
+    const crawler = new HttpCrawler({
+        maxRequestRetries: 0,
+        requestHandler: () => {},
+        failedRequestHandler: (_context, error) => {
+            errors.push(error);
+        },
+    });
+
+    await crawler.run([`${url}${path}`]);
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toBeInstanceOf(HttpStatusCodeError);
+    expect((errors[0] as HttpStatusCodeError).statusCode).toBe(500);
+    expect(errors[0].message).toBe(expectedMessage);
 });
 
 test('handles cookies from redirects', async () => {
