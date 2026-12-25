@@ -1364,6 +1364,29 @@ describe('AdaptivePlaywrightCrawler', () => {
         expect((await Dataset.getData()).items).toEqual([{ run: 1 }]);
     });
 
+    test('ends the attempt signal before deferred cleanup', async () => {
+        const renderingTypePredictor = makeRiggedRenderingTypePredictor({
+            detectionProbabilityRecommendation: 0,
+            renderingType: 'static',
+        });
+        const observed: boolean[] = [];
+        const crawler = await makeOneshotCrawler(
+            {
+                renderingTypePredictor,
+                async requestHandler(context) {
+                    const { signal } = context;
+                    observed.push(signal.aborted);
+                    context.registerDeferredCleanup(async () => {
+                        observed.push(signal.aborted, context.signal.aborted);
+                    });
+                },
+            },
+            [`http://${HOSTNAME}:${port}/static`],
+        );
+        await crawler.run();
+        expect(observed).toEqual([false, true, false]);
+    });
+
     test('runs deferred cleanups one at a time, newest first, without failing the request on a cleanup error', async () => {
         const renderingTypePredictor = makeRiggedRenderingTypePredictor({
             detectionProbabilityRecommendation: 0,

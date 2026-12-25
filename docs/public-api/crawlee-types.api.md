@@ -434,7 +434,8 @@ export interface SendRequestOptions {
 }
 
 // @public
-export type SendRequestOverrides = Omit<Partial<HttpRequestOptions>, 'headers' | 'body'> & {
+export type SendRequestOverrides = Omit<Partial<HttpRequestOptions>, 'headers' | 'body' | 'signal'> & {
+    signal?: AbortSignal | null;
     headers?: HeadersInit;
     body?: string | Buffer | Readable;
 };
