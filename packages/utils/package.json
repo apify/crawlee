@@ -50,7 +50,7 @@
         "domhandler": "^6.0.1",
         "file-type": "^21.3.4",
         "robots-parser": "3.1.2",
-        "sax": "^1.8.1",
+        "sax": "^2.0.0",
         "tldts": "^7.6.9",
         "tslib": "^2.9.1",
         "whatwg-mimetype": "^5.0.0",
