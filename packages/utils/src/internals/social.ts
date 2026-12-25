@@ -188,8 +188,9 @@ export function phonesFromUrls(urls: string[]): string[] {
 // - They use a negative lookbehind and lookahead assertions, which are only supported in Node 8+.
 //   They are used to prevent matching URLs in strings like "blahttps://www.example.com"
 
+// Percent-encoded names, e.g. Cyrillic or Arabic ones, take up to 9 characters per letter, so `%XX` counts as one.
 const LINKEDIN_REGEX_STRING =
-    '(?<!\\w)(?:(?:http(?:s)?:\\/\\/)?(?:(?:(?:[a-z]+\\.)?linkedin\\.com\\/(?:in|company)\\/)([a-z0-9\\-_%=]{2,60})(?![a-z0-9\\-_%=])))(?:\\/)?';
+    '(?<!\\w)(?:(?:http(?:s)?:\\/\\/)?(?:(?:(?:[a-z]+\\.)?linkedin\\.com\\/(?:in|company)\\/)((?:[a-z0-9\\-_=]|%[0-9a-f]{2}){2,60})(?![a-z0-9\\-_%=])))(?:\\/)?';
 
 const INSTAGRAM_REGEX_STRING =
     '(?<!\\w)(?:http(?:s)?:\\/\\/)?(?:(?:www\\.)?(?:instagram\\.com|instagr\\.am)\\/)(?!explore|_n|_u)([a-z0-9_.]{2,30})(?![a-z0-9_.])(?:/)?';

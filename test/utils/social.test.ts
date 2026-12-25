@@ -678,6 +678,11 @@ describe('utils.social', () => {
             expect('www.linkedin.com/in/bobnewman/'.match(LINKEDIN_REGEX)![1]).toBe('bobnewman');
             expect('linkedin.com/in/bobnewman'.match(LINKEDIN_REGEX)![1]).toBe('bobnewman');
 
+            // names in non-Latin scripts are percent-encoded in links
+            const encoded = `https://www.linkedin.com/in/${encodeURIComponent('александр-иванов')}`;
+            expect(LINKEDIN_REGEX.test(encoded)).toBe(true);
+            expect(`<a href="${encoded}/">Profile</a>`.match(LINKEDIN_REGEX_GLOBAL)).toEqual([`${encoded}/`]);
+
             expect(LINKEDIN_REGEX.test('')).toBe(false);
             expect(LINKEDIN_REGEX.test('dummy')).toBe(false);
             expect(LINKEDIN_REGEX.test('a https://www.linkedin.com/in/bobnewman')).toBe(false);
