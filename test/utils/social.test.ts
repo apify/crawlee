@@ -615,6 +615,14 @@ describe('utils.social', () => {
             expect(result.emails).toEqual(['info@example.com']);
         });
 
+        test.each(['script', 'iframe'])('keeps the text after a self-closed <%s/>', async (tag) => {
+            const result = await parseHandlesFromHtml(
+                `<html><body><${tag} src="https://example.com/"/><p>+420 775 123 456</p></body></html>`,
+            );
+
+            expect(result.phonesUncertain).toEqual(['+420 775 123 456']);
+        });
+
         test('data is set correctly', async () => {
             const data = {} as any;
             await parseHandlesFromHtml(
