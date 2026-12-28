@@ -30,12 +30,24 @@ The prompt only contains instructions. They ask the tool to inspect the project,
 Adjust the command to your situation:
 
 - **Your tool can only read files inside the project.** The prompt links guides in the npx cache. Run `npx @crawlee/upgrade@latest --export <dir>` to copy them into a directory of your choice and have the prompt link that copy.
-- **The project is a package in a workspace.** Run the command from that package's directory, not the workspace root.
+- **The project is a package in a workspace.** Run the command from that package's directory, not the workspace root, one package at a time. See [Migrating a monorepo](#migrating-a-monorepo) for the order.
 - **The command cannot tell which major you are on.** It reads the Crawlee runtime dependencies from the nearest `package.json`, preferring installed versions that match the declared ranges. When that is ambiguous, name the starting major: `npx @crawlee/upgrade@latest --from 3`.
 - **The dependencies are already on v4.** The command cannot tell whether the code was migrated too, so it prints the v3 to v4 prompt anyway and the tool addresses whatever is left.
 - **A bare `npx crawlee upgrade` says the command does not exist.** A v3 project runs its local v3 CLI, which has no `upgrade`. Use `npx @crawlee/upgrade@latest`.
 
 `--to` defaults to the newest bundled migration, and only v3 to v4 is bundled for now. As guides for later majors are added, the command completes and verifies each major before starting the next, and rejects a path with a missing guide rather than skipping a major.
+
+### Migrating a monorepo
+
+In a workspace, every package that depends on Crawlee has to move to v4 in the same change. If some packages stay on v3, the package manager installs two copies of `@crawlee/core` side by side, and objects created by one copy are not recognized by the other. Check that only one major is left with `npm ls @crawlee/core` (or `pnpm why @crawlee/core`, `yarn why @crawlee/core`).
+
+A shared internal package that still depends on v3 blocks every package that uses it, so plan the order before you start:
+
+1. **Shared packages first.** Migrate the internal libraries that other packages import — for example a package with common routes, request handlers or storage helpers — and make them build and pass their tests on v4.
+2. **Then the packages that depend on them.** Migrate each Actor or application that uses those libraries, one at a time, running the upgrade command from that package's directory.
+3. **Bump every Crawlee dependency to the same v4 version** across the workspace, then reinstall from the workspace root so the lockfile holds a single copy.
+
+When you use an AI coding tool, give it the same order up front and tell it which packages are shared. Otherwise it spends most of its time working out the workspace layout, and migrates a dependent package before the library it imports.
 
 ## What v4 does better
 
