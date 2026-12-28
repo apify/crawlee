@@ -32,7 +32,8 @@ export class CrawlerRun {
     readonly #autoscaledPool: AutoscaledPool;
     readonly #loggedOnce = new Set<string>();
 
-    #stopRequested = false;
+    #stopReason?: string;
+    #finishReason?: string;
     #dispatching = false;
     #ended = false;
     #finished = false;
@@ -80,17 +81,32 @@ export class CrawlerRun {
 
     /** Whether a graceful shutdown of this run has been requested. */
     get stopRequested(): boolean {
-        return this.#stopRequested;
+        return this.#stopReason !== undefined;
+    }
+
+    /** The reason given to the first {@apilink CrawlerRun.stop|`stop()`} call, if there was one. */
+    get stopReason(): string | undefined {
+        return this.#stopReason;
+    }
+
+    /** Why the crawl ended before running out of requests. `undefined` when it simply processed all of them. */
+    get finishReason(): string | undefined {
+        return this.#finishReason;
+    }
+
+    /** Records why the crawl is ending, for the terminal status message. */
+    setFinishReason(reason: string): void {
+        this.#finishReason = reason;
     }
 
     /** Asks the run to stop taking new requests. Only the first call logs `reason`. */
     stop(reason: string): void {
-        if (this.#stopRequested) {
+        if (this.stopRequested) {
             return;
         }
 
         this.#log.info(reason);
-        this.#stopRequested = true;
+        this.#stopReason = reason;
     }
 
     /** Stops dispatching new requests, resolving once the ones in flight have settled. */
