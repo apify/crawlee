@@ -833,6 +833,10 @@ describe('utils.social', () => {
             expect(TWITTER_REGEX.test('xtwitter.com/apify')).toBe(false);
             expect(TWITTER_REGEX.test('_twitter.com/apify')).toBe(false);
             expect(TWITTER_REGEX.test('0twitter.com/apify')).toBe(false);
+            // Lookalike domains are not Twitter/X: the dots in the host must be literal.
+            expect(TWITTER_REGEX.test('https://www-twitter.com/apify')).toBe(false);
+            expect(TWITTER_REGEX.test('https://www-x.com/apify')).toBe(false);
+            expect(TWITTER_REGEX.test('https://twitter-com/apify')).toBe(false);
             expect(TWITTER_REGEX.test('https://www.twitter.com/apify?param=bla')).toBe(false);
             expect(TWITTER_REGEX.test('://www.twitter.com/apify')).toBe(false);
             expect(TWITTER_REGEX.test('https://www.twitter.com/apify https://www.twitter.com/jack')).toBe(false);
@@ -941,6 +945,10 @@ describe('utils.social', () => {
             expect(FACEBOOK_REGEX.test('xfacebook.com/someusername')).toBe(false);
             expect(FACEBOOK_REGEX.test('_facebook.com/someusername')).toBe(false);
             expect(FACEBOOK_REGEX.test('0facebook.com/someusername')).toBe(false);
+            // Lookalike domains are not Facebook: the dots in the host must be literal.
+            expect(FACEBOOK_REGEX.test('https://www-facebook.com/someusername')).toBe(false);
+            expect(FACEBOOK_REGEX.test('https://facebook-com/someusername')).toBe(false);
+            expect(FACEBOOK_REGEX.test('https://www-fb.com/someusername')).toBe(false);
             expect(FACEBOOK_REGEX.test('https://www.facebook.com/someusername?param=bla')).toBe(false);
 
             expect(FACEBOOK_REGEX.test('://www.facebook.com/someusername')).toBe(false);
@@ -1197,6 +1205,9 @@ describe('utils.social', () => {
             expect(DISCORD_REGEX.test('https://discord.com/channels/nonNumbericChannelId')).toBe(false);
             expect(DISCORD_REGEX.test('9discord.gg/discord-developers')).toBe(false);
             expect(DISCORD_REGEX.test('-discordapp.com/channels/231496023303957476/')).toBe(false);
+            // Lookalike domains are not Discord: the dot after canary/ptb must be literal.
+            expect(DISCORD_REGEX.test('https://canary-discord.com/channels/231496023303957476')).toBe(false);
+            expect(DISCORD_REGEX.test('https://ptb-discord.com/invite/jyEM2PRvMU')).toBe(false);
 
             // Test there is just on matching group for the channel or invite (matches discord.* / discordapp.* prefix as well as they differ)
             expect('https://discord.gg/discord-developers'.match(DISCORD_REGEX)![1]).toBe(
@@ -1229,5 +1240,22 @@ describe('utils.social', () => {
                 'discord.gg/discord-developers',
             ]);
         });
+    });
+
+    test('global regexes do not extract handles from lookalike hyphenated domains', () => {
+        // The real host must not match as a substring of a different, hyphenated domain.
+        expect('https://www-linkedin.com/in/alan-turing'.match(LINKEDIN_REGEX_GLOBAL)).toBe(null);
+        expect('https://www-instagram.com/old_prague'.match(INSTAGRAM_REGEX_GLOBAL)).toBe(null);
+        expect('https://www-twitter.com/apify'.match(TWITTER_REGEX_GLOBAL)).toBe(null);
+        expect('https://www-facebook.com/someusername'.match(FACEBOOK_REGEX_GLOBAL)).toBe(null);
+        expect('https://www-youtube.com/@LinkinPark'.match(YOUTUBE_REGEX_GLOBAL)).toBe(null);
+        expect('https://www-tiktok.com/@someuser'.match(TIKTOK_REGEX_GLOBAL)).toBe(null);
+        expect('https://www-pinterest.com/someuser'.match(PINTEREST_REGEX_GLOBAL)).toBe(null);
+        expect('https://canary-discord.com/channels/231496023303957476'.match(DISCORD_REGEX_GLOBAL)).toBe(null);
+
+        // A hyphen used as a bullet before a real URL still matches.
+        expect('-https://www.twitter.com/apify'.match(TWITTER_REGEX_GLOBAL)).toEqual([
+            'https://www.twitter.com/apify',
+        ]);
     });
 });
