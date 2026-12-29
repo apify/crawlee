@@ -125,6 +125,16 @@ router.set('/header-utf8-bom', (req, res) => {
     res.end(Buffer.from(`﻿${html}`, 'utf8'));
 });
 
+router.set('/json-utf8-bom', (req, res) => {
+    res.setHeader('content-type', 'application/json; charset=utf-8');
+    res.end(Buffer.from('\uFEFF{"hello":"caf\u00e9"}', 'utf8'));
+});
+
+router.set('/json-utf16le-bom', (req, res) => {
+    res.setHeader('content-type', 'application/json; charset=utf-16le');
+    res.end(Buffer.from('\uFEFF{"hello":"caf\u00e9"}', 'utf16le'));
+});
+
 router.set('/500-utf16le', (req, res) => {
     res.statusCode = 500;
     res.setHeader('content-type', 'text/html; charset=utf-16le');
@@ -486,6 +496,24 @@ test.each(['/header-latin1', '/header-utf16le', '/header-utf8-bom'])(
         expect(results[0].body).toMatch(/^<html>/);
         expect(results[0].body).toContain(expected);
         expect(results[0].text).toBe(expected);
+    },
+);
+
+test.each(['/json-utf8-bom', '/json-utf16le-bom'])(
+    'parses JSON that starts with a byte order mark: %s',
+    async (path) => {
+        const results: unknown[] = [];
+
+        const crawler = new HttpCrawler({
+            maxRequestRetries: 0,
+            requestHandler: async ({ json }) => {
+                results.push(json);
+            },
+        });
+
+        await crawler.run([`${url}${path}`]);
+
+        expect(results).toEqual([{ hello: 'caf\u00e9' }]);
     },
 );
 

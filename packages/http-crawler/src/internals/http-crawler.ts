@@ -704,7 +704,8 @@ export class HttpCrawler<
         return {
             get json() {
                 if (contentType.type !== APPLICATION_JSON_MIME_TYPE) return null;
-                const jsonString = parsed.body!.toString(contentType.encoding);
+                // `Buffer` keeps a byte order mark (unlike `Response.json()`), and `JSON.parse` rejects it.
+                const jsonString = parsed.body!.toString(contentType.encoding).replace(/^\uFEFF/, '');
                 return JSON.parse(jsonString);
             },
             waitForSelector,
