@@ -56,7 +56,7 @@ export function createRequestDebugInfo(
  * @internal
  */
 export function inspectValue(value: unknown): string {
-    if (typeof value === 'object' && value !== null && value.constructor?.name) {
+    if (typeof value === 'object' && value?.constructor?.name) {
         return value.constructor.name;
     }
 
