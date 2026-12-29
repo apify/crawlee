@@ -48,6 +48,9 @@ export function assertJsonSerializable<T>(item: T, index?: number): void {
     }
 }
 
+/**
+ * Options for selecting, ordering, and formatting a page of items returned by `Dataset.getData()`.
+ */
 export interface DatasetDataOptions {
     /**
      * Number of array elements that should be skipped at the start.
@@ -100,6 +103,9 @@ export interface DatasetDataOptions {
     skipEmpty?: boolean;
 }
 
+/**
+ * Options for exporting dataset items across all pages, including how to select columns for CSV output.
+ */
 export interface DatasetExportOptions extends Omit<DatasetDataOptions, 'offset' | 'limit'> {
     /**
      * If true, includes all unique keys from all dataset items in the CSV export header.
@@ -108,6 +114,9 @@ export interface DatasetExportOptions extends Omit<DatasetDataOptions, 'offset' 
     collectAllKeys?: boolean;
 }
 
+/**
+ * Options for iterating over dataset items with `Dataset.forEach()`, `Dataset.map()`, or `Dataset.reduce()`.
+ */
 export interface DatasetIteratorOptions extends Omit<
     DatasetDataOptions,
     'offset' | 'limit' | 'clean' | 'skipHidden' | 'skipEmpty'
@@ -134,6 +143,9 @@ export interface DatasetIteratorOptions extends Omit<
     format?: string;
 }
 
+/**
+ * Options for exporting a dataset to a key-value store as JSON or CSV.
+ */
 export interface DatasetExportToOptions extends DatasetExportOptions {
     fromDataset?: string | StorageIdentifier;
     toKVS?: string | StorageIdentifier;
@@ -909,6 +921,9 @@ export interface DatasetOptions {
     backend: DatasetBackend;
 }
 
+/**
+ * A page of dataset items and the pagination metadata returned by `Dataset.getData()`.
+ */
 export interface DatasetContent<Data> {
     /** Total count of entries in the dataset. */
     total: number;
