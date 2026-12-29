@@ -2299,6 +2299,42 @@ describe('BasicCrawler', () => {
             });
         });
 
+        test('both error handlers can spread their context after the whole-request timeout', async () => {
+            const handlerSignals: AbortSignal[] = [];
+            const errorSignals: AbortSignal[] = [];
+            const errorSignalAborted: boolean[] = [];
+            const crawler = new BasicCrawler({
+                maxRequestRetries: 1,
+                requestHandlerTimeoutSecs: 0.05,
+                extendContext: async ({ signal }) => {
+                    handlerSignals.push(signal);
+                    await sleep(500);
+                    return {};
+                },
+                requestHandler: vitest.fn(),
+                errorHandler: async (context) => {
+                    const { signal } = { ...context };
+                    errorSignals.push(signal);
+                    errorSignalAborted.push(signal.aborted);
+                },
+                failedRequestHandler: async (context) => {
+                    const { signal } = { ...context };
+                    errorSignals.push(signal);
+                    errorSignalAborted.push(signal.aborted);
+                },
+            });
+
+            await crawler.run(['https://example.com']);
+
+            expect(handlerSignals).toHaveLength(2);
+            expect(handlerSignals.every((signal) => signal.aborted)).toBe(true);
+            expect(errorSignals).toHaveLength(2);
+            expect(errorSignals.every((signal) => signal instanceof AbortSignal)).toBe(true);
+            expect(errorSignalAborted).toEqual([false, false]);
+            expect(errorSignals[0]).not.toBe(handlerSignals[0]);
+            expect(errorSignals[1]).not.toBe(handlerSignals[1]);
+        });
+
         test('a phase cancelled by the internal timeout is not handled as another failure', async () => {
             const failedRequestHandler = vitest.fn();
 
