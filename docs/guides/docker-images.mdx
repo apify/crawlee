@@ -140,6 +140,16 @@ If you pin the Docker image to `24-1.60.0` but install a different Playwright ve
 
 :::
 
+### Troubleshooting a missing Playwright executable
+
+If Playwright asks you to run `npx playwright install` even though the image includes a browser, check the version **inside the built container**, from your application directory:
+
+```sh
+node -p "require('playwright/package.json').version"
+```
+
+For the image above, the command should print `1.60.0`. A lockfile can select a different version even when `package.json` specifies `*`. If the versions differ, pin the dependency to the version in the image tag, update the lockfile with your package manager, and rebuild the image. Also check that the image includes the browser you launch.
+
 ### Alternative approach: Using asterisk `*`
 
 You can also use asterisk `*` as the automation library version in your `package.json`:
@@ -157,7 +167,7 @@ FROM apify/actor-node-playwright-chrome:24
 }
 ```
 
-This makes sure the pre-installed version of Puppeteer or Playwright is not re-installed on build. However, this approach is less predictable because you'll get whatever version was latest when the Docker image was built.
+A wildcard allows the preinstalled version, but does not guarantee a match. The image tag can move to a newer browser version while your lockfile still selects an older library version.
 
 ## Finding available tags
 
