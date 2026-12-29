@@ -330,6 +330,11 @@ module.exports = {
                     label: 'Blog',
                     position: 'left',
                 },
+                {
+                    href: 'https://discord.gg/w3e2v7rWDw',
+                    label: 'Join Discord',
+                    position: 'right',
+                },
             ],
         },
         colorMode: {
