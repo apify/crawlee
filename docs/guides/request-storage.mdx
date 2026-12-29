@@ -82,6 +82,18 @@ See the dedicated [Request loaders](./request-loaders) guide for details on load
 
 To transform requests on their way to and from storage — encryption, redaction, caching — wrap the storage backend rather than subclassing `RequestQueue`. The [Encrypt KVS records](../examples/encrypt-key-value-store) example shows the pattern on a key-value store; a request queue works the same way through `createRequestQueueBackend()`.
 
+## Resuming an interrupted crawl
+
+When running a crawler locally with the default file system request queue, press `Ctrl+C` once and let the process exit. Crawlee pauses the crawl and gives running handlers time to finish. Pressing `Ctrl+C` again forces an exit and can interrupt those handlers.
+
+To continue with the pending requests, run the same project with the same storage directory and disable the automatic startup purge. For example, if you use `npm start`, run this in a POSIX shell:
+
+```sh
+CRAWLEE_PURGE_ON_START=0 npm start
+```
+
+This also preserves the default dataset and key-value store. Requests already marked as handled, including those that exhausted their retries, stay handled. A request interrupted before it was marked as handled may run again, so make external writes safe to repeat.
+
 ## Cleaning up the storages
 
 Run-scoped storages - the default one and any opened with an `alias` - are purged before the crawler starts if not specified otherwise. Storages opened with a `name` persist across runs and are never purged. This happens as early as when we try to open some storage (e.g. via `RequestQueue.open()`) or when we try to work with a default storage via one of the helper methods (e.g. `crawler.addRequests()` that under the hood calls `RequestQueue.open()`). If we don't work with storages explicitly in our code, the purging will eventually happen when the `run` method of our crawler is executed. In case we need to purge the storages sooner, we can use the <ApiLink to="core/function/purgeDefaultStorages">`purgeDefaultStorages()`</ApiLink> helper explicitly:
