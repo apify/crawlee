@@ -11,6 +11,9 @@ jobs:
         permissions:
             contents: read
         runs-on: ubuntu-26.04
+        environment:
+            name: docs
+            deployment: false
 
         steps:
             -   uses: actions/checkout@v7.0.1
