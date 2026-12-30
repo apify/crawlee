@@ -1,4 +1,5 @@
 import type { Awaitable, DatasetBackend, DatasetInfo, Dictionary, PaginatedList } from '@crawlee/types';
+import type { ColumnSource } from 'hyparquet-writer';
 import { z } from 'zod';
 
 import { tryCancel } from '@apify/timeout';
@@ -15,6 +16,86 @@ import type { StorageOpenOptions } from './utils.js';
 import type { StorageIdentifier } from './storage-instance-manager.js';
 import { resolveStorageIdentifier } from './storage-instance-manager.js';
 import { createDualIterable, purgeDefaultStorages } from './utils.js';
+
+/** Media type registered with IANA for Apache Parquet files. */
+const PARQUET_CONTENT_TYPE = 'application/vnd.apache.parquet';
+
+/**
+ * Loads the optional `hyparquet-writer` package used by {@apilink Dataset.exportToParquet}.
+ * It is an optional peer dependency, so a missing install is reported with an actionable message
+ * instead of a bare module resolution error.
+ */
+async function importParquetWriter(): Promise<typeof import('hyparquet-writer')> {
+    try {
+        return await import('hyparquet-writer');
+    } catch (err) {
+        const e = err as Error & { code?: string };
+        if (e.code === 'ERR_MODULE_NOT_FOUND' || e.code === 'MODULE_NOT_FOUND') {
+            throw new Error(
+                "Exporting a dataset to Parquet requires the optional 'hyparquet-writer' package. " +
+                    "Install it with 'npm install hyparquet-writer' and add it to your package.json dependencies.",
+                { cause: err },
+            );
+        }
+        throw err;
+    }
+}
+
+/**
+ * Builds a Parquet column from the `name` key of every item. Items missing the key get `null`.
+ *
+ * The column type is inferred from all values here rather than left to `hyparquet-writer`, which samples
+ * only the first 1000 values and writes every integer as INT32. Integer columns that do not fit
+ * into 32 bits become INT64, or DOUBLE beyond the safe integer range. Nested objects and arrays are stored as JSON.
+ */
+function toParquetColumn(name: string, items: Dictionary[]): ColumnSource {
+    const data = items.map((item) => (Object.hasOwn(item, name) ? (item[name] ?? null) : null));
+
+    let kind: 'number' | 'boolean' | 'string' | 'Date' | 'object' | undefined;
+    let allInt32 = true;
+    let allSafeIntegers = true;
+
+    for (const value of data) {
+        if (value === null) continue;
+
+        const valueKind = value instanceof Date ? 'Date' : typeof value;
+        if (!['number', 'boolean', 'string', 'Date', 'object'].includes(valueKind)) {
+            throw new Error(
+                `Failed to export the dataset to Parquet: column "${name}" holds an unsupported ${valueKind} value.`,
+            );
+        }
+        if (kind !== undefined && kind !== valueKind) {
+            throw new Error(
+                `Failed to export the dataset to Parquet: column "${name}" has mixed types (${kind} and ${valueKind}). ` +
+                    'Parquet columns must hold a single type, so make sure every item uses the same type for each key.',
+            );
+        }
+        kind = valueKind as typeof kind;
+
+        if (kind === 'number') {
+            allSafeIntegers &&= Number.isSafeInteger(value);
+            allInt32 &&= Number.isInteger(value) && value >= -(2 ** 31) && value < 2 ** 31;
+        }
+    }
+
+    switch (kind) {
+        case 'number':
+            if (allInt32) return { name, data, type: 'INT32' };
+            if (allSafeIntegers) return { name, data: data.map((v) => (v === null ? null : BigInt(v))), type: 'INT64' };
+            return { name, data, type: 'DOUBLE' };
+        case 'boolean':
+            return { name, data, type: 'BOOLEAN' };
+        case 'string':
+            return { name, data, type: 'STRING' };
+        case 'Date':
+            return { name, data, type: 'TIMESTAMP' };
+        case 'object':
+            return { name, data, type: 'JSON' };
+        default:
+            // Only nulls, let `hyparquet-writer` pick its fallback type.
+            return { name, data };
+    }
+}
 
 const openOptionsSchema = z.strictObject({
     configuration: z.instanceof(Configuration).optional(),
@@ -102,7 +183,7 @@ export interface DatasetDataOptions {
 
 export interface DatasetExportOptions extends Omit<DatasetDataOptions, 'offset' | 'limit'> {
     /**
-     * If true, includes all unique keys from all dataset items in the CSV export header.
+     * If true, includes all unique keys from all dataset items in the CSV export header (or Parquet columns).
      * If omitted or false, only keys from the first item are used.
      */
     collectAllKeys?: boolean;
@@ -397,11 +478,28 @@ export class Dataset<Data extends Dictionary = Dictionary> {
      *
      * @param key The name of the value to save the data in.
      * @param [options] An optional options object where you can provide the dataset and target KVS name.
-     * @param [contentType] Only JSON and CSV are supported currently, defaults to JSON.
+     * @param [contentType] `application/json` (default), `text/csv` or `application/vnd.apache.parquet`.
+     *   Parquet export requires the optional `hyparquet-writer` package to be installed.
      */
     async exportTo(key: string, options?: DatasetExportToOptions, contentType = 'application/json'): Promise<Data[]> {
         const kvStore = await KeyValueStore.open(options?.toKVS ?? null, { configuration: this.configuration });
         const items = await this.export(options);
+
+        if (contentType === PARQUET_CONTENT_TYPE) {
+            const { parquetWriteBuffer } = await importParquetWriter();
+            const keys = Dataset.#exportKeys(items, options);
+            const columnData = keys.map((name) => toParquetColumn(name, items));
+
+            let buffer: ArrayBuffer;
+            try {
+                buffer = parquetWriteBuffer({ columnData });
+            } catch (err) {
+                throw new Error(`Failed to export the dataset to Parquet: ${(err as Error).message}`, { cause: err });
+            }
+
+            await kvStore.setValue(key, Buffer.from(buffer), { contentType });
+            return items;
+        }
 
         if (contentType === 'text/csv') {
             // To handle empty dataset exports gracefully.
@@ -410,9 +508,7 @@ export class Dataset<Data extends Dictionary = Dictionary> {
                 return items;
             }
 
-            const keys = options?.collectAllKeys
-                ? Array.from(new Set(items.flatMap(Object.keys)))
-                : Object.keys(items[0]);
+            const keys = Dataset.#exportKeys(items, options);
 
             const { stringify } = await import('csv-stringify/sync');
 
@@ -435,6 +531,16 @@ export class Dataset<Data extends Dictionary = Dictionary> {
     }
 
     /**
+     * Column names of a tabular export: all unique keys when `collectAllKeys` is set,
+     * otherwise the keys of the first item (none for an empty dataset).
+     */
+    static #exportKeys(items: Dictionary[], options?: DatasetExportOptions): string[] {
+        if (items.length === 0) return [];
+
+        return options?.collectAllKeys ? Array.from(new Set(items.flatMap(Object.keys))) : Object.keys(items[0]);
+    }
+
+    /**
      * Save entire default dataset's contents into one JSON file within a key-value store.
      *
      * @param key The name of the value to save the data in.
@@ -452,6 +558,20 @@ export class Dataset<Data extends Dictionary = Dictionary> {
      */
     async exportToCSV(key: string, options?: Omit<DatasetExportToOptions, 'fromDataset'>) {
         await this.exportTo(key, options, 'text/csv');
+    }
+
+    /**
+     * Save entire default dataset's contents into one Parquet file within a key-value store.
+     *
+     * Requires the optional `hyparquet-writer` package (`npm install hyparquet-writer`). Each key becomes
+     * a column; items missing a key get `null` and nested objects or arrays are stored as JSON.
+     * All values of a column must share one type.
+     *
+     * @param key The name of the value to save the data in.
+     * @param [options] An optional options object where you can provide the target KVS name.
+     */
+    async exportToParquet(key: string, options?: Omit<DatasetExportToOptions, 'fromDataset'>) {
+        await this.exportTo(key, options, PARQUET_CONTENT_TYPE);
     }
 
     /**
@@ -478,6 +598,20 @@ export class Dataset<Data extends Dictionary = Dictionary> {
 
         const dataset = await this.open(options?.fromDataset);
         await dataset.exportToCSV(key, options);
+    }
+
+    /**
+     * Save entire default dataset's contents into one Parquet file within a key-value store.
+     * Requires the optional `hyparquet-writer` package, see {@apilink Dataset.exportToParquet}.
+     *
+     * @param key The name of the value to save the data in.
+     * @param [options] An optional options object where you can provide the dataset and target KVS name.
+     */
+    static async exportToParquet(key: string, options?: DatasetExportToOptions) {
+        tryCancel();
+
+        const dataset = await this.open(options?.fromDataset);
+        await dataset.exportToParquet(key, options);
     }
 
     /**
