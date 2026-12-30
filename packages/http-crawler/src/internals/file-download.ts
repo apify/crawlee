@@ -23,23 +23,52 @@ import type {
 import { Router } from '../index.js';
 import { parseContentTypeFromResponse } from './utils.js';
 
+/**
+ * The type of the {@apilink FileDownloadOptions.errorHandler|`errorHandler`} and
+ * {@apilink FileDownloadOptions.failedRequestHandler|`failedRequestHandler`} functions of a {@apilink FileDownload}.
+ *
+ * The error can be thrown before the response arrives, so the members that {@apilink FileDownloadCrawlingContext} adds
+ * may be missing.
+ */
 export type FileDownloadErrorHandler<
     UserData extends Dictionary = any, // with default to Dictionary we cant use a typed router in untyped crawler
     ContextExtension = Dictionary<never>,
 > = ErrorHandler<CrawlingContext, FileDownloadCrawlingContext<UserData> & ContextExtension>;
 
+/**
+ * The crawling context that {@apilink FileDownload} passes to the
+ * {@apilink FileDownloadOptions.requestHandler|`requestHandler`}.
+ */
 export interface FileDownloadCrawlingContext<
     UserData extends Dictionary = any, // with default to Dictionary we cant use a typed router in untyped crawler
 > extends CrawlingContext<UserData> {
+    /**
+     * The request being downloaded, including the {@apilink Request.loadedUrl|`loadedUrl`} property.
+     */
     request: LoadedRequest<CrawlingRequest<UserData>>;
+    /**
+     * The HTTP response. Its body is not downloaded in advance, so read it here, for example with
+     * `response.arrayBuffer()` or as a stream from `response.body`.
+     */
     response: Response;
+    /**
+     * The MIME type and charset from the `Content-Type` header. When the header is missing or invalid, they are derived
+     * from the file extension in the URL, with `application/octet-stream` as the last resort. The `encoding` is
+     * `undefined` when no charset is given.
+     */
     contentType: { type: string; encoding: BufferEncoding };
 }
 
+/**
+ * The type of the {@apilink FileDownloadOptions.requestHandler|`requestHandler`} function of a {@apilink FileDownload}.
+ */
 export type FileDownloadRequestHandler<
     UserData extends Dictionary = any, // with default to Dictionary we cant use a typed router in untyped crawler
 > = RequestHandler<FileDownloadCrawlingContext<UserData>>;
 
+/**
+ * Options accepted by the {@apilink FileDownload} constructor.
+ */
 export interface FileDownloadOptions extends Omit<
     BasicCrawlerOptions<FileDownloadCrawlingContext>,
     'contextPipelineBuilder'
@@ -230,10 +259,17 @@ export function createFileRouter<
     Context extends FileDownloadCrawlingContext = FileDownloadCrawlingContext,
     Routes extends Record<keyof Routes, Dictionary> = Record<string, GetUserDataFromRequest<Context['request']>>,
 >(routes?: RouterRoutes<Context, Routes>): RouterHandler<Context, Routes>;
+/**
+ * Creates a router whose handlers all share one `UserData` type, instead of a separate type for each label.
+ */
 export function createFileRouter<
     Context extends FileDownloadCrawlingContext = FileDownloadCrawlingContext,
     UserData extends Dictionary = GetUserDataFromRequest<Context['request']>,
 >(routes?: RouterRoutes<Context, Record<string, UserData>>): RouterHandler<Context, Record<string, UserData>>;
+/**
+ * Creates a router from a [Standard Schema](https://standardschema.dev) for each label. The schemas provide the
+ * `request.userData` types, and the `userData` of each request is also validated against them at runtime.
+ */
 export function createFileRouter<
     Context extends FileDownloadCrawlingContext = FileDownloadCrawlingContext,
     const Schemas extends RouteSchemas = RouteSchemas,
