@@ -32,13 +32,13 @@ workflows:
         - 'actions/setup-node@v7.2.0'
         - 'apify/actions@v1.18.0'
         - 'endbug/add-and-commit@v11.1.1'
-        - 'peter-evans/repository-dispatch@v4.0.1'
+        - 'peter-evans/repository-dispatch@v4.0.2'
     '.github/workflows/test-ci.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
         - 'apify/actions@v1.18.0'
-        - 'peter-evans/repository-dispatch@v4.0.1'
+        - 'peter-evans/repository-dispatch@v4.0.2'
     '.github/workflows/test-e2e.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
@@ -147,9 +147,9 @@ dependencies:
         commit: 'sha1-ad984534de44a9489a53aefd81eb77f87c70dc60'
         owner_id: 46869826
         repo_id: 240192823
-    'peter-evans/repository-dispatch@v4.0.1':
-        ref: 'v4.0.1'
-        commit: 'sha1-28959ce8df70de7be546dd1250a005dd32156697'
+    'peter-evans/repository-dispatch@v4.0.2':
+        ref: 'v4.0.2'
+        commit: 'sha1-3f40440ec41d4ddbb8d5547227de8c83cd0ca85d'
         owner_id: 18365890
         repo_id: 220359305
     'pierotofy/set-swap-space@49819abfb41bd9b44fb781159c033dba90353a7c':
