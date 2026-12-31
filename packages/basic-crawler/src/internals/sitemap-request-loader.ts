@@ -346,10 +346,9 @@ export class SitemapRequestLoader implements IRequestLoader {
 
             const result = this.#urlQueueStream.read();
 
-            if (!result && !this.isSitemapFullyLoaded()) {
+            if (!result && !this.isSitemapFullyLoaded() && !this.#urlQueueStream.writableEnded) {
                 this.#urlQueueStream.once('readable', () => {
-                    const nextUrl = this.#urlQueueStream.read();
-                    resolve(nextUrl);
+                    resolve(this.#readNextUrl());
                 });
             } else {
                 resolve(result);
@@ -598,6 +597,8 @@ export class SitemapRequestLoader implements IRequestLoader {
         // Re-emit `readdata` on the previous stream to release any such pending waiter (its URL has already
         // been transferred to the new stream above).
         previousStream.emit('readdata');
+        // A waiting `readNextUrl()` listens there too; wake it so it moves to the new stream.
+        previousStream.emit('readable');
 
         const inProgressEntriesPerSitemap: Record<string, string[]> = {};
         for (const [sitemapUrl, entries] of this.#sitemapParsingProgress.inProgressEntriesPerSitemap) {
