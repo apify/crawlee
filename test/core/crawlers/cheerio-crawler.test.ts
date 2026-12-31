@@ -11,6 +11,7 @@ import {
     ProxyConfiguration,
     Request,
     RequestList,
+    RequestQueue,
     Session,
 } from '@crawlee/cheerio';
 import { type ConcurrencySystem, SessionPool } from '@crawlee/basic';
@@ -63,6 +64,24 @@ afterEach(() => {
 
 afterAll(() => {
     server.close();
+});
+
+describe('CheerioCrawler request lock reservation', () => {
+    test('reserves a request for the navigation and handler timeouts combined', async () => {
+        const requestQueue = await RequestQueue.open(`rq-cheerio-${Math.random() * 10000}`);
+        const hintSpy = vitest.spyOn(requestQueue, 'setExpectedRequestProcessingTime');
+
+        const crawler = new CheerioCrawler({
+            requestQueue,
+            requestHandler: async () => {},
+            navigationTimeoutSecs: 120,
+            requestHandlerTimeoutSecs: 60,
+        });
+        await crawler.getRequestManager();
+
+        const maxHint = Math.max(...hintSpy.mock.calls.map((call) => call[0]));
+        expect(maxHint).toBeGreaterThanOrEqual(185);
+    });
 });
 
 describe('CheerioCrawler', () => {

@@ -2049,10 +2049,11 @@ export class BasicCrawler<
 
     /**
      * Tells a request manager how long we expect to hold a fetched request, so that one backed by a
-     * locking storage backend keeps it reserved for slightly longer than the request handler timeout
-     * (with some padding for overhead), but never for less than a minute. This prevents a long-running
-     * request from being handed out a second time while it is still being processed — and it works
-     * regardless of whether the manager is a plain {@apilink RequestQueue} or a `RequestManagerTandem`.
+     * locking storage backend keeps it reserved for slightly longer than the navigation and request
+     * handler timeouts combined (with some padding for overhead), but never for less than a minute.
+     * This prevents a long-running request from being handed out a second time while it is still
+     * being processed — and it works regardless of whether the manager is a plain
+     * {@apilink RequestQueue} or a `RequestManagerTandem`.
      */
     async #applyRequestManagerTimeouts(requestManager: IRequestManager): Promise<void> {
         // A router route may hold a request for longer than the crawler's own timeout, and we cannot know
@@ -2060,8 +2061,11 @@ export class BasicCrawler<
         // raise-only, so erring high here is safe.
         const maxRouteTimeoutSecs = (this.requestHandler as Partial<RouterHandler>).getMaxTimeoutSecs?.() ?? 0;
         const handlerTimeoutSecs = Math.max(this.#requestHandlerTimeoutMillis / 1000, maxRouteTimeoutSecs);
+        const navigationTimeoutSecs = this.getNavigationTimeoutMillis() / 1000;
 
-        await requestManager.setExpectedRequestProcessingTime?.(Math.max(handlerTimeoutSecs + 5, 60));
+        await requestManager.setExpectedRequestProcessingTime?.(
+            Math.max(navigationTimeoutSecs + handlerTimeoutSecs + 5, 60),
+        );
     }
 
     /**

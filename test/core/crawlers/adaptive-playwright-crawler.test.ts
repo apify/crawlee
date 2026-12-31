@@ -1632,7 +1632,8 @@ describe('AdaptivePlaywrightCrawler', () => {
         await crawler.getRequestManager();
 
         const maxHint = Math.max(...hintSpy.mock.calls.map((call) => call[0]));
-        expect(maxHint).toBeGreaterThanOrEqual(300);
+        // Both attempts can spend the route timeout, so the reservation covers two of them.
+        expect(maxHint).toBeGreaterThanOrEqual(605);
     });
 
     test('proxied logger supports non-intercepted methods accessing private #-fields without throwing', async () => {

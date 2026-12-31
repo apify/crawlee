@@ -895,6 +895,16 @@ export class AdaptivePlaywrightCrawler<
         }
     }
 
+    /**
+     * Each attempt (navigation included) is timed by the handler timeout, and a request can go
+     * through both attempts, so the budget before the handler phase is a whole first attempt.
+     * Sizing it this way also reserves the request lock for both attempts.
+     */
+    protected override getNavigationTimeoutMillis(): number {
+        const maxRouteTimeoutSecs = (this.requestHandler as Partial<RouterHandler>).getMaxTimeoutSecs?.() ?? 0;
+        return Math.max(this.#individualRequestHandlerTimeoutMillis, maxRouteTimeoutSecs * 1000);
+    }
+
     protected override async runRequestHandler(crawlingContext: CrawlingContext): Promise<void> {
         const renderingTypePrediction = await this.#renderingTypePredictor.value.predict(crawlingContext.request);
         const shouldDetectRenderingType =
