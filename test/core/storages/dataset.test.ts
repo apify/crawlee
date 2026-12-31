@@ -517,6 +517,27 @@ describe('dataset', () => {
             });
         });
 
+        describe('export', () => {
+            test('should read all pages when a page is short because of `skipEmpty`', async () => {
+                const dataset = await Dataset.open<{ n?: number }>();
+                await dataset.pushData(Array.from({ length: 20_001 }, (_, n) => (n === 1 ? {} : { n })));
+
+                // The Apify API paginates before it filters, the memory backend does not filter at all.
+                const getData = dataset.backend.getData.bind(dataset.backend);
+                vitest.spyOn(dataset.backend, 'getData').mockImplementation(async (options) => {
+                    const page = await getData(options);
+                    const items = page.items.filter((item) => Object.keys(item).length > 0);
+                    return { ...page, items, count: items.length };
+                });
+
+                const items = await dataset.export({ skipEmpty: true });
+                expect(items).toHaveLength(20_000);
+                expect(items.at(-1)).toEqual({ n: 20_000 });
+
+                await expect(dataset.values({ skipEmpty: true, limit: 15_000 })).resolves.toHaveLength(14_999);
+            });
+        });
+
         describe('async iterators', () => {
             const testData = [
                 { id: 1, name: 'Alice' },

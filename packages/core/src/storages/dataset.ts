@@ -674,18 +674,18 @@ export class Dataset<Data extends Dictionary = Dictionary> {
     ): AsyncGenerator<PaginatedList<Data>> {
         let offset = options.offset ?? 0;
         const totalLimit = options.limit;
-        let yielded = 0;
+        let requested = 0;
 
         while (true) {
-            const fetchLimit = totalLimit !== undefined ? Math.min(pageSize, totalLimit - yielded) : pageSize;
+            const fetchLimit = totalLimit !== undefined ? Math.min(pageSize, totalLimit - requested) : pageSize;
             if (fetchLimit <= 0) break;
 
             const page = await this.#readPage({ ...options, offset, limit: fetchLimit });
             yield page;
 
-            yielded += page.items.length;
-            if (page.items.length < fetchLimit || offset + page.items.length >= page.total) break;
-            offset += page.items.length;
+            requested += fetchLimit;
+            offset += fetchLimit;
+            if (offset >= page.total) break;
         }
     }
 
