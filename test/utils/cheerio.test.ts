@@ -1,8 +1,24 @@
 import { htmlToText } from '@crawlee/utils';
+import { extractUrlsFromCheerio } from '@crawlee/utils/internal';
 import type { CheerioAPI } from 'cheerio';
 import * as cheerio from 'cheerio';
 
 import * as htmlToTextData from '../shared/data/html-to-text-test-data.js';
+
+describe('extractUrlsFromCheerio()', () => {
+    test('resolves links against an absolute base element without a page URL', () => {
+        const $ = cheerio.load('<base href="https://example.com/menus/"><a href="lunch.pdf">Lunch</a>');
+        expect(extractUrlsFromCheerio($)).toEqual(['https://example.com/menus/lunch.pdf']);
+    });
+
+    test('a relative base element still needs a page URL', () => {
+        const $ = cheerio.load('<base href="/menus/"><a href="lunch.pdf">Lunch</a>');
+        expect(() => extractUrlsFromCheerio($)).toThrow('baseUrl is not set');
+        expect(extractUrlsFromCheerio($, 'a', 'https://example.com/home')).toEqual([
+            'https://example.com/menus/lunch.pdf',
+        ]);
+    });
+});
 
 const checkHtmlToText = async (html: string | CheerioAPI, expectedText: string, hasBody = false) => {
     const text1 = await htmlToText(html);
