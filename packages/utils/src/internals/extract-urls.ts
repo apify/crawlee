@@ -100,7 +100,7 @@ export function extractUrls(options: ExtractUrlsOptions): string[] {
  */
 export function tryAbsoluteURL(href: string, baseUrl: string): string | undefined {
     try {
-        return new URL(href, baseUrl).href;
+        return new URL(href, baseUrl || undefined).href;
     } catch {
         return undefined;
     }
