@@ -89,10 +89,30 @@ export function extractUrls(options: ExtractUrlsOptions): string[] {
     const result: string[] = [];
 
     for (const line of lines) {
-        result.push(...(line.match(urlRegExp) ?? []));
+        result.push(...(line.match(urlRegExp) ?? []).map(trimUnbalancedClosingParens));
     }
 
     return result;
+}
+
+/**
+ * URLs may contain parentheses (`/wiki/Foo_(bar)`), so the URL regexes accept `)`. A URL written in
+ * parentheses in text, `(see https://example.com/page)`, then ends with the closing one. Drop closing
+ * parentheses at the end that have no opening one in the URL.
+ */
+function trimUnbalancedClosingParens(url: string): string {
+    let end = url.length;
+    let open = 0;
+    let close = 0;
+    for (const char of url) {
+        if (char === '(') open++;
+        else if (char === ')') close++;
+    }
+    while (close > open && url[end - 1] === ')') {
+        end--;
+        close--;
+    }
+    return url.slice(0, end);
 }
 
 /**

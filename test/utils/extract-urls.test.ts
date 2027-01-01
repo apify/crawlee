@@ -123,6 +123,15 @@ describe('extractUrls()', () => {
         expect(extracted).toEqual([url]);
     });
 
+    test('does not include the closing parenthesis of text around the URL', () => {
+        const string = 'Docs (https://example.com/docs) and (https://foo.com/blah_(wikipedia)) and https://foo.com/a)b';
+        expect(extractUrls({ string })).toEqual([
+            'https://example.com/docs',
+            'https://foo.com/blah_(wikipedia)',
+            'https://foo.com/a)b',
+        ]);
+    });
+
     test('extracts URLs with asterisks in the path', () => {
         const url = 'https://example.com/path*star/end';
         const extracted = extractUrls({ string: url });
