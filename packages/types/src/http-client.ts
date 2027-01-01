@@ -50,7 +50,8 @@ export interface HttpRequestOptions extends HttpRequest {
  * Request overrides accepted by the `sendRequest` context helper. Unlike {@apilink HttpRequestOptions}, headers may be any
  * `HeadersInit` and the body may be a string or a `Buffer`.
  */
-export type SendRequestOverrides = Omit<Partial<HttpRequestOptions>, 'headers' | 'body'> & {
+export type SendRequestOverrides = Omit<Partial<HttpRequestOptions>, 'headers' | 'body' | 'signal'> & {
+    signal?: AbortSignal | null;
     headers?: HeadersInit;
     body?: string | Buffer | Readable;
 };

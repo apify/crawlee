@@ -1459,6 +1459,44 @@ describe('CheerioCrawler', () => {
             expect(warningSpy).toBeCalled();
         });
 
+        test('a sendRequest started in a navigation hook survives until the handler settles', async () => {
+            const client = new FetchHttpClient();
+            const response = Promise.withResolvers<Response>();
+            let hookRequest: Promise<Response> | undefined;
+            let hookSignal: AbortSignal | undefined;
+            let clientSignal: AbortSignal | undefined;
+            let observedBody: string | undefined;
+            const sendRequest = client.sendRequest.bind(client);
+            vi.spyOn(client, 'sendRequest').mockImplementation(async (request, options) => {
+                if (new URL(request.url).pathname !== '/hook-synthetic') return sendRequest(request, options);
+                clientSignal = options?.signal;
+                return response.promise;
+            });
+
+            const crawler = new CheerioCrawler({
+                httpClient: client,
+                maxRequestRetries: 0,
+                preNavigationHooks: [
+                    async (context) => {
+                        hookSignal = context.signal;
+                        hookRequest = context.sendRequest({ url: `${serverAddress}/hook-synthetic` });
+                    },
+                ],
+                requestHandler: async (context) => {
+                    expect(hookSignal).toBe(context.signal);
+                    expect(hookSignal?.aborted).toBe(false);
+                    expect(clientSignal).toBe(hookSignal);
+                    response.resolve(new Response('hook response'));
+                    observedBody = await (await hookRequest!).text();
+                },
+            });
+
+            await crawler.run([serverAddress]);
+
+            expect(observedBody).toBe('hook response');
+            expect(hookSignal?.aborted).toBe(true);
+        });
+
         test('sendRequest and main request should share the same session cookie jar', async () => {
             const responses: { cookies: string }[] = [];
 

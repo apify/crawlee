@@ -188,7 +188,17 @@ export interface RestrictedCrawlingContext<UserData extends Dictionary = Diction
 
 export interface CrawlingContext<UserData extends Dictionary = Dictionary> extends RestrictedCrawlingContext<UserData> {
     /**
+     * Aborts when this request times out or its handler settles. A request started in a navigation
+     * hook stays active through the handler. Error handlers and deferred cleanup receive a fresh signal.
+     *
+     * {@apilink CrawlingContext.sendRequest|`context.sendRequest`} uses this signal automatically.
+     */
+    readonly signal: AbortSignal;
+
+    /**
      * Fires HTTP request via the internal HTTP client, allowing to override the request options on the fly.
+     * The request is tied to {@apilink CrawlingContext.signal|`context.signal`} and aborts when the handler settles
+     * or times out. A caller-provided signal is combined with it. Pass `signal: null` to opt out.
      *
      * This is handy when you work with a browser crawler but want to execute some requests outside it (e.g. API requests).
      * Check the [Skipping navigations for certain requests](https://crawlee.dev/js/docs/examples/skip-navigation) example for
@@ -203,7 +213,10 @@ export interface CrawlingContext<UserData extends Dictionary = Dictionary> exten
      * },
      * ```
      */
-    sendRequest: (requestOverrides?: SendRequestOverrides, optionsOverrides?: SendRequestOptions) => Promise<Response>;
+    sendRequest: (
+        requestOverrides?: SendRequestOverrides,
+        optionsOverrides?: Omit<SendRequestOptions, 'signal'> & { signal?: AbortSignal | null },
+    ) => Promise<Response>;
 
     /**
      * Register a function to be called at the very end of the request handling process. This is useful for resources that should be accessible to error handlers, for instance.

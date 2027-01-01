@@ -11,11 +11,17 @@ import { processHttpRequestOptions } from '@crawlee/utils/internal';
  * @param httpClient The HTTP client that will perform the requests.
  * @param originRequest The crawling request being processed.
  * @param session The user session associated with the current request.
+ * @param getSignal Returns the owning request’s current signal.
  */
-export function createSendRequest(httpClient: IHttpClient, originRequest: CrawleeRequest, session: ISession) {
+export function createSendRequest(
+    httpClient: IHttpClient,
+    originRequest: CrawleeRequest,
+    session: ISession,
+    getSignal: () => AbortSignal,
+) {
     return async (
         overrideRequest: SendRequestOverrides = {},
-        overrideOptions: SendRequestOptions = {},
+        overrideOptions: Omit<SendRequestOptions, 'signal'> & { signal?: AbortSignal | null } = {},
     ): Promise<Response> => {
         const mergedHeaders = new Headers(originRequest.headers);
         new Headers(overrideRequest.headers).forEach((value, key) => {
@@ -26,6 +32,7 @@ export function createSendRequest(httpClient: IHttpClient, originRequest: Crawle
 
         const opts = processHttpRequestOptions({
             ...overrideRequest,
+            signal: overrideRequest.signal ?? undefined,
             url: overrideRequest.url ?? originRequest.url,
             method,
             headers: mergedHeaders,
@@ -44,12 +51,21 @@ export function createSendRequest(httpClient: IHttpClient, originRequest: Crawle
             duplex: 'half',
         } as RequestInit);
 
+        const timeoutSignal = getSignal();
+        const userSignal = overrideOptions.signal === undefined ? overrideRequest.signal : overrideOptions.signal;
+        const signal =
+            userSignal === null
+                ? undefined
+                : userSignal === undefined || userSignal === timeoutSignal
+                  ? timeoutSignal
+                  : AbortSignal.any([timeoutSignal, userSignal]);
+
         return httpClient.sendRequest(request, {
             session,
             cookieJar: overrideOptions.cookieJar ?? opts.cookieJar ?? session.cookieJar,
             proxyUrl: overrideOptions.proxyUrl ?? opts.proxyUrl,
             timeoutMillis: overrideOptions.timeoutMillis ?? opts.timeout,
-            signal: overrideOptions.signal ?? opts.signal,
+            signal,
             ignoreTlsErrors: overrideOptions.ignoreTlsErrors,
         });
     };
