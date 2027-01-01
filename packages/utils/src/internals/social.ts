@@ -702,7 +702,8 @@ export async function parseHandlesFromHtml(
 
     if ((typeof html as unknown) !== 'string') return result;
 
-    const $ = cheerio.load(html, { xml: { decodeEntities: true } });
+    // XHTML pages may close any tag with `/>`, for example `<script src="..."/>`
+    const $ = cheerio.load(html, { xml: { decodeEntities: true, xmlMode: false, recognizeSelfClosing: true } });
     if (data) data.$ = $;
 
     const text = await htmlToText($);
