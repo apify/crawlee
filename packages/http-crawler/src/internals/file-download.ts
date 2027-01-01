@@ -5,7 +5,7 @@ import type {
     CrawlingRequest,
     LoadedRequest,
 } from '@crawlee/basic';
-import { BasicCrawler, ContextPipeline } from '@crawlee/basic';
+import { BasicCrawler, ContextPipeline, RequestThrottledError, SessionError } from '@crawlee/basic';
 import { ResponseWithUrl } from '@crawlee/http-client';
 import type { Dictionary } from '@crawlee/types';
 import { parseArgument } from '@crawlee/utils/internal';
@@ -123,7 +123,9 @@ export class FileDownload extends BasicCrawler<FileDownloadCrawlingContext> {
     }
 
     #buildContextPipeline(): ContextPipeline<CrawlingContext, FileDownloadCrawlingContext> {
-        return ContextPipeline.create<CrawlingContext>().compose(this.#initiateDownload.bind(this));
+        return ContextPipeline.create<CrawlingContext>()
+            .compose(this.#initiateDownload.bind(this))
+            .compose(this.#checkStatusCode.bind(this));
     }
 
     async #initiateDownload(context: CrawlingContext, onCleanup: CleanupRegistrar) {
@@ -144,7 +146,9 @@ export class FileDownload extends BasicCrawler<FileDownloadCrawlingContext> {
         const { response: trackedResponse, bodyDrained, stop } = trackBodyConsumption(response);
 
         onCleanup(async (error) => {
-            if (error !== undefined) {
+            // Aborting a body that nobody started to read can leave the connection of `ImpitHttpClient` open,
+            // so that one is cancelled below instead.
+            if (error !== undefined && (trackedResponse.bodyUsed || trackedResponse.body?.locked)) {
                 // Nobody is going to read the rest of the body. The pipe feeding it can be stuck on a write that
                 // only a reader would complete, and aborting the download does not release it, so error the
                 // passthrough too.
@@ -164,6 +168,26 @@ export class FileDownload extends BasicCrawler<FileDownloadCrawlingContext> {
             response: trackedResponse,
             contentType: { type, encoding },
         };
+    }
+
+    // A separate step, so that `response` is already on the context the error handlers get.
+    async #checkStatusCode({ request, response }: FileDownloadCrawlingContext): Promise<{}> {
+        const { status } = response;
+
+        if (status === 429 && this.recordDomainRateLimit(request.url, response.headers.get('retry-after'))) {
+            throw new RequestThrottledError(`${request.url} responded with 429.`);
+        }
+
+        if (this.isErrorStatusCode(status)) {
+            throw new Error(`${status} - Error status code received.`);
+        }
+
+        // Not `throwOnBlockedRequest()`, which leaves blocked statuses to a content check with `retryOnBlocked`.
+        if (this.blockedStatusCodes.has(status)) {
+            throw new SessionError(`Request blocked - received ${status} status code.`);
+        }
+
+        return {};
     }
 }
 

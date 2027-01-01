@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
@@ -6,6 +7,7 @@ import { pipeline } from 'node:stream/promises';
 import { ReadableStream } from 'node:stream/web';
 import { setTimeout } from 'node:timers/promises';
 
+import type { FileDownloadOptions } from '@crawlee/http';
 import { FileDownload } from '@crawlee/http';
 import { FetchHttpClient } from '@crawlee/http-client';
 import express from 'express';
@@ -62,6 +64,8 @@ let url = 'http://localhost';
 let httpsUrl = 'https://localhost';
 let server: Server;
 let httpsServer: Server;
+const statusHits = new Map<string, number>();
+let openEndlessErrors = 0;
 beforeAll(async () => {
     const app = express();
 
@@ -82,6 +86,24 @@ beforeAll(async () => {
 
     app.get('/redirect-to-file', (_req, res) => {
         res.redirect(302, '/file?size=16&seed=789');
+    });
+
+    // Answers with the first status, then with the next one on every retry.
+    app.get('/statuses/:id/:statuses', (req, res) => {
+        const statuses = req.params.statuses.split(',').map(Number);
+        const hit = statusHits.get(req.params.id) ?? 0;
+        statusHits.set(req.params.id, hit + 1);
+        res.status(statuses[Math.min(hit, statuses.length - 1)]).send('<h1>Error page</h1>');
+    });
+
+    app.get('/endless-error', (_req, res) => {
+        openEndlessErrors++;
+        res.on('close', () => openEndlessErrors--);
+        const write = () => {
+            while (!res.destroyed && res.write(Buffer.alloc(64 * 1024)));
+        };
+        res.status(500).on('drain', write);
+        write();
     });
 
     server = await startExpressAppPromise(app, 0);
@@ -173,6 +195,78 @@ test('keeps the requested URL and sets loadedUrl to the redirect target', async 
 
     expect(stats.requestsFailed).toBe(0);
     expect(requests).toEqual([{ url: redirectUrl, loadedUrl: fileUrl }]);
+});
+
+const httpClients = [
+    ['fetch', () => new FetchHttpClient()],
+    ['the default client', () => undefined],
+] as const;
+
+/** Downloads `/statuses/<statuses>` and returns the statuses that reached the request handler. */
+async function downloadStatuses(statuses: string, options: FileDownloadOptions = {}) {
+    const handled: number[] = [];
+    const crawler = new FileDownload({
+        maxRequestRetries: 1,
+        ...options,
+        requestHandler: async ({ response }) => {
+            handled.push(response.status);
+        },
+    });
+    const stats = await crawler.run([new URL(`/statuses/${randomUUID()}/${statuses}`, url).toString()]);
+
+    return { handled, failed: stats.requestsFailed };
+}
+
+test.each([500, 503, 401, 403, 429])('retries a download that answers with %i', async (status) => {
+    expect(await downloadStatuses(`${status},200`)).toEqual({ handled: [200], failed: 0 });
+    expect(await downloadStatuses(`${status}`)).toEqual({ handled: [], failed: 1 });
+});
+
+test('retries a blocked download with `retryOnBlocked`', async () => {
+    expect(await downloadStatuses('403,200', { retryOnBlocked: true })).toEqual({ handled: [200], failed: 0 });
+});
+
+test('respects the status code options', async () => {
+    expect(await downloadStatuses('404')).toEqual({ handled: [404], failed: 0 });
+    expect(await downloadStatuses('404', { additionalHttpErrorStatusCodes: [404] })).toEqual({
+        handled: [],
+        failed: 1,
+    });
+    expect(await downloadStatuses('500', { ignoreHttpErrorStatusCodes: [500] })).toEqual({
+        handled: [500],
+        failed: 0,
+    });
+    expect(await downloadStatuses('403', { blockedStatusCodes: [] })).toEqual({ handled: [403], failed: 0 });
+});
+
+test('backs off from a rate-limited domain without using up retries', async () => {
+    const result = await downloadStatuses('429,200', { maxRequestRetries: 0, sameDomainDelaySecs: 0.01 });
+
+    expect(result).toEqual({ handled: [200], failed: 0 });
+});
+
+test('passes the error response to the error handlers', async () => {
+    const statuses: (number | undefined)[] = [];
+    const errorHandler: FileDownloadOptions['errorHandler'] = async ({ response }) => {
+        statuses.push(response?.status);
+    };
+
+    await downloadStatuses('500,403', { errorHandler, failedRequestHandler: errorHandler });
+
+    expect(statuses).toEqual([500, 403]);
+});
+
+test.each(httpClients)('closes the connections of rejected downloads (%s)', async (_name, httpClient) => {
+    const crawler = new FileDownload({
+        maxRequestRetries: 0,
+        httpClient: httpClient(),
+        requestHandler: async () => {},
+    });
+
+    const stats = await crawler.run(Array.from({ length: 20 }, (_, i) => `${url}/endless-error?${i}`));
+
+    expect(stats.requestsFailed).toBe(20);
+    await vi.waitFor(() => expect(openEndlessErrors).toBe(0), 5_000);
 });
 
 test('crawler waits for the stream to be consumed', async () => {
@@ -299,11 +393,6 @@ test('a failed request stops its download', async () => {
     expect(Date.now() - start).toBeLessThan(10_000);
 });
 
-const httpClients = [
-    ['fetch', () => new FetchHttpClient()],
-    ['the default client', () => undefined],
-] as const;
-
 test.each(httpClients)(
     'a failed request does not wait for its unread body (%s)',
     async (_name, httpClient) => {
@@ -340,3 +429,17 @@ test.each(httpClients)(
     },
     10_000,
 );
+
+test('a failed request with a locked but unread body does not crash the crawler', async () => {
+    const crawler = new FileDownload({
+        maxRequestRetries: 0,
+        requestHandler: async ({ response }) => {
+            response.body!.getReader();
+            throw new Error('gave up before reading');
+        },
+    });
+
+    const stats = await crawler.run([new URL('/file?size=1024&seed=555', url).toString()]);
+
+    expect(stats.requestsFailed).toBe(1);
+});
