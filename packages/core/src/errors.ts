@@ -12,6 +12,13 @@ export class NonRetryableError extends Error {}
 export class CriticalError extends NonRetryableError {}
 
 /**
+ * Thrown by a `ThrottlingRequestManager` that refuses a request for a new domain because it already throttles
+ * `maxThrottledDomains` of them. No retry can fix that, so a crawler that runs into it stops gracefully instead of
+ * failing every later request that discovers a new domain.
+ */
+export class ThrottledDomainLimitError extends NonRetryableError {}
+
+/**
  * A schema validation issue, structurally compatible with `StandardSchemaV1.Issue`. Declared here so that
  * error types do not have to depend on `@standard-schema/spec`.
  */

@@ -1031,6 +1031,10 @@ export interface SystemInfo {
 }
 
 // @public
+export class ThrottledDomainLimitError extends NonRetryableError {
+}
+
+// @public
 export function useState<State extends Dictionary = Dictionary>(name?: string, defaultValue?: State, options?: UseStateOptions): Promise<State>;
 
 // @public (undocumented)

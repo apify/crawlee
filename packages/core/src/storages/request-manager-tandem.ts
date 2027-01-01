@@ -1,5 +1,6 @@
 import type { AbortableOptions, Dictionary } from '@crawlee/types';
 
+import { ThrottledDomainLimitError } from '../errors.js';
 import type { CrawleeLogger } from '../log.js';
 import type { Request, Source } from '../request.js';
 import { serviceLocator } from '../service-locator.js';
@@ -78,6 +79,7 @@ export class RequestManagerTandem implements IRequestManager {
      *
      * @returns `true` if a request was successfully transferred (or there was nothing to transfer), and `false` if a
      *  transfer was attempted but failed - in which case the caller should not fetch from the manager this round.
+     * @throws {@apilink ThrottledDomainLimitError} if the manager refused the request because of its domain limit.
      */
     async #transferNextRequestToQueue(options?: AbortableOptions): Promise<boolean> {
         const request = await this.#requestLoader.fetchNextRequest(options);
@@ -97,6 +99,12 @@ export class RequestManagerTandem implements IRequestManager {
                 'Adding request from the RequestLoader to the RequestManager failed, the request has been dropped.',
                 { url: request.url, uniqueKey: request.uniqueKey },
             );
+
+            // Every other new domain would be refused as well, so let the caller stop instead of draining the loader.
+            if (error instanceof ThrottledDomainLimitError) {
+                throw error;
+            }
+
             return false;
         } finally {
             // Mark it as handled so that the request doesn't get stuck in the `inProgress` state in the loader.

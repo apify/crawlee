@@ -40,6 +40,7 @@ import {
     ServiceLocator,
     serviceLocator,
     SessionError,
+    ThrottledDomainLimitError,
     validators,
     withDirectStorageAccess,
 } from '@crawlee/core';
@@ -1273,7 +1274,18 @@ export class BasicCrawler<
                     const source = this.requestManager;
                     if (!source) throw new Error('Request provider is not initialized!');
 
-                    const request = await this.#resolveRequest();
+                    let request: CrawlingRequest | null;
+                    try {
+                        request = await this.#resolveRequest();
+                    } catch (error) {
+                        // A tandem hit the limit while transferring a request from its loader.
+                        if (error instanceof ThrottledDomainLimitError) {
+                            this.#stopIfOverThrottledDomainLimit(error);
+                            return;
+                        }
+                        throw error;
+                    }
+
                     if (!request) {
                         return;
                     }
@@ -1914,6 +1926,22 @@ export class BasicCrawler<
                 return stats;
             }),
         );
+    }
+
+    /**
+     * Going over `maxThrottledDomains` is a misconfiguration: every later request that discovers a new domain would
+     * fail the same way. Stops the run gracefully instead, letting the requests in progress finish.
+     */
+    #stopIfOverThrottledDomainLimit(error: unknown): void {
+        const run = this.#liveRun;
+
+        if (!(error instanceof ThrottledDomainLimitError) || !run || run.stopRequested) {
+            return;
+        }
+
+        // The error itself is logged where the request is dropped or failed.
+        this.log.error('Went over `maxThrottledDomains`. The crawl will stop once the requests in progress finish.');
+        run.stop('The crawler is stopping because it went over `maxThrottledDomains`.');
     }
 
     /**
@@ -2974,6 +3002,8 @@ export class BasicCrawler<
         if (error instanceof CriticalError) {
             throw error;
         }
+
+        this.#stopIfOverThrottledDomainLimit(error);
 
         const shouldRetryRequest = this.#canRequestBeRetried(request, error);
 
