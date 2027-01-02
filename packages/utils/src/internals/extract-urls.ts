@@ -85,7 +85,7 @@ export interface ExtractUrlsOptions {
  */
 export function extractUrls(options: ExtractUrlsOptions): string[] {
     const { string, urlRegExp } = parseArgument(options, extractUrlsOptionsSchema);
-    const lines = string.split('\n');
+    const lines = string.split(/\r?\n/);
     const result: string[] = [];
 
     for (const line of lines) {

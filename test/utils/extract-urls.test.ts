@@ -140,6 +140,15 @@ describe('extractUrls()', () => {
         expect(extractUrls({ string, urlRegExp: URL_WITH_COMMAS_REGEX })).toEqual(array);
     });
 
+    test.each([
+        ['LF', '\n'],
+        ['CRLF', '\r\n'],
+    ])('matches an end-of-line anchor in a list with %s line endings', (_name, lineEnding) => {
+        const array = ['https://example.com/first', 'https://example.com/second', 'https://example.com/last'];
+        const string = array.join(lineEnding) + lineEnding;
+        expect(extractUrls({ string, urlRegExp: /^https:\/\/example\.com\/\w+$/gi })).toEqual(array);
+    });
+
     test('does not add a trailing question mark to a URL without a path', () => {
         const string = 'Have you seen https://example.com? It is great.';
         expect(extractUrls({ string })).toEqual(['https://example.com']);
