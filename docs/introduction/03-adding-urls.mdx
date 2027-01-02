@@ -118,6 +118,33 @@ When you run the code, you will see the crawler  log the **title** of the first 
 
 Skipping of duplicate URLs is critical, because visiting the same page multiple times would lead to duplicate results. This is automatically handled by the `RequestQueue` which deduplicates requests using their `uniqueKey`. This `uniqueKey` is automatically generated from the request's URL by lowercasing the URL, lexically ordering query parameters, removing fragments and a few other tweaks that ensure the queue only includes unique URLs.
 
+### Revisiting a category page
+
+Suppose you want to check a category for new products once a day. Use a named queue so it remembers the product URLs across runs. Give only the category request a new `uniqueKey` each day:
+
+```ts
+import { CheerioCrawler, RequestQueue } from 'crawlee';
+
+const requestQueue = await RequestQueue.open({ name: 'catalog' });
+const url = 'https://example.com/catalog';
+const day = new Date().toISOString().slice(0, 10);
+
+const crawler = new CheerioCrawler({
+    requestQueue,
+    async requestHandler({ request, enqueueLinks, $ }) {
+        if (request.label === 'CATEGORY') {
+            await enqueueLinks({ selector: 'a.product' });
+            return;
+        }
+        console.log(request.url, $('h1').text());
+    },
+});
+
+await crawler.run([{ url, label: 'CATEGORY', uniqueKey: `${url}:${day}` }]);
+```
+
+The category key changes at midnight UTC. Product requests keep their URL-based keys, so the queue skips previously handled products. This controls which requests you enqueue when you run the script. It does not schedule the script or expire old entries.
+
 ## Advanced filtering arguments
 
 While the defaults for `enqueueLinks` can be often exactly what you need, it also gives you fine-grained control over which URLs should be enqueued. One way we already mentioned above. It is using the <ApiLink to="core/enum/EnqueueStrategy">`EnqueueStrategy`</ApiLink>. You can use the <ApiLink to="core/enum/EnqueueStrategy#All">`All`</ApiLink> strategy if you want to follow every single link, regardless of its domain, or you can enqueue links that target the same domain name with the <ApiLink to="core/enum/EnqueueStrategy#SameDomain">`SameDomain`</ApiLink> strategy.
