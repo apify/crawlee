@@ -355,8 +355,8 @@ importers:
         specifier: ^9.1.7
         version: 9.1.7
       iconv-lite:
-        specifier: ^0.7.4
-        version: 0.7.4
+        specifier: ^1.0.0
+        version: 1.1.0
       lerna:
         specifier: ^10.1.3
         version: 10.1.3(@swc/core@1.16.32)(@types/node@26.6.12)(supports-color@8.1.1)(typescript@7.1.2)
@@ -825,8 +825,8 @@ importers:
         specifier: ^6.0.1
         version: 6.0.1
       iconv-lite:
-        specifier: ^0.7.4
-        version: 0.7.4
+        specifier: ^1.0.0
+        version: 1.1.0
       mime-types:
         specifier: ^3.0.2
         version: 3.0.2
@@ -8273,6 +8273,10 @@ packages:
   iconv-lite@0.7.4:
     resolution: {integrity: sha512-JIWRI772uq3lLY2dGXobofJrNapseScFiTWtnDpC4PP+QnoFjP6AFx0xgTofV5NWnK8U3ZxapTj7HV6jOumurA==}
     engines: {node: '>=0.10.0'}
+
+  iconv-lite@1.1.0:
+    resolution: {integrity: sha512-HCqqdKMAEvEAuqJlIZumBnJpQrwbcp3i9c0CkyZ7O+o8JZtgcAUKaKQ9/JpCNF/IMrxPPiESDA0WIzRVxfDnqg==}
+    engines: {node: '>=20'}
 
   icss-utils@5.1.0:
     resolution: {integrity: sha512-soFhflCVWLfRNOPU3iv5Z9VUdT44xFRbzjLsEzSr5AQmgqPMTHdU3PMT1Cf1ssx8fLNJDA1juftYl+PUcv3MqA==}
@@ -21139,6 +21143,8 @@ snapshots:
   iconv-lite@0.7.4:
     dependencies:
       safer-buffer: 2.1.2
+
+  iconv-lite@1.1.0: {}
 
   icss-utils@5.1.0(postcss@8.5.35):
     dependencies:
