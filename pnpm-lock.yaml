@@ -1070,8 +1070,8 @@ importers:
         specifier: ^2.9.1
         version: 2.9.1
       whatwg-mimetype:
-        specifier: ^5.0.0
-        version: 5.0.0
+        specifier: ^7.0.0
+        version: 7.0.1
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -12281,9 +12281,9 @@ packages:
     resolution: {integrity: sha512-QaKxh0eNIi2mE9p2vEdzfagOKHCcj1pJ56EEHGQOVxp8r9/iszLUUV7v89x9O1p/T+NlTM5W7jW6+cz4Fq1YVg==}
     engines: {node: '>=18'}
 
-  whatwg-mimetype@5.0.0:
-    resolution: {integrity: sha512-sXcNcHOC51uPGF0P/D4NVtrkjSU2fNsm9iog4ZvZJsL3rjoDAzXZhkm2MWt1y+PUdggKAYVoMAIYcs78wJ51Cw==}
-    engines: {node: '>=20'}
+  whatwg-mimetype@7.0.1:
+    resolution: {integrity: sha512-IoRAwzkz3vNUQBQzZwNAOv6siEK4XXiUV/FMkhvocvJtbBvsTqO6QpkqD3E4mgG7baDQP5XM3FOySethVT8lzA==}
+    engines: {node: ^22.18.0 || >=24.0.0}
 
   whatwg-url@5.0.0:
     resolution: {integrity: sha512-saE57nupxk6v3HY35+jzBwYa0rKSy0XR8JSxZPwgLr7ys0IBzhGviA1/TUGJLmSVqs8pb9AnvICXEuOHLprYTw==}
@@ -25950,7 +25950,7 @@ snapshots:
 
   whatwg-mimetype@4.0.0: {}
 
-  whatwg-mimetype@5.0.0: {}
+  whatwg-mimetype@7.0.1: {}
 
   whatwg-url@5.0.0:
     dependencies:
