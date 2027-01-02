@@ -1,11 +1,15 @@
 ---
 id: aws-cheerio
-title: Cheerio on AWS Lambda
+title: Deploy on AWS Lambda
 ---
+
+Use a ZIP archive for a Cheerio crawler that fetches HTML over HTTP. Use a container image for a Playwright crawler that needs Chromium to render pages.
+
+## Cheerio with a ZIP archive
 
 Locally, we can conveniently create a Crawlee project with `npx crawlee create`. In order to run this project on AWS Lambda, however, we need to do a few tweaks.
 
-## Updating the code
+### Updating the code
 
 Whenever we instantiate a new crawler, we have to pass a unique `Configuration` instance to it. By default, all the Crawlee crawler instances share the same storage - this can be convenient, but would also cause “statefulness” of our Lambda, which would lead to hard-to-debug problems.
 
@@ -89,7 +93,7 @@ export const handler = async (event, context) => {
 };
 ```
 
-## Deploying the project
+### Deploying the project
 
 Now it’s time to deploy our script on AWS!
 
@@ -124,3 +128,68 @@ The memory size can greatly affect the execution speed of your Lambda.
 See the [official documentation](https://docs.aws.amazon.com/lambda/latest/operatorguide/computing-power.html) to see how the performance and cost scale with more memory.
 
 :::
+
+## Playwright with a container image
+
+The AWS Lambda Node.js base image includes the Lambda runtime and a local emulator. Bundle Chromium in the image with `@sparticuz/chromium`, which extracts the browser to `/tmp` at runtime. Lambda requires the rest of the filesystem to be read-only.
+
+In a new directory, create the package and install the dependencies. The Playwright and `@sparticuz/chromium` versions below both target Chromium 158. When upgrading, check the [Playwright release notes](https://playwright.dev/docs/release-notes) and keep the Chromium major versions aligned.
+
+```bash
+npm init -y
+npm install crawlee playwright@1.66.1 @sparticuz/chromium@158.0.1
+```
+
+Create `index.mjs`. The handler creates a fresh crawler and uses in-memory storage for each invocation.
+
+```javascript title="index.mjs"
+import chromium from '@sparticuz/chromium';
+import { Configuration, PlaywrightCrawler } from 'crawlee';
+
+export async function handler() {
+    const crawler = new PlaywrightCrawler({
+        maxConcurrency: 1,
+        launchContext: {
+            launchOptions: {
+                args: chromium.args,
+                executablePath: await chromium.executablePath(),
+                headless: true,
+            },
+        },
+        async requestHandler({ page, pushData }) {
+            await pushData({ title: await page.title() });
+        },
+    }, new Configuration({ persistStorage: false }));
+
+    await crawler.run(['https://example.com']);
+    const { items } = await crawler.getData();
+    return items;
+}
+```
+
+Create `Dockerfile` alongside the handler and lockfile.
+
+```dockerfile title="Dockerfile"
+FROM public.ecr.aws/lambda/nodejs:22
+COPY package.json package-lock.json ${LAMBDA_TASK_ROOT}/
+RUN npm ci --omit=dev
+COPY index.mjs ${LAMBDA_TASK_ROOT}/
+CMD ["index.handler"]
+```
+
+Build the image for Lambda's `x86_64` architecture and start the local emulator.
+
+```bash
+docker buildx build --platform linux/amd64 --provenance=false --load -t crawlee-lambda .
+docker run --rm --platform linux/amd64 --read-only --tmpfs /tmp:exec -p 127.0.0.1:9000:8080 crawlee-lambda
+```
+
+From another terminal, invoke the handler. The response should contain the title `Example Domain`.
+
+```bash
+curl -X POST http://localhost:9000/2015-03-31/functions/function/invocations -d '{}'
+```
+
+Follow the [AWS container deployment guide](https://docs.aws.amazon.com/lambda/latest/dg/nodejs-image.html#nodejs-image-instructions) to push the image to Amazon ECR and create an `x86_64` Lambda function from it. Start with at least 1024 MB of memory and set the timeout based on the crawler's measured run time.
+
+For an existing function that deploys as a ZIP archive, see [Browsers on AWS Lambda with a Lambda layer](./aws-browsers.md).

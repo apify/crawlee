@@ -3,6 +3,8 @@ id: aws-browsers
 title: Browsers on AWS Lambda
 ---
 
+This page covers ZIP deployments that use a Lambda layer for Chromium. For new browser deployments, see [Playwright with a container image](./aws-cheerio.md#playwright-with-a-container-image).
+
 Running browser-enabled Crawlee crawlers in AWS Lambda is a bit complicated - but not too much. The main problem is that we have to upload not only our code and the dependencies, but also the **browser binaries**.
 
 ## Managing browser binaries

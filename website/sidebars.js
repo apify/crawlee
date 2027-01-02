@@ -78,12 +78,9 @@ module.exports = {
                     label: 'Deploy on Apify',
                 },
                 {
-                    type: 'category',
+                    type: 'doc',
                     label: 'Deploy on AWS',
-                    items: [
-                        'deployment/aws-cheerio',
-                        'deployment/aws-browsers',
-                    ],
+                    id: 'deployment/aws-cheerio',
                 },
                 {
                     type: 'category',
