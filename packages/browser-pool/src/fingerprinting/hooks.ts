@@ -10,6 +10,8 @@ import { PuppeteerPlugin } from '../puppeteer/puppeteer-plugin.js';
 import type { FingerprintGeneratorOptions } from './types.js';
 import { getGeneratorDefaultOptions } from './utils.js';
 
+const PROFILE_OPTIONS = ['browsers', 'browserListQuery', 'operatingSystems', 'devices', 'screen'] as const;
+
 function applySessionHints(
     base: FingerprintGeneratorOptions,
     fingerprint?: SessionFingerprint,
@@ -32,6 +34,9 @@ export function createFingerprintPreLaunchHook(browserPool: BrowserPool<any, any
         fingerprintCache,
         fingerprintOptions: { fingerprintGeneratorOptions },
     } = browserPool;
+    // A session's hints describe one whole profile, so options that pick any part of it replace all of them:
+    // with only the browser taken from the options, a mobile hint would still make the fingerprint mobile.
+    const useSessionHints = !PROFILE_OPTIONS.some((key) => fingerprintGeneratorOptions?.[key]);
 
     return (_pageId: string, launchContext: LaunchContext) => {
         // Remote browsers may have their own fingerprinting — skip local fingerprint injection
@@ -48,7 +53,7 @@ export function createFingerprintPreLaunchHook(browserPool: BrowserPool<any, any
             fingerprint = fingerprintCache.get(cacheKey)!;
         } else {
             const baseOptions = fingerprintGeneratorOptions || getGeneratorDefaultOptions(launchContext);
-            const finalOptions = applySessionHints(baseOptions, session?.fingerprint);
+            const finalOptions = useSessionHints ? applySessionHints(baseOptions, session?.fingerprint) : baseOptions;
             fingerprint = fingerprintGenerator!.getFingerprint(finalOptions);
             if (cacheKey) fingerprintCache?.set(cacheKey, fingerprint);
         }
