@@ -1349,6 +1349,9 @@ export class BasicCrawler<
                                 'and all requests that were in progress at that time have now finished. ' +
                                 `In total, the crawler processed ${this.#handledRequestsCount} requests and will shut down.`,
                         );
+                        this.#liveRun?.setFinishReason(
+                            `Reached the maxRequestsPerCrawl limit of ${this.#maxRequestsPerCrawl}.`,
+                        );
                         return true;
                     }
 
@@ -1356,6 +1359,7 @@ export class BasicCrawler<
                         this.log.info(
                             'The crawler has finished all the remaining ongoing requests and will shut down now.',
                         );
+                        this.#run.setFinishReason(this.#run.stopReason!);
                         return true;
                     }
 
@@ -1378,6 +1382,10 @@ export class BasicCrawler<
                             ? "Crawler's custom isFinishedFunction() returned true, the crawler will shut down."
                             : 'All requests from the queue have been processed, the crawler will shut down.';
                         this.log.info(reason);
+
+                        if (isFinishedFunction) {
+                            this.#liveRun?.setFinishReason('The custom isFinishedFunction() returned true.');
+                        }
                     }
 
                     return isFinished;
@@ -1834,9 +1842,16 @@ export class BasicCrawler<
                 eventManager.on(EventType.ABORTING, boundPauseOnMigration);
 
                 let stats = {} as FinalStatistics;
+                let outcome = 'Finished!';
 
                 try {
                     await run.dispatchRequests();
+                } catch (error) {
+                    outcome = 'Failed!';
+                    // Browser errors carry a multi-line call log, which does not belong in a status message.
+                    const [summary] = (error instanceof Error ? error.message : String(error)).split('\n');
+                    run.setFinishReason(summary);
+                    throw error;
                 } finally {
                     await this.statistics.stopCapturing();
                     await this.teardown();
@@ -1900,7 +1915,7 @@ export class BasicCrawler<
 
                     periodicLogger.stop();
                     this.setStatusMessage(
-                        `Finished! Total ${this.statistics.state.requestsSucceeded + this.statistics.state.requestsFailed} requests: ${
+                        `${[outcome, run.finishReason].filter(Boolean).join(' ')} Total ${this.statistics.state.requestsSucceeded + this.statistics.state.requestsFailed} requests: ${
                             this.statistics.state.requestsSucceeded
                         } succeeded, ${this.statistics.state.requestsFailed} failed.`,
                         { isStatusMessageTerminal: true, level: 'INFO' },

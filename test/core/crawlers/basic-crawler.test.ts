@@ -193,6 +193,102 @@ describe('BasicCrawler', () => {
         }
     });
 
+    describe('terminal status message', () => {
+        const urls = [1, 2, 3].map((i) => `https://example.com/${i}`);
+
+        async function getTerminalMessage(run: () => Promise<unknown>) {
+            const events = serviceLocator.getEventManager();
+            const messages: string[] = [];
+            const listener = (data: any) => {
+                if (data.isStatusMessageTerminal) messages.push(data.message);
+            };
+            events.on(EventType.STATUS_MESSAGE, listener);
+
+            try {
+                await run();
+            } finally {
+                events.off(EventType.STATUS_MESSAGE, listener);
+            }
+
+            expect(messages).toHaveLength(1);
+            return messages[0];
+        }
+
+        test('has no reason when all requests were processed', async () => {
+            const crawler = new BasicCrawler({ requestHandler: () => {} });
+
+            expect(await getTerminalMessage(async () => crawler.run(urls))).toBe(
+                'Finished! Total 3 requests: 3 succeeded, 0 failed.',
+            );
+        });
+
+        test('mentions the maxRequestsPerCrawl limit', async () => {
+            const crawler = new BasicCrawler({
+                maxRequestsPerCrawl: 1,
+                maxConcurrency: 1,
+                requestHandler: () => {},
+            });
+
+            expect(await getTerminalMessage(async () => crawler.run(urls))).toBe(
+                'Finished! Reached the maxRequestsPerCrawl limit of 1. Total 1 requests: 1 succeeded, 0 failed.',
+            );
+        });
+
+        test.each([
+            [undefined, 'The crawler has been gracefully stopped.'],
+            ['Found what we needed.', 'Found what we needed.'],
+        ])('mentions the stop() reason (%s)', async (reason, expected) => {
+            const crawler = new BasicCrawler({
+                maxConcurrency: 1,
+                requestHandler: () => {
+                    crawler.stop(reason);
+                },
+            });
+
+            expect(await getTerminalMessage(async () => crawler.run(urls))).toBe(
+                `Finished! ${expected} Total 1 requests: 1 succeeded, 0 failed.`,
+            );
+        });
+
+        test('mentions a custom isFinishedFunction', async () => {
+            const crawler = new BasicCrawler({
+                requestHandler: () => {},
+                taskLoopOptions: { isFinishedFunction: async () => true },
+            });
+
+            expect(await getTerminalMessage(async () => crawler.run(urls))).toBe(
+                'Finished! The custom isFinishedFunction() returned true. Total 3 requests: 3 succeeded, 0 failed.',
+            );
+        });
+
+        test('mentions the first line of the error that ended the crawl', async () => {
+            const crawler = new BasicCrawler({
+                maxConcurrency: 1,
+                requestHandler: () => {
+                    throw new CriticalError('Out of credits.\nCall log: ...');
+                },
+            });
+
+            const message = await getTerminalMessage(async () =>
+                expect(crawler.run(urls)).rejects.toThrow('Out of credits.'),
+            );
+
+            expect(message).toMatch(/^Failed! Out of credits\. Total \d requests: 0 succeeded, \d failed\.$/);
+        });
+
+        test('does not carry the reason over to the next run', async () => {
+            const crawler = new BasicCrawler({
+                maxConcurrency: 1,
+                requestHandler: ({ request }) => {
+                    if (request.url === urls[0]) crawler.stop();
+                },
+            });
+
+            expect(await getTerminalMessage(async () => crawler.run(urls))).toContain('gracefully stopped');
+            expect(await getTerminalMessage(async () => crawler.run())).toMatch(/^Finished! Total/);
+        });
+    });
+
     test('should run in parallel thru all the requests', async () => {
         const sources = [...Array(500).keys()].map((index) => ({ url: `https://example.com/${index}` }));
         const sourcesCopy = JSON.parse(JSON.stringify(sources));
