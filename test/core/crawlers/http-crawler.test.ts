@@ -1,3 +1,4 @@
+import { getEventListeners } from 'node:events';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Readable } from 'node:stream';
@@ -16,6 +17,7 @@ import {
 } from '@crawlee/http';
 import type { CustomFetchOptions } from '@crawlee/http-client';
 import { FetchHttpClient, ResponseWithUrl } from '@crawlee/http-client';
+import { ImpitHttpClient } from '@crawlee/impit-client';
 import type { ProxyInfo, SendRequestOptions } from '@crawlee/types';
 import { sleep } from '@crawlee/utils';
 import iconv from 'iconv-lite';
@@ -915,6 +917,23 @@ test('works with a custom HttpClient', async () => {
 
     expect(results[0].includes('Schmexample Domain')).toBeTruthy();
     expect(results[1].includes('Schmexample Domain')).toBeTruthy();
+});
+
+test('releases abort listeners after successfully crawling a page with impit', async () => {
+    const httpClient = new ImpitHttpClient();
+    const sendRequest = vi.spyOn(httpClient, 'sendRequest');
+    const crawler = new HttpCrawler({
+        httpClient,
+        maxRequestRetries: 0,
+        requestHandler: async () => {},
+    });
+
+    const stats = await crawler.run([`${url}/hello.html`, `${url}/redirectAndCookies`]);
+
+    expect(stats).toMatchObject({ requestsFailed: 0, requestsSucceeded: 2 });
+    expect(sendRequest.mock.calls.map(([, options]) => getEventListeners(options!.signal!, 'abort').length)).toEqual([
+        0, 0,
+    ]);
 });
 
 describe('stops the download of a body that is never read', () => {

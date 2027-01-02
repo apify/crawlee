@@ -1,3 +1,5 @@
+import { getEventListeners } from 'node:events';
+
 import { serviceLocator } from '@crawlee/core';
 import { ImpitHttpClient } from '@crawlee/impit-client';
 import type { CrawleeLogger, ISession } from '@crawlee/types';
@@ -54,12 +56,13 @@ describe('ImpitHttpClient', () => {
         const httpClient = new ImpitHttpClient();
         const { signal } = new AbortController();
 
-        await httpClient.sendRequest(new Request('http://example.com'), { signal });
+        const response = await httpClient.sendRequest(new Request('http://example.com'), { signal });
 
         const { fetch } = vi.mocked(Impit).mock.instances[0];
         const [, init] = vi.mocked(fetch).mock.calls[0];
-        expect(init).toMatchObject({ signal });
+        expect(init?.signal).toBeInstanceOf(AbortSignal);
         expect(init?.timeout).toBeNull();
+        await expect(response.text()).resolves.toBe('ok');
     });
 
     test('cancels the download when the abort signal fires after the response headers', async () => {
@@ -77,10 +80,54 @@ describe('ImpitHttpClient', () => {
             signal: controller.signal,
         });
         const reading = response.text();
-        controller.abort();
+        const reason = new Error('aborted');
+        controller.abort(reason);
 
-        await expect(reading).rejects.toThrow();
-        await vi.waitFor(() => expect(cancel).toHaveBeenCalled());
+        const { fetch } = vi.mocked(Impit).mock.instances[0];
+        const [, init] = vi.mocked(fetch).mock.calls[0];
+        expect(init?.signal?.reason).toBe(reason);
+        await expect(reading).rejects.toBe(reason);
+        await vi.waitFor(() => {
+            expect(cancel).toHaveBeenCalled();
+            expect(getEventListeners(controller.signal, 'abort')).toHaveLength(0);
+        });
+    });
+
+    test('releases the abort listener when fetching the headers fails', async () => {
+        const error = new Error('network error');
+        vi.mocked(Impit).mockImplementationOnce(
+            class {
+                fetch = vi.fn(async () => {
+                    throw error;
+                });
+            } as any,
+        );
+        const httpClient = new ImpitHttpClient();
+        const { signal } = new AbortController();
+
+        await expect(httpClient.sendRequest(new Request('http://example.com'), { signal })).rejects.toBe(error);
+        expect(getEventListeners(signal, 'abort')).toHaveLength(0);
+    });
+
+    test('releases the abort listener when the body stream errors', async () => {
+        const error = new Error('stream error');
+        const body = new ReadableStream({
+            pull: () => {
+                throw error;
+            },
+        });
+        vi.mocked(Impit).mockImplementationOnce(
+            class {
+                fetch = vi.fn(async () => new Response(body));
+            } as any,
+        );
+        const httpClient = new ImpitHttpClient();
+        const { signal } = new AbortController();
+
+        const response = await httpClient.sendRequest(new Request('http://example.com'), { signal });
+
+        await expect(response.text()).rejects.toBe(error);
+        await vi.waitFor(() => expect(getEventListeners(signal, 'abort')).toHaveLength(0));
     });
 
     test('keeps the impit default timeout when there is no abort signal', async () => {
