@@ -1818,7 +1818,11 @@ export class BasicCrawler<
                 const periodicLogger = this.#getPeriodicLogger();
                 this.setStatusMessage('Starting the crawler.', { level: 'INFO' });
 
+                const ignoreRepeatedSigint = () => {};
                 const sigintHandler = async () => {
+                    // `npm start` delivers one Ctrl+C twice, ms apart; the copy must not hit Node's default handler.
+                    process.on('SIGINT', ignoreRepeatedSigint);
+                    setTimeout(() => process.off('SIGINT', ignoreRepeatedSigint), 50).unref();
                     this.log.warning(
                         'Pausing... Press CTRL+C again to force exit. To resume, do: CRAWLEE_PURGE_ON_START=0 npm start',
                     );
@@ -1842,6 +1846,7 @@ export class BasicCrawler<
                     await this.teardown();
 
                     process.off('SIGINT', sigintHandler);
+                    process.off('SIGINT', ignoreRepeatedSigint);
                     eventManager.off(EventType.MIGRATING, boundPauseOnMigration);
                     eventManager.off(EventType.ABORTING, boundPauseOnMigration);
 
