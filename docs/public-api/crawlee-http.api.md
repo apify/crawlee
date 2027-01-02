@@ -30,7 +30,7 @@ import { RouteSchemas } from '@crawlee/basic';
 import { RoutesFromSchemas } from '@crawlee/basic';
 
 // Not exported by the entry point; reachable only as a referenced type.
-// @public (undocumented)
+// @public
 interface CrawlingContextWithResponse<UserData extends Dictionary = any> extends CrawlingContext<UserData> {
     request: LoadedRequest<CrawlingRequest<UserData>>;
     response: Response;
@@ -39,38 +39,37 @@ interface CrawlingContextWithResponse<UserData extends Dictionary = any> extends
 // @public
 export function createFileRouter<Context extends FileDownloadCrawlingContext = FileDownloadCrawlingContext, Routes extends Record<keyof Routes, Dictionary> = Record<string, GetUserDataFromRequest<Context['request']>>>(routes?: RouterRoutes<Context, Routes>): RouterHandler<Context, Routes>;
 
-// @public (undocumented)
+// @public
 export function createFileRouter<Context extends FileDownloadCrawlingContext = FileDownloadCrawlingContext, UserData extends Dictionary = GetUserDataFromRequest<Context['request']>>(routes?: RouterRoutes<Context, Record<string, UserData>>): RouterHandler<Context, Record<string, UserData>>;
 
-// @public (undocumented)
+// @public
 export function createFileRouter<Context extends FileDownloadCrawlingContext = FileDownloadCrawlingContext, const Schemas extends RouteSchemas = RouteSchemas>(schemas: Schemas): RouterHandler<Context, RoutesFromSchemas<Schemas>>;
 
 // @public
 export function createHttpRouter<Context extends HttpCrawlingContext = HttpCrawlingContext, Routes extends Record<keyof Routes, Dictionary> = Record<string, GetUserDataFromRequest<Context['request']>>>(routes?: RouterRoutes<Context, Routes>): RouterHandler<Context, Routes>;
 
-// @public (undocumented)
+// @public
 export function createHttpRouter<Context extends HttpCrawlingContext = HttpCrawlingContext, UserData extends Dictionary = GetUserDataFromRequest<Context['request']>>(routes?: RouterRoutes<Context, Record<string, UserData>>): RouterHandler<Context, Record<string, UserData>>;
 
-// @public (undocumented)
+// @public
 export function createHttpRouter<Context extends HttpCrawlingContext = HttpCrawlingContext, const Schemas extends RouteSchemas = RouteSchemas>(schemas: Schemas): RouterHandler<Context, RoutesFromSchemas<Schemas>>;
 
 // @public
 export class DOMCrawler<Parsed extends DOMParseResult = DOMParseResult, Selection extends ArrayLike<unknown> = ArrayLike<unknown>, Single = unknown, ContextExtension = Dictionary<never>, ExtendedContext extends DOMCrawlingContext<Parsed, Selection, Single> = DOMCrawlingContext<Parsed, Selection, Single> & ContextExtension, Routes extends Record<keyof Routes, Dictionary> = Record<string, GetUserDataFromRequest<DOMCrawlingContext<Parsed, Selection, Single>['request']>>, StatisticStateExtension extends object = {}> extends HttpCrawler<DOMCrawlingContext<Parsed, Selection, Single>, ContextExtension, ExtendedContext, Routes, StatisticStateExtension> {
     constructor(options: DOMCrawlerOptions<Parsed, Selection, Single, ContextExtension, ExtendedContext, Routes, StatisticStateExtension>);
-    // (undocumented)
     protected buildContextPipeline(): ContextPipeline<CrawlingContext, DOMCrawlingContext<Parsed, Selection, Single>>;
 }
 
-// @public (undocumented)
+// @public
 export interface DOMCrawlerOptions<Parsed extends DOMParseResult = DOMParseResult, Selection extends ArrayLike<unknown> = ArrayLike<unknown>, Single = unknown, ContextExtension = Dictionary<never>, ExtendedContext extends DOMCrawlingContext<Parsed, Selection, Single> = DOMCrawlingContext<Parsed, Selection, Single> & ContextExtension, Routes extends Record<keyof Routes, Dictionary> = Record<string, any>, StatisticStateExtension extends object = {}> extends Omit<HttpCrawlerOptions<DOMCrawlingContext<Parsed, Selection, Single>, ContextExtension, ExtendedContext, Routes, StatisticStateExtension>, 'contextPipelineBuilder'> {
     parser: DOMParser_2<Parsed, Selection, Single>;
 }
 
-// @public (undocumented)
+// @public
 export type DOMCrawlingContext<Parsed extends DOMParseResult = DOMParseResult, Selection extends ArrayLike<unknown> = ArrayLike<unknown>, Single = unknown, UserData extends Dictionary = any, // with default to Dictionary we cant use a typed router in untyped crawler
 JSONData extends Dictionary = any> = Omit<InternalHttpCrawlingContext<UserData, JSONData>, keyof DOMCrawlingHelpers> & Parsed & DOMCrawlingHelpers<Selection, Single>;
 
-// @public (undocumented)
+// @public
 export interface DOMCrawlingHelpers<Selection extends ArrayLike<unknown> = ArrayLike<unknown>, Single = unknown> {
     enqueueLinks(options?: EnqueueLinksOptions): Promise<AddRequestsBatchedResult>;
     extractLinks(options?: ExtractLinksOptions): Promise<string[]>;
@@ -85,7 +84,6 @@ interface DOMParser_2<Parsed extends DOMParseResult, Selection extends ArrayLike
     cleanup?(parsed: Parsed): Awaitable<void>;
     extractLinks(parsed: Parsed, selector: string, baseUrl: string): Awaitable<string[]>;
     readonly mutable?: boolean;
-    // (undocumented)
     parse(context: InternalHttpCrawlingContext): Awaitable<Parsed>;
     readonly placeholderMembers: Record<keyof Parsed & string, true>;
     querySelectorAll(parsed: Parsed, selector: string): Awaitable<Selection>;
@@ -96,7 +94,6 @@ export { DOMParser_2 as DOMParser }
 
 // @public
 export interface DOMParseResult {
-    // (undocumented)
     body: string;
 }
 
@@ -105,29 +102,26 @@ export class FileDownload extends BasicCrawler<FileDownloadCrawlingContext> {
     constructor(options?: FileDownloadOptions);
 }
 
-// @public (undocumented)
+// @public
 export interface FileDownloadCrawlingContext<UserData extends Dictionary = any> extends CrawlingContext<UserData> {
-    // (undocumented)
     contentType: {
         type: string;
         encoding: BufferEncoding;
     };
-    // (undocumented)
     request: LoadedRequest<CrawlingRequest<UserData>>;
-    // (undocumented)
     response: Response;
 }
 
-// @public (undocumented)
+// @public
 export type FileDownloadErrorHandler<UserData extends Dictionary = any, // with default to Dictionary we cant use a typed router in untyped crawler
 ContextExtension = Dictionary<never>> = ErrorHandler<CrawlingContext, FileDownloadCrawlingContext<UserData> & ContextExtension>;
 
-// @public (undocumented)
+// @public
 export interface FileDownloadOptions extends Omit<BasicCrawlerOptions<FileDownloadCrawlingContext>, 'contextPipelineBuilder'> {
     ignoreTlsErrors?: boolean;
 }
 
-// @public (undocumented)
+// @public
 export type FileDownloadRequestHandler<UserData extends Dictionary = any> = RequestHandler<FileDownloadCrawlingContext<UserData>>;
 
 // @public
@@ -136,11 +130,10 @@ export const HTTP_OPTIMIZED_CONCURRENCY_SYSTEM_OPTIONS: ConcurrencySystemOptions
 // @public
 export class HttpCrawler<Context extends InternalHttpCrawlingContext<any, any> = InternalHttpCrawlingContext, ContextExtension = Dictionary<never>, ExtendedContext extends Context = Context & ContextExtension, Routes extends Record<keyof Routes, Dictionary> = Record<string, GetUserDataFromRequest<Context['request']>>, StatisticStateExtension extends object = {}> extends BasicCrawler<Context, ContextExtension, ExtendedContext, Routes, StatisticStateExtension> {
     constructor(options?: HttpCrawlerOptions<Context, ContextExtension, ExtendedContext, Routes, StatisticStateExtension> & RequireContextPipeline<InternalHttpCrawlingContext, Context>);
-    // (undocumented)
     protected buildContextPipeline(): ContextPipeline<CrawlingContext, InternalHttpCrawlingContext>;
 }
 
-// @public (undocumented)
+// @public
 export interface HttpCrawlerOptions<Context extends InternalHttpCrawlingContext = InternalHttpCrawlingContext, ContextExtension = Dictionary<never>, ExtendedContext extends Context = Context & ContextExtension, Routes extends Record<keyof Routes, Dictionary> = Record<string, GetUserDataFromRequest<Context['request']>>, StatisticStateExtension extends object = {}> extends BasicCrawlerOptions<Context, ContextExtension, ExtendedContext, Routes, StatisticStateExtension> {
     additionalMimeTypes?: string[];
     forceResponseEncoding?: string;
@@ -152,24 +145,22 @@ export interface HttpCrawlerOptions<Context extends InternalHttpCrawlingContext 
     suggestResponseEncoding?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface HttpCrawlingContext<UserData extends Dictionary = any, JSONData extends JsonValue = any> extends InternalHttpCrawlingContext<UserData, JSONData> {
-    // (undocumented)
     querySelectorAll(selector: string, timeoutMs?: number): Promise<Cheerio<AnyNode>>;
-    // (undocumented)
     querySelectorOne(selector: string, timeoutMs?: number): Promise<Cheerio<AnyNode>>;
 }
 
-// @public (undocumented)
+// @public
 export type HttpErrorHandler<UserData extends Dictionary = any, // with default to Dictionary we cant use a typed router in untyped crawler
 JSONData extends JsonValue = any, // with default to Dictionary we cant use a typed router in untyped crawler
 ContextExtension = Dictionary<never>> = ErrorHandler<CrawlingContext, HttpCrawlingContext<UserData, JSONData> & ContextExtension>;
 
-// @public (undocumented)
+// @public
 export type HttpRequestHandler<UserData extends Dictionary = any, // with default to Dictionary we cant use a typed router in untyped crawler
 JSONData extends JsonValue = any> = RequestHandler<HttpCrawlingContext<UserData, JSONData>>;
 
-// @public (undocumented)
+// @public
 export interface InternalHttpCrawlingContext<UserData extends Dictionary = any, // with default to Dictionary we cant use a typed router in untyped crawler
 JSONData extends JsonValue = any> extends CrawlingContextWithResponse<UserData> {
     body: string | Buffer;
@@ -184,7 +175,7 @@ JSONData extends JsonValue = any> extends CrawlingContextWithResponse<UserData> 
     waitForSelector(selector: string, timeoutMs?: number): Promise<void>;
 }
 
-// @public (undocumented)
+// @public
 export type InternalHttpHook<Context, ContextExtension = {}> = (crawlingContext: Context & ContextExtension) => Awaitable<void | Partial<Context>>;
 
 

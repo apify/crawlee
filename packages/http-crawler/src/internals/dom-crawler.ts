@@ -20,6 +20,9 @@ import { HttpCrawler } from './http-crawler.js';
  * the {@apilink DOMCrawlingContext.parseWithCheerio|`parseWithCheerio`} helper.
  */
 export interface DOMParseResult {
+    /**
+     * The serialized document. It replaces the raw response body as the `body` of the crawling context.
+     */
     body: string;
 }
 
@@ -57,6 +60,13 @@ export interface DOMParser<
      */
     readonly placeholderMembers: Record<keyof Parsed & string, true>;
 
+    /**
+     * Parses the response body, available as `context.body`. The members of the returned object are added to the
+     * crawling context.
+     *
+     * When navigation was skipped, reading `context.body` throws a {@apilink NavigationSkippedError}. Let it propagate:
+     * {@apilink DOMCrawler} handles it.
+     */
     parse(context: InternalHttpCrawlingContext): Awaitable<Parsed>;
 
     /**
@@ -97,6 +107,9 @@ export interface DOMParser<
     cleanup?(parsed: Parsed): Awaitable<void>;
 }
 
+/**
+ * Helpers for working with the parsed DOM, which {@apilink DOMCrawler} adds to the crawling context.
+ */
 export interface DOMCrawlingHelpers<Selection extends ArrayLike<unknown> = ArrayLike<unknown>, Single = unknown> {
     /**
      * Extracts URLs from the parsed DOM, without adding them to the request queue.
@@ -151,6 +164,12 @@ export interface DOMCrawlingHelpers<Selection extends ArrayLike<unknown> = Array
     parseWithCheerio(selector?: string, timeoutMs?: number): Promise<CheerioAPI>;
 }
 
+/**
+ * The crawling context that {@apilink DOMCrawler} passes to the
+ * {@apilink DOMCrawlerOptions.requestHandler|`requestHandler`}. It combines the
+ * {@apilink InternalHttpCrawlingContext}, the members produced by the {@apilink DOMParser}, and the
+ * {@apilink DOMCrawlingHelpers}.
+ */
 export type DOMCrawlingContext<
     Parsed extends DOMParseResult = DOMParseResult,
     Selection extends ArrayLike<unknown> = ArrayLike<unknown>,
@@ -161,6 +180,9 @@ export type DOMCrawlingContext<
     Parsed &
     DOMCrawlingHelpers<Selection, Single>;
 
+/**
+ * Options accepted by the {@apilink DOMCrawler} constructor.
+ */
 export interface DOMCrawlerOptions<
     Parsed extends DOMParseResult = DOMParseResult,
     Selection extends ArrayLike<unknown> = ArrayLike<unknown>,
@@ -243,6 +265,10 @@ export class DOMCrawler<
         this.#parser = parser;
     }
 
+    /**
+     * Extends the {@apilink HttpCrawler} pipeline with two steps: parsing the response with the
+     * {@apilink DOMCrawlerOptions.parser|`parser`}, and adding the {@apilink DOMCrawlingHelpers}.
+     */
     protected override buildContextPipeline(): ContextPipeline<
         CrawlingContext,
         DOMCrawlingContext<Parsed, Selection, Single>

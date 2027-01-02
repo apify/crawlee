@@ -73,12 +73,22 @@ export const HTTP_OPTIMIZED_CONCURRENCY_SYSTEM_OPTIONS: ConcurrencySystemOptions
     },
 };
 
+/**
+ * The type of the {@apilink HttpCrawlerOptions.errorHandler|`errorHandler`} and
+ * {@apilink HttpCrawlerOptions.failedRequestHandler|`failedRequestHandler`} functions of an {@apilink HttpCrawler}.
+ *
+ * The error can be thrown before the response is processed, so the members that {@apilink HttpCrawlingContext} adds may
+ * be missing.
+ */
 export type HttpErrorHandler<
     UserData extends Dictionary = any, // with default to Dictionary we cant use a typed router in untyped crawler
     JSONData extends JsonValue = any, // with default to Dictionary we cant use a typed router in untyped crawler
     ContextExtension = Dictionary<never>,
 > = ErrorHandler<CrawlingContext, HttpCrawlingContext<UserData, JSONData> & ContextExtension>;
 
+/**
+ * Options accepted by the {@apilink HttpCrawler} constructor.
+ */
 export interface HttpCrawlerOptions<
     Context extends InternalHttpCrawlingContext = InternalHttpCrawlingContext,
     ContextExtension = Dictionary<never>,
@@ -187,10 +197,20 @@ export interface HttpCrawlerOptions<
     saveResponseCookies?: boolean;
 }
 
+/**
+ * A function that runs before or after the navigation, passed in
+ * {@apilink HttpCrawlerOptions.preNavigationHooks|`preNavigationHooks`} or
+ * {@apilink HttpCrawlerOptions.postNavigationHooks|`postNavigationHooks`}. The properties of the object it returns, if
+ * any, are merged into the crawling context.
+ */
 export type InternalHttpHook<Context, ContextExtension = {}> = (
     crawlingContext: Context & ContextExtension,
 ) => Awaitable<void | Partial<Context>>;
 
+/**
+ * The crawling context after the navigation, when the response is available but its body has not been read yet. This is
+ * what the {@apilink HttpCrawlerOptions.postNavigationHooks|`postNavigationHooks`} receive.
+ */
 interface CrawlingContextWithResponse<
     UserData extends Dictionary = any, // with default to Dictionary we cant use a typed router in untyped crawler
 > extends CrawlingContext<UserData> {
@@ -205,6 +225,10 @@ interface CrawlingContextWithResponse<
     response: Response;
 }
 
+/**
+ * The base crawling context of {@apilink HttpCrawler} and the crawlers built on top of it, with the response, its body,
+ * and helpers for querying the body.
+ */
 export interface InternalHttpCrawlingContext<
     UserData extends Dictionary = any, // with default to Dictionary we cant use a typed router in untyped crawler
     JSONData extends JsonValue = any, // with default to Dictionary we cant use a typed router in untyped crawler
@@ -278,14 +302,29 @@ export interface InternalHttpCrawlingContext<
     parseWithCheerio(selector?: string, timeoutMs?: number): Promise<CheerioAPI>;
 }
 
+/**
+ * The {@apilink InternalHttpCrawlingContext} with the query helpers typed to return Cheerio objects. This is the
+ * context that {@apilink HttpRequestHandler} functions and the handlers of an
+ * {@apilink createHttpRouter|HTTP router} receive.
+ */
 export interface HttpCrawlingContext<
     UserData extends Dictionary = any,
     JSONData extends JsonValue = any,
 > extends InternalHttpCrawlingContext<UserData, JSONData> {
+    /**
+     * Returns all elements of the response body that match the `selector`, as a Cheerio object. Throws when nothing
+     * matches. The body is already fully downloaded, so `timeoutMs` is ignored.
+     */
     querySelectorAll(selector: string, timeoutMs?: number): Promise<Cheerio<AnyNode>>;
+    /**
+     * Like {@apilink HttpCrawlingContext.querySelectorAll|`querySelectorAll`}, but returns only the first match.
+     */
     querySelectorOne(selector: string, timeoutMs?: number): Promise<Cheerio<AnyNode>>;
 }
 
+/**
+ * The type of the {@apilink HttpCrawlerOptions.requestHandler|`requestHandler`} function of an {@apilink HttpCrawler}.
+ */
 export type HttpRequestHandler<
     UserData extends Dictionary = any, // with default to Dictionary we cant use a typed router in untyped crawler
     JSONData extends JsonValue = any, // with default to Dictionary we cant use a typed router in untyped crawler
@@ -468,6 +507,11 @@ export class HttpCrawler<
         });
     }
 
+    /**
+     * Builds the pipeline that turns the initial crawling context into the one the request handler receives. It runs
+     * the pre-navigation hooks, makes the HTTP request, runs the post-navigation hooks, and then processes the
+     * response. Subclasses can extend it with further steps.
+     */
     protected buildContextPipeline(): ContextPipeline<CrawlingContext, InternalHttpCrawlingContext> {
         // When navigation is skipped, `prepareHttpRequest` has already installed throwing getters for
         // the response-derived members, so the guarded action is bypassed and the context left untouched.
@@ -1019,10 +1063,17 @@ export function createHttpRouter<
     Context extends HttpCrawlingContext = HttpCrawlingContext,
     Routes extends Record<keyof Routes, Dictionary> = Record<string, GetUserDataFromRequest<Context['request']>>,
 >(routes?: RouterRoutes<Context, Routes>): RouterHandler<Context, Routes>;
+/**
+ * Creates a router whose handlers all share one `UserData` type, instead of a separate type for each label.
+ */
 export function createHttpRouter<
     Context extends HttpCrawlingContext = HttpCrawlingContext,
     UserData extends Dictionary = GetUserDataFromRequest<Context['request']>,
 >(routes?: RouterRoutes<Context, Record<string, UserData>>): RouterHandler<Context, Record<string, UserData>>;
+/**
+ * Creates a router from a [Standard Schema](https://standardschema.dev) for each label. The schemas provide the
+ * `request.userData` types, and the `userData` of each request is also validated against them at runtime.
+ */
 export function createHttpRouter<
     Context extends HttpCrawlingContext = HttpCrawlingContext,
     const Schemas extends RouteSchemas = RouteSchemas,
