@@ -416,12 +416,15 @@ export class Dataset<Data extends Dictionary = Dictionary> {
 
             const { stringify } = await import('csv-stringify/sync');
 
-            const value = stringify([
-                keys,
-                ...items.map((item) => {
-                    return keys.map((k) => item[k]);
-                }),
-            ]);
+            const value = stringify(
+                [
+                    keys,
+                    ...items.map((item) => {
+                        return keys.map((k) => item[k]);
+                    }),
+                ],
+                { cast: { boolean: String } },
+            );
             await kvStore.setValue(key, value, { contentType });
             return items;
         }

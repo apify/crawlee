@@ -493,6 +493,15 @@ describe('dataset', () => {
                 const kvData = await KeyValueStore.getValue('TEST-123-123-csv');
                 expect(kvData).toEqual('hello,foo\nworld 1,bar 1\nworld 2,bar 2\nworld 3,bar 3\n');
             });
+            it('should keep false distinct from a missing value', async () => {
+                const dataset = await Dataset.open({ name: Math.random().toString(36) });
+                await dataset.pushData([{ inStock: true }, { inStock: false }, { inStock: null }]);
+                await dataset.exportToCSV('BOOLEANS-csv');
+
+                const kvData = await KeyValueStore.getValue('BOOLEANS-csv');
+                expect(kvData).toEqual('inStock\ntrue\nfalse\n\n');
+            });
+
             it('should export all fields when collectAllKeys is true', async () => {
                 const dataset = await Dataset.open();
                 await dataset.pushData([

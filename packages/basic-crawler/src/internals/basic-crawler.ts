@@ -2421,12 +2421,15 @@ export class BasicCrawler<
 
                 const { stringify } = await import('csv-stringify/sync');
 
-                value = stringify([
-                    keys,
-                    ...items.map((item) => {
-                        return keys.map((k) => item[k]);
-                    }),
-                ]);
+                value = stringify(
+                    [
+                        keys,
+                        ...items.map((item) => {
+                            return keys.map((k) => item[k]);
+                        }),
+                    ],
+                    { cast: { boolean: String } },
+                );
             }
 
             await mkdir(dirname(path), { recursive: true });

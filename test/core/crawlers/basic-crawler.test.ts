@@ -5265,6 +5265,18 @@ describe('BasicCrawler', () => {
             await rm(`${tmpDir}/result.json`);
         });
 
+        test('crawler.exportData writes booleans as true and false in CSV', async () => {
+            const crawler = new BasicCrawler();
+            await crawler.pushData([{ inStock: true }, { inStock: false }]);
+
+            await crawler.exportData(`${tmpDir}/result.csv`);
+
+            const csv = await readFile(`${tmpDir}/result.csv`);
+            expect(csv.toString()).toBe('inStock\ntrue\nfalse\n');
+
+            await rm(`${tmpDir}/result.csv`);
+        });
+
         test('should expose pushData helper', async () => {
             const crawler = new BasicCrawler({
                 requestHandler: async ({ pushData }) => pushData(payload),
