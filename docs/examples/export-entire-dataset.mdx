@@ -7,8 +7,27 @@ import RunnableCodeBlock from '@site/src/components/RunnableCodeBlock';
 import ApiLink from '@site/src/components/ApiLink';
 import CrawlSource from '!!raw-loader!roa-loader!./export-entire-dataset.ts';
 
-This `Dataset` example uses the `exportToValue` function to export the entire default dataset to a single CSV file into the default key-value store.
+This example uses `Dataset.exportToCSV('OUTPUT')` to save the entire default dataset as a single CSV file in the default key-value store.
 
 <RunnableCodeBlock className="language-js" type="cheerio">
-	{CrawlSource}
+    {CrawlSource}
 </RunnableCodeBlock>
+
+## Choosing column names
+
+By default, the keys of the first item become the CSV header. To choose the columns and rename them, shape each item before pushing it to an empty dataset. For example, replace the push and export steps above with:
+
+```ts
+await Dataset.pushData(data.map(({ id, name }) => ({ productId: id, title: name })));
+await Dataset.exportToCSV('OUTPUT');
+```
+
+The resulting CSV contains:
+
+```csv
+productId,title
+123,foo
+456,bar
+```
+
+If you want to keep all fields, including keys that first appear in later items, use `Dataset.exportToCSV('OUTPUT', { collectAllKeys: true })`.
