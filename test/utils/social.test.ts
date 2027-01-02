@@ -303,6 +303,30 @@ describe('utils.social', () => {
             );
         });
 
+        test('keeps a one-digit country code', () => {
+            testPhonesFromText(
+                `
+                +1 555 123 4567 or +1-555-123-4567 or +1.555.123.4567
+                +1 555-123-4567, +1 555 1234567, +1 5551234567
+                +7 495 123-45-67 or +7 495 123 45 67
+            `,
+                [
+                    '+1 555 123 4567',
+                    '+1-555-123-4567',
+                    '+1.555.123.4567',
+                    '+1 555-123-4567',
+                    '+1 555 1234567',
+                    '+1 5551234567',
+                    '+7 495 123-45-67',
+                    '+7 495 123 45 67',
+                ],
+            );
+        });
+
+        test('does not take a preceding number without a plus sign for a country code', () => {
+            testPhonesFromText('Room 1 555-123-4567, line 7 495 123 4567', ['555-123-4567', '495 123 4567']);
+        });
+
         test('skips invalid phones', () => {
             testPhonesFromText(
                 `
