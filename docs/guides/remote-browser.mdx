@@ -40,6 +40,24 @@ docker run -p 3000:3000 -e CONCURRENT=4 ghcr.io/browserless/chromium
 
 Point the pool at the local endpoint with `endpoint: 'ws://localhost:3000'`.
 
+### Blood Browser
+
+For local, lightweight CDP crawling without Chromium, `@crawlee/browser-pool` ships <ApiLink to="browser-pool/class/BloodBrowserProvider">`BloodBrowserProvider`</ApiLink>. It spawns `blood-browser serve --cdp` on an ephemeral port for each browser in the pool, forwards Crawlee's proxy URL via `--proxy-server`, and terminates the process when the browser closes. It works with `PlaywrightCrawler`, `PuppeteerCrawler`, and `StagehandCrawler`:
+
+```ts
+import { BloodBrowserProvider } from '@crawlee/browser-pool';
+import { PlaywrightCrawler } from 'crawlee';
+
+const crawler = new PlaywrightCrawler({
+    remoteBrowser: { endpoint: new BloodBrowserProvider({ maxOpenBrowsers: 2 }) },
+    async requestHandler({ page, request }) {
+        console.log(request.url, await page.title());
+    },
+});
+```
+
+Install the binary via `npm i @context-dot-dev/blood-browser` or [bloodbrowser.context.dev](https://bloodbrowser.context.dev), or point `executablePath` / `BLOOD_BROWSER_PATH` to an existing `blood-browser` executable.
+
 ## Custom provider
 
 For services with a session-create / session-release lifecycle, extend <ApiLink to="browser-pool/class/RemoteBrowserProvider">`RemoteBrowserProvider`</ApiLink> and pass the instance as the `endpoint`. `connect()` runs once per browser launch and returns the connection URL plus an optional `context` object passed back to `release()`. `maxOpenBrowsers` set on the provider is adopted by the crawler's pool.

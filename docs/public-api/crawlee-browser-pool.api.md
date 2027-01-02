@@ -8,6 +8,7 @@ import type { Browser } from 'playwright';
 import type { BrowserContext } from 'playwright';
 import type { BrowserFingerprintWithHeaders } from 'fingerprint-generator';
 import type { BrowserType } from 'playwright';
+import { ChildProcess } from 'node:child_process';
 import type { Cookie } from '@crawlee/types';
 import { CriticalError } from '@crawlee/core';
 import type { Dictionary } from '@crawlee/types';
@@ -21,6 +22,41 @@ import type { PageState } from '@crawlee/types';
 import type Puppeteer from 'puppeteer';
 import type * as PuppeteerTypes from 'puppeteer';
 import { TypedEmitter } from 'tiny-typed-emitter';
+
+// @public
+export interface BloodBrowserContext extends Record<string, unknown> {
+    pid?: number;
+    process: ChildProcess;
+    url: string;
+}
+
+// @public
+export class BloodBrowserProvider extends RemoteBrowserProvider<BloodBrowserContext> {
+    constructor(options?: BloodBrowserProviderOptions);
+    // (undocumented)
+    connect(input?: {
+        proxyUrl?: string;
+    }): Promise<{
+        url: string;
+        context: BloodBrowserContext;
+    }>;
+    // (undocumented)
+    release(context: BloodBrowserContext): Promise<void>;
+}
+
+// @public
+export interface BloodBrowserProviderOptions {
+    args?: string[];
+    executablePath?: string;
+    host?: string;
+    ignoreCertificateErrors?: boolean;
+    maxOpenBrowsers?: number;
+    pageMemoryMb?: number;
+    port?: number;
+    startupTimeoutMs?: number;
+    token?: string;
+    userAgent?: string;
+}
 
 // @public (undocumented)
 export enum BROWSER_CONTROLLER_EVENTS {

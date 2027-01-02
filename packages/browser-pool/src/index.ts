@@ -49,6 +49,11 @@ export { BrowserPlugin, BrowserLaunchError, DEFAULT_USER_AGENT } from './abstrac
 export type { LaunchContextOptions } from './launch-context.js';
 export { LaunchContext } from './launch-context.js';
 export { RemoteBrowserProvider } from './remote-browser-provider.js';
+export {
+    BloodBrowserProvider,
+    type BloodBrowserContext,
+    type BloodBrowserProviderOptions,
+} from './blood-browser-provider.js';
 export type { RemoteBrowserEndpoint, RemoteBrowserOptions, ResolvedRemoteEndpoint } from './remote-browser-plugin.js';
 export { connectRemoteBrowser } from './remote-browser-plugin.js';
 export type { InferBrowserPluginArray, UnwrapPromise } from './utils.js';
